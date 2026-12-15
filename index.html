@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Geolinn: the geography game where rare answers win</title>
+  <meta name="description" content="A daily geography game. Seven prompts, thirty seconds each. Name a place that fits: the fewer people who would think of it, the more points you score.">
+  <meta name="theme-color" content="#f3ead6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14191b" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Geolinn">
+  <meta property="og:description" content="Name a place. The road less travelled scores more.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Apply the saved theme before first paint.
+    try {
+      const t = JSON.parse(localStorage.getItem('geolinn:v1') || '{}').theme;
+      if (t) document.documentElement.dataset.theme = t;
+    } catch {}
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#app">Skip to game</a>
+  <header class="topbar">
+    <button class="brand" type="button" data-action="home" aria-label="Geolinn home">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 4"/>
+        <path d="M32 7 L39 32 L32 57 L25 32 Z" fill="currentColor" opacity=".25"/>
+        <path d="M32 7 L39 32 L25 32 Z" class="needle"/>
+        <circle cx="32" cy="32" r="3.5" fill="currentColor"/>
+      </svg>
+      <span class="brand-name">Geolinn</span>
+    </button>
+    <nav class="top-actions" aria-label="Game menu">
+      <button type="button" class="icon-btn" data-action="help" aria-label="How to play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.9v.5"/><circle cx="12" cy="17.2" r=".6" class="fill"/></svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="stats" aria-label="Your statistics">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="theme" aria-label="Switch light or dark theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+      </button>
+    </nav>
+  </header>
+
+  <main id="app" tabindex="-1">
+    <section class="screen loading" id="screen-loading" aria-busy="true">
+      <svg class="loading-compass" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M32 9 L38 32 L32 55 L26 32 Z" class="spin-needle"/>
+      </svg>
+      <p class="loading-text" id="loading-text">Unfolding the map…</p>
+    </section>
+  </main>
+
+  <dialog id="dlg-help" aria-labelledby="help-title">
+    <form method="dialog" class="dlg">
+      <header class="dlg-head">
+        <h2 id="help-title" tabindex="-1" autofocus>How to play</h2>
+        <button class="icon-btn" value="close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body">
+        <p class="lede">Every expedition has <strong>7 prompts</strong>, such as <em>Name a river in Europe</em>. You get <strong>30 seconds</strong> for each one.</p>
+        <ol class="steps">
+          <li>Type any place that fits. You can keep trying until one counts.</li>
+          <li>The more obvious your answer, the fewer points you get. <em>Paris</em> for a city in France earns about 5. <em>Quimper</em> earns about 90.</li>
+          <li>Points estimate how many players would have given a more common answer. The estimate comes from how well known each place is (population, how many languages name it, and so on), not from live results.</li>
+        </ol>
+        <h3>Tiers</h3>
+        <ul class="tier-legend" id="tier-legend"></ul>
+        <h3>Spelling</h3>
+        <p>Accents are optional, and small typos are forgiven for well-known places. <em>St.</em> means <em>Saint</em>, <em>Mt</em> means <em>Mount</em>, and words like <em>River</em>, <em>Lake</em> and <em>the</em> are optional. Local and older names often work too: <em>Bombay</em>, <em>Holland</em>, <em>Peking</em>.</p>
+        <h3>Daily and free roam</h3>
+        <p>The <strong>daily expedition</strong> is the same for everyone and changes at midnight your time. <strong>Free roam</strong> deals random prompts whenever you like.</p>
+        <h3>The atlas</h3>
+        <p class="small">About 80,000 cities and towns, every country and US state, and nearly 7,000 rivers, lakes, mountains, islands and other natural features. Data comes from <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0), <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (public domain) and <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL), plus hand-curated lists. Small places, very new names and disputed areas may be missing.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-stats" aria-labelledby="stats-title">
+    <form method="dialog" class="dlg">
+      <header class="dlg-head">
+        <h2 id="stats-title" tabindex="-1" autofocus>Your logbook</h2>
+        <button class="icon-btn" value="close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body" id="stats-body"></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

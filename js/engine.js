@@ -1,0 +1,421 @@
+// Geolinn engine: the atlas (every place the game knows), prompt rules,
+// answer matching and rarity scoring. Pure functions, shared by the browser
+// game and the Node build/test scripts.
+
+import { key, looseKey, letters, normalize, editDistance, typoAllowance, rng, hash, shuffle } from './text.js';
+
+export const CONTINENTS = {
+  EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania', AN: 'Antarctica',
+};
+
+export const CATEGORIES = {
+  countries: { label: 'Countries' },
+  cities: { label: 'Cities' },
+  us: { label: 'USA' },
+  nature: { label: 'Nature' },
+};
+
+const KIND_LABELS = {
+  country: 'country', territory: 'territory', state: 'US state', city: 'city', river: 'river', lake: 'lake',
+  mountain: 'mountain', range: 'mountain range', island: 'island', desert: 'desert', waterfall: 'waterfall',
+  sea: 'sea', bay: 'gulf or bay', strait: 'strait', ocean: 'ocean', peninsula: 'peninsula', plateau: 'plateau',
+};
+
+/**
+ * Per kind: below `knee`, every `lo` points of fame make a place 10x more
+ * likely to be named; above it, every `hi` points do. Famous places are all
+ * named often (Paris beats Marseille, but not by 60x), while thousands of
+ * small towns are each named almost never.
+ */
+const SCALES = {
+  city: { knee: 55, lo: 10, hi: 28 },
+  country: { knee: Infinity, lo: 22, hi: 22 },
+  territory: { knee: Infinity, lo: 22, hi: 22 },
+  state: { knee: 60, lo: 30, hi: 75 },
+};
+const PHYSICAL = { knee: 60, lo: 18, hi: 45 };
+/** Typos are only forgiven when they point at a reasonably well-known place. */
+const FUZZY_MIN_FAME = 25;
+
+export const weightOf = (fame, kind = 'city') => {
+  const { knee, lo, hi } = SCALES[kind] ?? PHYSICAL;
+  return Math.pow(10, fame <= knee ? fame / lo : knee / lo + (fame - knee) / hi);
+};
+
+/** Continents of a city, splitting transcontinental countries by location. */
+export function cityContinents(countryConts, cc, lat, lon) {
+  if (cc === 'RU') return lon < 60 ? ['EU'] : ['AS'];
+  if (cc === 'TR') return lat > 40.6 && lon < 29.2 ? ['EU', 'AS'] : ['AS'];
+  if (cc === 'KZ') return lon < 51.5 ? ['EU', 'AS'] : ['AS'];
+  if (cc === 'EG') return lon > 32.6 && lat < 31.4 ? ['AF', 'AS'] : ['AF'];
+  return countryConts.get(cc) || [];
+}
+
+/** Turn the raw data files into a searchable atlas. */
+export function buildAtlas({ countries, states, cities, physical }) {
+  const entities = [];
+  const add = (e) => {
+    e.id = entities.length;
+    e.w = weightOf(e.fame, e.kind);
+    entities.push(e);
+  };
+  const countryBy2 = new Map();
+  for (const c of countries) {
+    const e = {
+      kind: c.kind, name: c.name, aliases: c.aliases, fame: c.fame, a2: c.a2, a3: c.a3, conts: c.continents,
+      ccs: [c.a2], subregion: c.subregion, borders: c.borders, landlocked: c.landlocked, languages: c.languages,
+      currencies: c.currencies, capital: c.capital, area: c.area, pop: c.pop, lat: c.lat, lon: c.lon, eu: c.eu,
+    };
+    add(e);
+    countryBy2.set(c.a2, e);
+  }
+  const stateByCode = new Map();
+  for (const s of states) {
+    stateByCode.set(s.code, s);
+    add({
+      kind: 'state', name: s.name, aliases: s.aliases, fame: s.fame, code: s.code, borders: s.borders, flags: s.flags,
+      region: s.region, capital: s.capital, ccs: ['US'], conts: ['NA'],
+    });
+  }
+  const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
+  for (const [name, al, cc, admin1, pop, lat, lon, fame, flags] of cities.rows) {
+    add({
+      kind: 'city', name, aliases: al ? al.split('|') : [], cc, admin1, pop, lat, lon, fame, flags,
+      ccs: [cc], conts: cityContinents(countryConts, cc, lat, lon),
+    });
+  }
+  for (const [name, al, type, ccs, conts, fame, elev, volcano] of physical.rows) {
+    add({
+      kind: type, name, aliases: al ? al.split('|') : [], fame, elev, volcano: !!volcano,
+      ccs: ccs ? ccs.split(' ') : [], conts: conts ? conts.split(' ') : [],
+    });
+  }
+
+  const index = new Map(); // exact key -> [{ e, label }]
+  const loose = new Map(); // key without generic words -> [{ e, label }]
+  const byKind = new Map();
+  const push = (map, k, e, label) => {
+    let list = map.get(k);
+    if (!list) map.set(k, (list = []));
+    list.push({ e, label });
+  };
+  for (const e of entities) {
+    if (!byKind.has(e.kind)) byKind.set(e.kind, []);
+    byKind.get(e.kind).push(e);
+    const labels = [e.name, ...e.aliases];
+    const seen = new Set();
+    for (const label of labels) {
+      const k = key(label);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        push(index, k, e, label);
+      }
+    }
+    for (const label of labels) {
+      const lk = looseKey(label);
+      if (lk && lk.length >= 3 && !seen.has(lk)) {
+        seen.add(lk);
+        push(loose, lk, e, label);
+      }
+    }
+  }
+  const fuzzyKeys = [];
+  for (const [k, list] of index) {
+    if (k.length >= 5 && list.some((h) => h.e.fame >= FUZZY_MIN_FAME)) fuzzyKeys.push(k);
+  }
+  return { entities, index, loose, byKind, fuzzyKeys, countryBy2, stateByCode };
+}
+
+// ------------------------------------------------------------------ rules
+
+/**
+ * Compile a prompt rule ({ kinds: [...], where: {...} }) into a test.
+ * Entity tests look at facts; spelling tests look at the name the player used.
+ */
+export function compileRule(rule) {
+  const kinds = new Set(rule.kinds);
+  const w = rule.where || {};
+  const tests = [];
+  const spell = [];
+  if (w.country) tests.push((e) => e.ccs.includes(w.country));
+  if (w.continent) tests.push((e) => e.conts.includes(w.continent));
+  if (w.state) tests.push((e) => (e.kind === 'city' ? e.cc === 'US' && e.admin1 === w.state : e.code === w.state));
+  if (w.capital) tests.push((e) => (e.flags & 1) !== 0);
+  if (w.regionalCapital) tests.push((e) => (e.flags & 2) !== 0);
+  if (w.stateCapital) tests.push((e) => (e.flags & 4) !== 0);
+  if (w.minPop) tests.push((e) => e.pop >= w.minPop);
+  if (w.maxPop) tests.push((e) => e.pop > 0 && e.pop < w.maxPop);
+  if (w.minArea) tests.push((e) => e.area >= w.minArea);
+  if (w.hemisphere === 'S') tests.push((e) => e.lat < 0);
+  if (w.minLat != null) tests.push((e) => e.lat >= w.minLat);
+  if (w.maxAbsLat != null) tests.push((e) => Math.abs(e.lat) <= w.maxAbsLat);
+  if (w.landlocked != null) tests.push((e) => e.landlocked === w.landlocked);
+  if (w.island) tests.push((e) => !e.landlocked && e.borders.length === 0);
+  if (w.borders) tests.push((e) => e.borders.includes(w.borders));
+  if (w.language) tests.push((e) => e.languages.includes(w.language));
+  if (w.currency) tests.push((e) => w.currency.some((c) => e.currencies.includes(c)));
+  if (w.subregion) tests.push((e) => e.subregion === w.subregion);
+  if (w.in) {
+    const set = new Set(w.in);
+    tests.push((e) => set.has(e.a3 || e.code));
+  }
+  if (w.eu) tests.push((e) => e.eu);
+  if (w.flag) tests.push((e) => e.flags.includes(w.flag));
+  if (w.noFlags) tests.push((e) => ![...w.noFlags].some((f) => e.flags.includes(f)));
+  if (w.region) tests.push((e) => e.region === w.region);
+  if (w.volcano) tests.push((e) => e.volcano);
+  if (w.minElev) tests.push((e) => e.elev >= w.minElev);
+  if (w.start) spell.push((n) => letters(n).startsWith(w.start));
+  if (w.firstWord) {
+    const set = new Set(w.firstWord);
+    spell.push((n) => set.has(normalize(n).split(' ')[0]));
+  }
+  if (w.end) spell.push((n) => letters(n).endsWith(w.end));
+  if (w.words) spell.push((n) => normalize(n).split(' ').length === w.words);
+  if (w.minWords) spell.push((n) => normalize(n).split(' ').length >= w.minWords);
+  if (w.maxLetters) spell.push((n) => letters(n).length <= w.maxLetters);
+  if (w.minLetters) spell.push((n) => letters(n).length >= w.minLetters);
+  if (w.sameFirstLast) spell.push((n) => { const l = letters(n); return l.length > 1 && l[0] === l[l.length - 1]; });
+  if (w.contains) spell.push((n) => letters(n).includes(w.contains));
+  if (w.lacks) spell.push((n) => !letters(n).includes(w.lacks));
+  if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
+  const entityOk = (e) => kinds.has(e.kind) && tests.every((t) => t(e));
+  const spellOk = (label) => spell.every((t) => t(label));
+  return {
+    kinds: [...kinds],
+    entityOk,
+    spellOk,
+    test: (e, label = e.name) => entityOk(e) && spellOk(label),
+  };
+}
+
+// ---------------------------------------------------------------- matching
+
+const VIA_RANK = { exact: 0, loose: 1, fuzzy: 2 };
+function pickBest(hits) {
+  return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || b.e.fame - a.e.fame)[0];
+}
+
+/**
+ * Match a typed guess against the atlas for a compiled rule.
+ * Returns { status: 'correct' | 'wrong' | 'unknown' | 'empty', e, label, via }.
+ */
+export function matchGuess(atlas, rule, guess) {
+  const k = key(guess);
+  if (!k) return { status: 'empty' };
+  const lk = looseKey(guess);
+  const hits = [];
+  const add = (list, via) => { if (list) for (const h of list) hits.push({ ...h, via }); };
+  add(atlas.index.get(k), 'exact');
+  add(atlas.loose.get(k), 'loose');
+  if (lk && lk !== k) {
+    add(atlas.index.get(lk), 'loose');
+    add(atlas.loose.get(lk), 'loose');
+  }
+  if (hits.length) {
+    const valid = hits.filter((h) => rule.test(h.e, h.label));
+    if (valid.length) return { status: 'correct', ...pickBest(valid) };
+    return { status: 'wrong', ...pickBest(hits) };
+  }
+  const allow = typoAllowance(k.length);
+  if (allow > 0) {
+    let bestD = allow + 1;
+    let near = [];
+    for (const fk of atlas.fuzzyKeys) {
+      if (Math.abs(fk.length - k.length) > allow) continue;
+      const d = editDistance(k, fk, allow);
+      if (d < bestD) { bestD = d; near = [fk]; } else if (d === bestD) near.push(fk);
+    }
+    if (bestD <= allow) {
+      const fh = near.flatMap((fk) => atlas.index.get(fk).map((h) => ({ ...h, via: 'fuzzy' })))
+        .filter((h) => h.e.fame >= FUZZY_MIN_FAME);
+      const valid = fh.filter((h) => rule.test(h.e, h.label));
+      if (valid.length) return { status: 'correct', ...pickBest(valid) };
+      if (fh.length) return { status: 'wrong', ...pickBest(fh) };
+    }
+  }
+  return { status: 'unknown' };
+}
+
+/** Short description of a place, e.g. "city in France" or "river in Germany, Austria…". */
+export function describe(atlas, e) {
+  const kind = KIND_LABELS[e.kind] || e.kind;
+  const countryName = (cc) => atlas.countryBy2.get(cc)?.name || cc;
+  if (e.kind === 'country') return `country in ${(e.conts || []).map((c) => CONTINENTS[c]).join(' / ') || 'the world'}`;
+  if (e.kind === 'territory') return 'territory, not an independent country';
+  if (e.kind === 'state') return 'US state';
+  if (e.kind === 'city') {
+    if (e.cc === 'US' && e.admin1) return `city in ${atlas.stateByCode?.get(e.admin1)?.name || e.admin1}, USA`;
+    return `city in ${countryName(e.cc)}`;
+  }
+  const where = e.ccs.slice(0, 3).map(countryName);
+  if (!where.length) return kind;
+  return `${kind} in ${where.join(', ')}${e.ccs.length > 3 ? '…' : ''}`;
+}
+
+// ------------------------------------------------------------------ rarity
+
+/** All valid answers for a rule, grouped by name, heaviest first. */
+export function answerGroups(atlas, rule) {
+  const groups = new Map();
+  for (const kind of rule.kinds) {
+    for (const e of atlas.byKind.get(kind) || []) {
+      if (!rule.test(e)) continue;
+      const k = key(e.name);
+      const g = groups.get(k);
+      if (g) {
+        g.w += e.w;
+        if (e.fame > g.e.fame) g.e = e;
+      } else groups.set(k, { name: e.name, w: e.w, e });
+    }
+  }
+  return groups;
+}
+
+/**
+ * Score an answer. Points are the share of (estimated) players whose answer
+ * would be more common than yours, so the most obvious answer scores ~0 and
+ * a deep cut scores close to 100.
+ */
+export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) {
+  const k = key(e.name);
+  let mine = groups.get(k);
+  if (!mine) {
+    mine = { name: e.name, w: e.w, e };
+    groups.set(k, mine);
+  }
+  let total = 0;
+  let above = 0;
+  let tie = 0;
+  for (const g of groups.values()) {
+    total += g.w;
+    if (g.w > mine.w) above += g.w;
+    else if (g.w === mine.w) tie += g.w;
+  }
+  // The most common answer earns 5; an answer nobody else would give earns 100.
+  const beaten = (above + (tie - mine.w) / 2) / total;
+  const points = Math.max(5, Math.min(100, Math.round(5 + 95 * beaten)));
+  return { points, share: mine.w / total, count: groups.size };
+}
+
+/** What other players would likely say, and some rare finds, for the reveal screen. */
+export function summarize(atlas, rule, groups = answerGroups(atlas, rule), mineKey = null) {
+  const sorted = [...groups.values()].sort((a, b) => b.w - a.w);
+  let total = 0;
+  for (const g of sorted) total += g.w;
+  const top = sorted.slice(0, 5).map((g) => ({ name: g.name, share: g.w / total, mine: key(g.name) === mineKey }));
+  // Rare finds: answers that ~80-95% of players would not think of, so they are rare but recognisable.
+  const band = [];
+  let cum = 0;
+  for (const g of sorted) {
+    const massAbove = cum / total;
+    cum += g.w;
+    if (massAbove >= 0.8 && massAbove <= 0.95 && key(g.name) !== mineKey) band.push(g);
+    if (massAbove > 0.95) break;
+  }
+  const gems = [];
+  if (band.length) {
+    const step = Math.max(1, Math.floor(band.length / 3));
+    for (let i = 0; i < band.length && gems.length < 3; i += step) gems.push(band[i].name);
+  }
+  return { top, gems, count: sorted.length };
+}
+
+// ------------------------------------------------------------------- daily
+
+export const LAUNCH = Date.UTC(2026, 11, 15);
+export const DAILY_PLAN = ['cities', 'nature', 'countries', 'us', 'cities', 'nature', 'countries'];
+export const PROMPTS_PER_GAME = DAILY_PLAN.length;
+
+/** Puzzle number for a date in the player's own time zone (1 on launch day). */
+export function dayNumber(date = new Date()) {
+  const t = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.max(1, Math.floor((t - LAUNCH) / 86400000) + 1);
+}
+
+/** How often a family turns up in the daily set, relative to its size. */
+const FAMILY_BIAS = {
+  'c-borders': 0.6, 'c-currency': 0.6, 'c-spelling': 0.8,
+  'ci-lacks': 0.4, 'ci-contains': 0.6, 'ci-saint': 0.7, 'ci-country': 1.3,
+  'us-borders': 0.6, 'us-city-state': 1.3,
+  'n-landform': 0.5, 'n-water': 0.7,
+};
+
+const dailyCache = new WeakMap();
+
+/**
+ * Pick the day's prompts. Families take turns by weighted stride scheduling
+ * (a family's share grows with the number of prompts in it, but less than
+ * linearly), each family walks through its own prompts in a fixed shuffled
+ * order, and the schedule is replayed from day 1 so every player gets the
+ * same set.
+ */
+export function dailyPrompts(prompts, day) {
+  let cache = dailyCache.get(prompts);
+  if (!cache) {
+    cache = { days: [], state: null };
+    dailyCache.set(prompts, cache);
+  }
+  if (!cache.state) {
+    const cats = {};
+    for (const cat of new Set(DAILY_PLAN)) {
+      const fams = new Map();
+      for (const p of prompts) {
+        if (p.cat !== cat) continue;
+        if (!fams.has(p.family)) fams.set(p.family, []);
+        fams.get(p.family).push(p);
+      }
+      const list = [...fams.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([name, members]) => {
+          members.sort((a, b) => (a.id < b.id ? -1 : 1));
+          const weight = Math.pow(members.length, 0.6) * (FAMILY_BIAS[name] ?? 1);
+          const tieBreak = rng(hash(`geolinn:tie:${name}`))();
+          return { name, members: shuffle(members, rng(hash(`geolinn:${name}`))), stride: 1 / weight, pass: tieBreak / weight, uses: 0 };
+        });
+      cats[cat] = list;
+    }
+    cache.state = cats;
+  }
+  while (cache.days.length < day) {
+    const picks = [];
+    const usedFams = new Set();
+    for (const cat of DAILY_PLAN) {
+      const fams = cache.state[cat];
+      if (!fams?.length) continue;
+      let best = null;
+      for (const f of fams) {
+        if (usedFams.has(f.name)) continue;
+        if (!best || f.pass < best.pass) best = f;
+      }
+      if (!best) continue;
+      usedFams.add(best.name);
+      best.pass += best.stride;
+      picks.push(best.members[best.uses++ % best.members.length]);
+    }
+    const n = cache.days.length + 1;
+    cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
+  }
+  return cache.days[day - 1];
+}
+
+/** Random prompts for free play, avoiding recently seen ones where possible. */
+export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
+  const pool = prompts.filter((p) => cats.includes(p.cat));
+  const fresh = pool.filter((p) => !recent.has(p.id));
+  const source = fresh.length >= count ? fresh : pool;
+  // Pick by family first so one family can't dominate.
+  const byFam = new Map();
+  for (const p of source) {
+    if (!byFam.has(p.family)) byFam.set(p.family, []);
+    byFam.get(p.family).push(p);
+  }
+  const fams = shuffle([...byFam.keys()], random);
+  const out = [];
+  for (let i = 0; out.length < count && i < fams.length * 3; i++) {
+    const list = byFam.get(fams[i % fams.length]);
+    const p = list[Math.floor(random() * list.length)];
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}

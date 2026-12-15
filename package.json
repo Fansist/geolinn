@@ -1,0 +1,12 @@
+{
+  "name": "geolinn",
+  "private": true,
+  "type": "module",
+  "description": "Geolinn: a daily geography game where the road less travelled scores more.",
+  "scripts": {
+    "build:data": "node --max-old-space-size=4096 tools/build-data.mjs",
+    "build:prompts": "node tools/build-prompts.mjs",
+    "test": "node tools/test-core.mjs",
+    "serve": "python3 -m http.server 8000"
+  }
+}

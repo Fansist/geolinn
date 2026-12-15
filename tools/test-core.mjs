@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// Checks the engine against real data: matching, rarity scores, daily picks.
+//   node tools/test-core.mjs [--show]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, dailyPrompts, dayNumber, describe } from '../js/engine.js';
+import { key } from '../js/text.js';
+
+const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
+const t0 = Date.now();
+const atlas = buildAtlas({ countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json') });
+const prompts = read('prompts.json');
+const byId = new Map(prompts.map((p) => [p.id, p]));
+console.log(`atlas: ${atlas.entities.length} places, ${atlas.index.size} names, built in ${Date.now() - t0} ms`);
+const show = process.argv.includes('--show');
+
+let failures = 0;
+function check(promptId, guess, expected, nameIs) {
+  const p = byId.get(promptId);
+  assert.ok(p, `no prompt ${promptId}`);
+  const rule = compileRule(p.rule);
+  const m = matchGuess(atlas, rule, guess);
+  const ok = m.status === expected && (!nameIs || m.e?.name === nameIs);
+  if (!ok) {
+    failures++;
+    console.log(`FAIL ${promptId} "${guess}": got ${m.status} ${m.e ? `${m.e.name} (${describe(atlas, m.e)})` : ''}, expected ${expected} ${nameIs || ''}`);
+  }
+  return m;
+}
+
+// Exact names, aliases, accents, generic words, typos.
+check('c-cont-EU', 'France', 'correct', 'France');
+check('c-cont-EU', 'Holland', 'correct', 'Netherlands');
+check('c-cont-EU', 'england', 'correct', 'United Kingdom');
+check('c-cont-EU', 'Brazil', 'wrong');
+check('c-cont-EU', 'Fraance', 'correct', 'France');
+check('c-cont-EU', 'Xyzzyland', 'unknown');
+check('c-cont-AS', 'Burma', 'correct', 'Myanmar');
+check('c-cont-AF', 'congo', 'correct');
+check('c-cont-AF', 'Ivory Coast', 'correct');
+check('c-cont-AF', "Côte d'Ivoire", 'correct');
+check('c-border-DEU', 'Czech Republic', 'correct', 'Czechia');
+check('c-border-DEU', 'Italy', 'wrong');
+check('c-any', 'Greenland', 'wrong');
+check('c-any', 'Turkey', 'correct');
+check('ci-in-FR', 'Paris', 'correct', 'Paris');
+check('ci-in-FR', 'Cannes', 'correct');
+check('ci-in-FR', 'saint etienne', 'correct', 'Saint-Étienne');
+check('ci-in-FR', 'St Etienne', 'correct', 'Saint-Étienne');
+check('ci-in-FR', 'London', 'wrong');
+check('ci-in-DE', 'Munich', 'correct');
+check('ci-in-DE', 'München', 'correct');
+check('ci-in-DE', 'Koln', 'correct');
+check('ci-in-IN', 'Bombay', 'correct', 'Mumbai');
+check('ci-start-b', 'Bombay', 'correct', 'Mumbai');
+check('ci-start-k', 'Kiev', 'correct', 'Kyiv');
+check('ci-start-k', 'Paris', 'wrong');
+check('ci-capital', 'Canberra', 'correct');
+check('ci-capital', 'Sydney', 'wrong');
+check('ci-capital-SA', 'Brasilia', 'correct');
+check('us-city-any', 'NYC', 'correct', 'New York City');
+check('us-city-any', 'New York', 'correct', 'New York City');
+check('us-city-any', 'Washington DC', 'correct');
+check('us-city-TX', 'Paris', 'correct');
+check('us-city-TX', 'Houston', 'correct');
+check('us-city-TX', 'Hosuton', 'correct', 'Houston');
+check('us-city-TX', 'Chicago', 'wrong');
+check('us-state-any', 'New York', 'correct', 'New York');
+check('us-border-TN', 'Kentucky', 'correct');
+check('us-border-TN', 'Texas', 'wrong');
+check('us-capital', 'Sacramento', 'correct');
+check('us-capital', 'Los Angeles', 'wrong');
+check('us-flag-M', 'Minnesota', 'correct');
+check('n-river-any', 'Mississippi River', 'correct', 'Mississippi');
+check('n-river-any', 'the Thames', 'correct', 'Thames');
+check('n-river-any', 'River Thames', 'correct', 'Thames');
+check('n-river-EU', 'Danube', 'correct');
+check('n-river-EU', 'Donau', 'correct');
+check('n-river-EU', 'Nile', 'wrong');
+check('n-lake-any', 'Superior', 'correct', 'Lake Superior');
+check('n-lake-any', 'Loch Ness', 'correct');
+check('n-lake-AF', 'Victoria', 'correct', 'Lake Victoria');
+check('n-mountain-any', 'Everest', 'correct', 'Mount Everest');
+check('n-mountain-any', 'Mt. Fuji', 'correct', 'Mount Fuji');
+check('n-mountain-any', 'Mt Kilimanjaro', 'correct');
+check('n-mountain-any', 'Matterhorn', 'correct');
+check('n-volcano', 'Vesuvius', 'correct');
+check('n-volcano', 'Matterhorn', 'wrong');
+check('n-range-any', 'Rockies', 'correct', 'Rocky Mountains');
+check('n-range-any', 'Alps', 'correct');
+check('n-island-any', 'Sicily', 'correct');
+check('n-island-any', 'Manhattan', 'correct');
+check('n-desert', 'Sahara Desert', 'correct', 'Sahara');
+check('n-desert', 'Gobi', 'correct');
+check('n-sea', 'Pacific', 'correct', 'Pacific Ocean');
+check('n-sea', 'Mediterranean', 'correct');
+check('n-waterfall', 'Niagara', 'correct', 'Niagara Falls');
+
+// Rarity: obvious answers score low, deep cuts high.
+function points(promptId, guess) {
+  const rule = compileRule(byId.get(promptId).rule);
+  const m = matchGuess(atlas, rule, guess);
+  assert.equal(m.status, 'correct', `${promptId} ${guess}`);
+  return scoreAnswer(atlas, rule, m.e);
+}
+const samples = {
+  'c-cont-EU': ['France', 'Germany', 'Italy', 'Spain', 'Poland', 'Croatia', 'Estonia', 'Moldova', 'Liechtenstein'],
+  'ci-in-FR': ['Paris', 'Lyon', 'Marseille', 'Nice', 'Bordeaux', 'Cannes', 'Avignon', 'Argenteuil', 'Quimper', 'Mende'],
+  'ci-cont-EU': ['London', 'Paris', 'Rome', 'Madrid', 'Berlin', 'Barcelona', 'Lisbon', 'Krakow', 'Ghent', 'Tromsø', 'Mende'],
+  'ci-start-k': ['Kyiv', 'Kolkata', 'Kabul', 'Kyoto', 'Kansas City', 'Krakow', 'Kingston', 'Knoxville', 'Kaunas'],
+  'us-city-TX': ['Houston', 'Dallas', 'Austin', 'San Antonio', 'El Paso', 'Waco', 'Amarillo', 'Paris', 'Marfa'],
+  'us-state-any': ['California', 'Texas', 'Florida', 'Ohio', 'Vermont', 'Delaware', 'North Dakota'],
+  'n-river-any': ['Nile', 'Amazon', 'Mississippi', 'Thames', 'Danube', 'Volga', 'Isar', 'Shannon'],
+  'n-mountain-any': ['Everest', 'K2', 'Kilimanjaro', 'Mont Blanc', 'Matterhorn', 'Ben Nevis', 'Mount Rainier', 'Toubkal'],
+  'n-lake-any': ['Lake Superior', 'Lake Victoria', 'Loch Ness', 'Lake Baikal', 'Lake Como', 'Lake Bled'],
+};
+for (const [pid, guesses] of Object.entries(samples)) {
+  const rule = compileRule(byId.get(pid).rule);
+  const groups = answerGroups(atlas, rule);
+  const row = guesses.map((g) => {
+    const r = points(pid, g);
+    return `${g} ${r.points} (${(r.share * 100).toFixed(1)}%)`;
+  });
+  const s = summarize(atlas, rule, groups);
+  if (show) {
+    console.log(`\n${byId.get(pid).text} [${groups.size} answers]\n  ${row.join(' · ')}`);
+    console.log(`  top: ${s.top.map((t) => `${t.name} ${(t.share * 100).toFixed(1)}%`).join(', ')}\n  gems: ${s.gems.join(', ')}`);
+  }
+  // Monotonic: the first (most obvious) sample must not outscore the last.
+  const first = points(pid, guesses[0]).points;
+  const last = points(pid, guesses[guesses.length - 1]).points;
+  if (!(first < last)) { failures++; console.log(`FAIL rarity order ${pid}: ${first} vs ${last}`); }
+}
+
+// Daily selection is deterministic and full.
+const d1 = dailyPrompts(prompts, 1).map((p) => p.id);
+assert.deepEqual(d1, dailyPrompts(prompts, 1).map((p) => p.id));
+assert.equal(d1.length, 7);
+const seen = new Map();
+for (let d = 1; d <= 60; d++) {
+  const ids = dailyPrompts(prompts, d).map((p) => p.id);
+  assert.equal(new Set(ids).size, 7, `day ${d} has duplicates`);
+  for (const id of ids) seen.set(id, (seen.get(id) || 0) + 1);
+}
+if (show) {
+  for (let d = 1; d <= 3; d++) console.log(`day ${d}:`, dailyPrompts(prompts, d).map((p) => p.text).join(' | '));
+}
+const maxRepeat = Math.max(...seen.values());
+assert.ok(maxRepeat <= 3, `a prompt repeated ${maxRepeat} times in 60 days`);
+assert.equal(dayNumber(new Date(2026, 11, 15, 9)), 1);
+assert.equal(dayNumber(new Date(2026, 11, 16, 0, 1)), 2);
+
+// Timing of a heavy prompt.
+const t1 = Date.now();
+const big = compileRule(byId.get('ci-any').rule);
+const m = matchGuess(atlas, big, 'Springfeild');
+scoreAnswer(atlas, big, m.e);
+summarize(atlas, big);
+console.log(`heavy prompt match+score+summary: ${Date.now() - t1} ms (${m.status} ${m.e?.name})`);
+
+if (failures) {
+  console.log(`\n${failures} check(s) failed`);
+  process.exit(1);
+}
+console.log('all checks passed');
