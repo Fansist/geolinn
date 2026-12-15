@@ -376,8 +376,14 @@ export function dailyPrompts(prompts, day) {
         .map(([name, members]) => {
           members.sort((a, b) => (a.id < b.id ? -1 : 1));
           const weight = Math.pow(members.length, 0.6) * (FAMILY_BIAS[name] ?? 1);
+          const random = rng(hash(`geolinn:${name}`));
           const tieBreak = rng(hash(`geolinn:tie:${name}`))();
-          return { name, members: shuffle(members, rng(hash(`geolinn:${name}`))), stride: 1 / weight, pass: tieBreak / weight, uses: 0 };
+          // Serve the more approachable half of a family first (prompts whose
+          // best-known answer is famous), each half in shuffled order.
+          const byEase = members.slice().sort((a, b) => (b.top || 0) - (a.top || 0) || (a.id < b.id ? -1 : 1));
+          const half = Math.ceil(byEase.length / 2);
+          const order = [...shuffle(byEase.slice(0, half), random), ...shuffle(byEase.slice(half), random)];
+          return { name, members: order, stride: 1 / weight, pass: tieBreak / weight, uses: 0 };
         });
       cats[cat] = list;
     }

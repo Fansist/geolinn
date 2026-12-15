@@ -198,7 +198,7 @@ for (const p of prompts) {
   for (const g of groups.values()) topFame = Math.max(topFame, g.e.fame);
   if (n < p.min) dropped.push(`${p.id}(${n})`);
   else if (topFame < MIN_TOP_FAME) obscure.push(`${p.id}(${topFame})`);
-  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n });
+  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame });
 }
 const ids = new Set();
 for (const p of kept) {
