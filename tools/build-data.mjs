@@ -420,10 +420,18 @@ const MANUAL_CITY_ALIASES = {
   'KZ:Astana': ['Nur-Sultan'],
   'TR:Istanbul': ['Constantinople'],
   'BD:Dhaka': ['Dacca'],
+  'MM:Nay Pyi Taw': ['Naypyidaw', 'Naypyitaw', 'Nay Pyi Daw'],
   'GB:London': ['London Town'],
 };
 const capitalNames = new Map(); // cc -> Set of capital keys
 for (const c of countries) capitalNames.set(c.a2, new Set(c.capital.map(key)));
+// Seats of government and second capitals that world-countries leaves out,
+// and capitals whose GeoNames name differs from the listed one.
+const EXTRA_CAPITALS = {
+  BO: ['La Paz'], NL: ['The Hague'], MY: ['Putrajaya'], LK: ['Sri Jayewardenepura Kotte'], SZ: ['Mbabane'],
+  BJ: ['Cotonou'], SM: ['San Marino'], PW: ['Melekeok Village', 'Ngerulmud'], MM: ['Nay Pyi Taw'], KI: ['Tarawa'],
+};
+for (const [cc, names] of Object.entries(EXTRA_CAPITALS)) for (const n of names) capitalNames.get(cc)?.add(key(n));
 const stateCapital = new Map(usStates().map((s) => [s.code, key(s.capital)]));
 
 const gnCities = Object.values(readJSON(path.join(args.gnc, 'cities500.json')));
@@ -435,7 +443,9 @@ for (const c of gnCities) {
   const pop = c.population || 0;
   const k = key(c.name);
   const nep = nePlaceByGn.get(c.geonameid);
-  const isCap = nep ? /^Admin-0 capital/.test(nep.FEATURECLA) : capitalNames.get(cc)?.has(k);
+  // Capitals are matched by name within their own country. (Natural Earth's
+  // capital class is not used: a few of its GeoNames ids point at the wrong town.)
+  const isCap = cc === 'US' ? c.admin1code === 'DC' && c.name === 'Washington' : !!capitalNames.get(cc)?.has(k);
   const isA1Cap = nep ? /^Admin-1 (region )?capital/.test(nep.FEATURECLA) : false;
   const keep = pop >= 5000 || (cc === 'US' && pop >= 1000) || isCap || !!nep;
   // Skip numbered districts such as "Marseille 09".
