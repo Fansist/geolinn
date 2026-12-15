@@ -212,29 +212,35 @@ export function matchGuess(atlas, rule, guess) {
     add(atlas.index.get(lk), 'loose');
     add(atlas.loose.get(lk), 'loose');
   }
+  let wrong = null;
   if (hits.length) {
     const valid = hits.filter((h) => rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(valid) };
-    return { status: 'wrong', ...pickBest(hits) };
+    wrong = { status: 'wrong', ...pickBest(hits) };
   }
+  // A misspelling can itself be a real place ("Columbia" for Colombia), so
+  // typos are also tried when the exact match doesn't fit the prompt.
   const allow = typoAllowance(k.length);
   if (allow > 0) {
     let bestD = allow + 1;
     let near = [];
     for (const fk of atlas.fuzzyKeys) {
-      if (Math.abs(fk.length - k.length) > allow) continue;
+      if (fk === k || Math.abs(fk.length - k.length) > allow) continue;
       const d = editDistance(k, fk, allow);
       if (d < bestD) { bestD = d; near = [fk]; } else if (d === bestD) near.push(fk);
     }
     if (bestD <= allow) {
       const fh = near.flatMap((fk) => atlas.index.get(fk).map((h) => ({ ...h, via: 'fuzzy' })))
         .filter((h) => h.e.fame >= FUZZY_MIN_FAME);
-      const valid = fh.filter((h) => rule.test(h.e, h.label));
+      let valid = fh.filter((h) => rule.test(h.e, h.label));
+      // Overriding a real (but wrong) place needs a stronger case: one letter
+      // off, the other place's main name, and a better-known place.
+      if (wrong) valid = valid.filter((h) => bestD === 1 && key(h.label) === key(h.e.name) && h.e.fame > wrong.e.fame);
       if (valid.length) return { status: 'correct', ...pickBest(valid) };
-      if (fh.length) return { status: 'wrong', ...pickBest(fh) };
+      if (fh.length && !wrong) return { status: 'wrong', ...pickBest(fh) };
     }
   }
-  return { status: 'unknown' };
+  return wrong || { status: 'unknown' };
 }
 
 /** Short description of a place, e.g. "city in France" or "river in Germany, Austria…". */

@@ -831,6 +831,7 @@ lake|Poyang Lake|Poyang|CN|15||
 lake|Dongting Lake|Dongting|CN|12||
 lake|Lake Tai|Taihu;Tai Hu|CN|15||
 lake|Lake Tuz|Tuz Gölü|TR|15||
+desert|Antarctic Desert|Antarctica;Antarctic Polar Desert|AQ|20||
 `;
 
 export function supplement() {

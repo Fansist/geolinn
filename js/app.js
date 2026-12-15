@@ -7,7 +7,7 @@ import {
 import { key } from './text.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '1';
+const DATA_VERSION = '2';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -307,7 +307,7 @@ function startCountdown() {
   stopCountdown();
   const day = dayNumber();
   countdown = setInterval(() => {
-    if (dayNumber() !== day && !game) return renderHome();
+    if (dayNumber() !== day) return renderHome();
     for (const el of document.querySelectorAll('[data-countdown]')) el.textContent = untilMidnight();
   }, 1000);
 }
@@ -420,7 +420,7 @@ function onGuess(raw) {
   }
   const m = matchGuess(atlas, ruleFor(p), guess);
   if (m.status === 'correct') {
-    endRound(m, 'answer');
+    endRound(m, 'answer', guess);
     return;
   }
   if (m.status === 'empty') return;
@@ -445,7 +445,7 @@ function onGuess(raw) {
   input.value = '';
 }
 
-function endRound(m, how) {
+function endRound(m, how, typed = '') {
   stopTimer();
   const p = byId.get(game.ids[game.idx]);
   const rule = ruleFor(p);
@@ -454,7 +454,7 @@ function endRound(m, how) {
   if (m) {
     const s = scoreAnswer(atlas, rule, m.e, groups);
     result = {
-      id: p.id, answer: m.e.name, typed: m.label, via: m.via, desc: describe(atlas, m.e),
+      id: p.id, answer: m.e.name, typed, via: m.via, desc: describe(atlas, m.e),
       points: s.points, share: s.share, guesses: game.guesses.length,
     };
   } else {
@@ -493,8 +493,7 @@ function renderReveal(result, p, groups) {
   const gems = sm.gems.length ? sm.gems.map((g) => `<li>${esc(g)}</li>`).join('') : '<li>Nothing rarer to show</li>';
   let text;
   if (result.answer) {
-    const typedNote = result.via === 'fuzzy' || (result.typed && key(result.typed) !== key(result.answer))
-      ? ` · you wrote “${esc(result.typed)}”` : '';
+    const typedNote = result.typed && key(result.typed) !== key(result.answer) ? ` · you wrote “${esc(result.typed)}”` : '';
     text = `
       <h3>${esc(result.answer)}</h3>
       <p class="desc">${esc(cap(result.desc))}${typedNote}</p>
