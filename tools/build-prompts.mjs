@@ -325,6 +325,8 @@ const final = [
   ...before.map((b) => {
     const now = fresh.get(b.id);
     const out = { ...b, rule: { ...b.rule } };
+    // A released treasure stays put while it is still a valid answer.
+    out.oldGem = out.rule.gem;
     delete out.rule.gem;
     if (now) {
       out.n = now.n;
@@ -345,7 +347,10 @@ for (const p of kept) {
     const m = matchGuess(atlas, rule, g.name);
     return m.status === 'correct' && (m.e.k ?? key(m.e.name)) === key(g.name);
   };
-  const gem = pickGem(p.id, answerGroups(atlas, rule), reachable);
+  const groups = answerGroups(atlas, rule);
+  const old = p.oldGem && groups.get(key(p.oldGem));
+  delete p.oldGem;
+  const gem = old && reachable(old) ? old.name : pickGem(p.id, groups, reachable);
   if (gem) p.rule.gem = gem;
 }
 

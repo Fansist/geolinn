@@ -443,6 +443,13 @@ function startTimer(seconds) {
   timer = requestAnimationFrame(tick);
 }
 
+// Well-known traps, explained when someone falls in.
+const WRONG_NOTES = {
+  'c-equator': {
+    equatorialguinea: 'Despite its name, the Equator misses its land and coastal waters: the line runs between its mainland and the island of Annobón.',
+  },
+};
+
 function onGuess(raw) {
   const guess = raw.trim();
   const input = $('#guess');
@@ -469,8 +476,10 @@ function onGuess(raw) {
     const desc = describe(atlas, m.e);
     const name = m.e.name;
     if (m.e.kind === 'territory') msg = `${name} is a territory, not an independent country.`;
-    else if (m.via === 'fuzzy') msg = `Closest match: ${name}, ${withArticle(desc)}. That doesn't fit.`;
+    else if (m.via === 'fuzzy') msg = `Read as ${name}, ${withArticle(desc)}. It doesn't fit this one.`;
     else msg = `${name} is ${withArticle(desc)}. That doesn't fit.`;
+    const note = WRONG_NOTES[p.id]?.[m.e.k];
+    if (note) msg += ` ${note}`;
   } else {
     msg = `“${guess}” isn't in the atlas. Check the spelling, or it may be too small.`;
   }

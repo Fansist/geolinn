@@ -107,6 +107,39 @@ check('n-sea', 'Pacific', 'correct', 'Pacific Ocean');
 check('n-sea', 'Mediterranean', 'correct');
 check('n-waterfall', 'Niagara', 'correct', 'Niagara Falls');
 
+// Misspellings: the prompt's own answers forgive more, sound-alikes and doubled
+// letters count, famous people go by surname. Real things that don't fit stay wrong.
+check('c-cont-AF', 'equatorial gueine', 'correct', 'Equatorial Guinea');
+check('c-equator', 'equatorial gueine', 'wrong');
+check('c-cont-AF', 'zimbabwae', 'correct', 'Zimbabwe');
+check('c-cont-EU', 'lichtenstein', 'correct', 'Liechtenstein');
+check('c-cont-AS', 'kirgistan', 'correct', 'Kyrgyzstan');
+check('c-cont-AS', 'phillipines', 'correct', 'Philippines');
+check('c-cont-OC', 'tuvula', 'correct', 'Tuvalu');
+check('c-cont-OC', 'kiribas', 'correct', 'Kiribati');
+check('us-state-any', 'misisipi', 'correct', 'Mississippi');
+check('us-state-any', 'conneticut', 'correct', 'Connecticut');
+check('n-lake-any', 'titikaka', 'correct', 'Lake Titicaca');
+check('ci-in-FR', 'strassbourg', 'correct', 'Strasbourg');
+check('c-cont-AF', 'swedan', 'wrong');
+check('c-cont-OC', 'Austria', 'wrong');
+check('c-cont-AS', 'Chile', 'wrong');
+check('c-any', 'Bali', 'wrong');
+check('ci-in-FR', 'Bari', 'wrong');
+check('ci-in-IT', 'Nice', 'wrong');
+if (hasHistory) {
+  check('h-p-nobelphysics', 'Marie Curie', 'correct', 'Marie Curie');
+  check('h-p-nobelphysics', 'curie', 'correct', 'Marie Curie');
+  check('h-p-composer', 'beethovan', 'correct', 'Ludwig van Beethoven');
+  check('h-p-composer', 'chopan', 'correct', 'Frédéric Chopin');
+  check('h-p-ukpm', 'sunak', 'correct', 'Rishi Sunak');
+  check('h-p-uspres', 'eisenhauer', 'correct', 'Dwight D. Eisenhower');
+  check('h-ancient-GR', 'Acropolis', 'correct', 'Acropolis of Athens');
+  check('h-ancient-GR', 'parthenon', 'correct', 'Parthenon');
+  check('h-whs-any', 'machu pichu', 'correct', 'Machu Picchu');
+  check('h-lost-any', 'chekoslovakia', 'correct', 'Czechoslovakia');
+}
+
 // Rarity: obvious answers score low, deep cuts high.
 function points(promptId, guess) {
   const rule = compileRule(byId.get(promptId).rule);
@@ -332,6 +365,11 @@ if (hasHistory) {
 assert.deepEqual(dailyPrompts(prompts, 1).map((p) => p.id), ['n-lake-in-CA', 'ci-in-DE', 'ci-start-r', 'c-end-ia', 'us-mountain', 'c-area-1m', 'n-range-NA']);
 assert.deepEqual(dailyPrompts(prompts, 2).map((p) => p.id), ['n-river-in-BR', 'ci-end-sk', 'us-city-TN', 'ci-in-CU', 'c-landlocked', 'c-reg-WAfrica', 'n-mountain-4000']);
 if (prompts.some((p) => p.cat === 'history')) {
+  // Day 3, the first with history, was out before historic sites were made rarer.
+  assert.deepEqual(dailyPrompts(prompts, 3).map((p) => p.id), ['us-city-any', 'n-river-AF', 'c-start-b', 'h-p-nobelphysics', 'ci-words2', 'n-island-EU', 'c-border-CHE']);
+  let sites = 0;
+  for (let d = 4; d <= 368; d++) if (dailyPrompts(prompts, d).some((p) => /^h-(whs|ancient)/.test(p.id))) sites++;
+  assert.ok(sites < 365 * 0.3, `historic sites on ${sites} of 365 days`);
   for (let d = 3; d <= 30; d++) {
     const cats = dailyPrompts(prompts, d).map((p) => p.cat);
     assert.ok(cats.includes('history'), `day ${d} has no history prompt`);

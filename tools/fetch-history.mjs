@@ -116,6 +116,26 @@ SELECT DISTINCT ?p WHERE {
   for (const r of rows) roleRows.push({ p: r.p, role });
 }
 
+// Wikidata now keeps many names only as a "mul" (all-languages) label, with
+// no English copy (Marie Curie, for one), so labels and aliases are read from
+// English or mul.
+const label = (v) => `
+  OPTIONAL { ${v} rdfs:label ?enLabel FILTER(lang(?enLabel) = "en") }
+  OPTIONAL { ${v} rdfs:label ?mulLabel FILTER(lang(?mulLabel) = "mul") }
+  BIND(COALESCE(?enLabel, ?mulLabel) AS ?label)
+  FILTER(BOUND(?label))`;
+const ALT_LANGS = 'lang(?a) IN ("en", "mul")';
+// Anyone an earlier download skipped gets their details in extra files, so the
+// files already on disk stay valid.
+function fillMissing(family, wanted, fetchPart, chunk) {
+  const have = new Set(fs.readdirSync(out).filter((f) => f.startsWith(`${family}-details-`))
+    .flatMap((f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8')).map((r) => r.p ?? r.s)));
+  const missing = [...new Set(wanted)].filter((id) => !have.has(id)).sort();
+  for (let i = 0; i < missing.length; i += chunk) {
+    fetchPart(`${family}-details-m${String(i / chunk).padStart(3, '0')}-${missing[i]}-${missing.length}`, missing.slice(i, i + chunk));
+  }
+}
+
 // Details for every person, in chunks.
 const ids = [...new Set(roleRows.map((r) => r.p))].sort();
 const CHUNK = 350;
@@ -132,23 +152,18 @@ SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${extraValues} }
   ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
 }`));
-const have = new Set(fs.readdirSync(out).filter((f) => f.startsWith('people-details-'))
-  .flatMap((f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8')).map((r) => r.p)));
-const missing = [...new Set(roleRows.map((r) => r.p))].filter((id) => !have.has(id)).sort();
-for (let i = 0; i < missing.length; i += CHUNK) {
-  personDetails(`people-details-x${String(i / CHUNK).padStart(3, '0')}-${missing[i]}`, missing.slice(i, i + CHUNK));
-}
+fillMissing('people', roleRows.map((r) => r.p), personDetails, CHUNK);
 
 function personDetails(name, part) {
   return fetchTo(name, `
 SELECT ?p ?label ?desc ?sl ?born ?died ?alts WHERE {
   VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} }
-  ?p rdfs:label ?label FILTER(lang(?label) = "en")
+  ${label('?p')}
   ?p wikibase:sitelinks ?sl .
   OPTIONAL { ?p schema:description ?desc FILTER(lang(?desc) = "en") }
   OPTIONAL { SELECT ?p (MIN(?b) AS ?born) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p wdt:P569 ?b } GROUP BY ?p }
   OPTIONAL { SELECT ?p (MAX(?d) AS ?died) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p wdt:P570 ?d } GROUP BY ?p }
-  OPTIONAL { SELECT ?p (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?p }
+  OPTIONAL { SELECT ?p (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p skos:altLabel ?a FILTER(${ALT_LANGS}) } GROUP BY ?p }
 }`);
 }
 
@@ -170,16 +185,20 @@ SELECT DISTINCT ?t WHERE { ?t wdt:P279* wd:Q48349 }`);
 const stateIds = states.map((r) => r.s).sort();
 const STATE_CHUNK = 150;
 for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
-  const part = stateIds.slice(i, i + STATE_CHUNK).map((id) => `wd:${id}`).join(' ');
-  fetchTo(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, `
+  stateDetails(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, stateIds.slice(i, i + STATE_CHUNK));
+}
+fillMissing('states', stateIds, stateDetails, STATE_CHUNK);
+function stateDetails(name, ids) {
+  const part = ids.map((id) => `wd:${id}`).join(' ');
+  return fetchTo(name, `
 SELECT ?s ?label ?desc ?sl ?start ?end ?alts ?conts ?today ?capcc ?coord ?types WHERE {
   VALUES ?s { ${part} }
   ?s wikibase:sitelinks ?sl .
-  ?s rdfs:label ?label FILTER(lang(?label) = "en")
+  ${label('?s')}
   OPTIONAL { ?s schema:description ?desc FILTER(lang(?desc) = "en") }
   OPTIONAL { SELECT ?s (MIN(?i) AS ?start) WHERE { VALUES ?s { ${part} } ?s wdt:P571 ?i } GROUP BY ?s }
   OPTIONAL { SELECT ?s (MAX(?e) AS ?end) WHERE { VALUES ?s { ${part} } ?s wdt:P576 ?e } GROUP BY ?s }
-  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(${ALT_LANGS}) } GROUP BY ?s }
   OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?c; separator=" ") AS ?conts) WHERE { VALUES ?s { ${part} } ?s wdt:P30 ?c } GROUP BY ?s }
   OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?iso; separator=" ") AS ?today) WHERE { VALUES ?s { ${part} } ?s wdt:P3842 ?t . ?t wdt:P297 ?iso } GROUP BY ?s }
   OPTIONAL { SELECT ?s (SAMPLE(?ci) AS ?capcc) WHERE { VALUES ?s { ${part} } ?s wdt:P36 ?cap . ?cap wdt:P17 ?cc . ?cc wdt:P297 ?ci } GROUP BY ?s }
@@ -191,9 +210,9 @@ SELECT ?s ?label ?desc ?sl ?start ?end ?alts ?conts ?today ?capcc ?coord ?types 
 // ------------------------------------------------- ancient and historic places
 const PLACE_DETAILS = (part) => `
   ?s wikibase:sitelinks ?sl .
-  ?s rdfs:label ?label FILTER(lang(?label) = "en")
+  ${label('?s')}
   OPTIONAL { ?s schema:description ?desc FILTER(lang(?desc) = "en") }
-  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(${ALT_LANGS}) } GROUP BY ?s }
   OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?iso; separator=" ") AS ?ccs) WHERE { VALUES ?s { ${part} } ?s wdt:P17 ?c . ?c wdt:P297 ?iso } GROUP BY ?s }
   OPTIONAL { SELECT ?s (SAMPLE(?co) AS ?coord) WHERE { VALUES ?s { ${part} } ?s wdt:P625 ?co } GROUP BY ?s }`;
 const ancient = fetchTo('ancient-list', `
@@ -204,16 +223,18 @@ SELECT DISTINCT ?s WHERE {
 }`);
 const heritage = fetchTo('heritage-list', `
 SELECT DISTINCT ?s WHERE { ?s wdt:P1435 wd:Q9259 ; wikibase:sitelinks ?sl . FILTER(?sl >= 3) }`);
-for (const [name, list] of [['ancient', ancient], ['heritage', heritage]]) {
-  const all = list.map((r) => r.s).sort();
-  for (let i = 0; i < all.length; i += CHUNK) {
-    const part = all.slice(i, i + CHUNK).map((id) => `wd:${id}`).join(' ');
-    fetchTo(`${name}-details-${String(i / CHUNK).padStart(3, '0')}`, `
+const placeDetails = (name, ids) => {
+  const part = ids.map((id) => `wd:${id}`).join(' ');
+  return fetchTo(name, `
 SELECT ?s ?label ?desc ?sl ?alts ?ccs ?coord WHERE {
   VALUES ?s { ${part} }
   ${PLACE_DETAILS(part)}
 }`);
-  }
+};
+for (const [name, list] of [['ancient', ancient], ['heritage', heritage]]) {
+  const all = list.map((r) => r.s).sort();
+  for (let i = 0; i < all.length; i += CHUNK) placeDetails(`${name}-details-${String(i / CHUNK).padStart(3, '0')}`, all.slice(i, i + CHUNK));
+  fillMissing(name, all, placeDetails, CHUNK);
 }
 
 // Landmarks inside a World Heritage Site: they carry a site ID, or are part of
@@ -235,13 +256,9 @@ const known = new Set(heritage.map((r) => r.s));
 const extraHeritage = [...new Set([...heritageParts.map((r) => r.s), ...[...bestByLabel.values()].map((r) => r.s)])]
   .filter((id) => !known.has(id)).sort();
 for (let i = 0; i < extraHeritage.length; i += CHUNK) {
-  const part = extraHeritage.slice(i, i + CHUNK).map((id) => `wd:${id}`).join(' ');
-  fetchTo(`heritagex-details-${String(i / CHUNK).padStart(3, '0')}`, `
-SELECT ?s ?label ?desc ?sl ?alts ?ccs ?coord WHERE {
-  VALUES ?s { ${part} }
-  ${PLACE_DETAILS(part)}
-}`);
+  placeDetails(`heritagex-details-${String(i / CHUNK).padStart(3, '0')}`, extraHeritage.slice(i, i + CHUNK));
 }
+fillMissing('heritagex', extraHeritage, placeDetails, CHUNK);
 
 // Cities that used to be the capital of a country (current or former). Split by
 // kind of country, and without labels for the countries, to stay under the

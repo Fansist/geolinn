@@ -28,8 +28,9 @@ Play at **https://fansist.github.io/geolinn/**
 - After each prompt you see the most common answers and a few rare finds. The summary shows the day's route, a log of each answer and your rank.
 - After each answer you see how many players have answered that prompt so far and how many gave the same answer as you.
 - **Every answer:** tap any of your answers on the summary (or the link under each result) to see every valid answer to that prompt, most common first, with how many players said it, its share and the tier and points it would score. You can jump to your own answer, filter by tier and search by name, including old or local names such as *Bombay*. Long lists (up to about 69,000 cities for *Name a city*) are drawn a page at a time as you scroll.
+- **Spelling doesn't have to be perfect.** Accents and capitals are optional, and the game reads close misspellings (*Phillipines*, *Misisipi*, *Kenia*), sound-alikes (*Strassbourg*, *Chekoslovakia*) and a person's surname on its own (*Beethoven*, *Curie*). It is more forgiving with the answers to the prompt in front of you than with other places, but it won't stretch a typo into an answer when a better-known place is closer (*Swedan* stays Sweden, not Sudan). When you type a real place that doesn't fit, it says what it read your answer as, so you can tell a wrong answer from a typo.
 - The **daily expedition** is the same for everyone and changes at midnight local time. **Free roam** deals random prompts from the topics you pick.
-- Prompts cover countries, cities, US states and cities, natural features (rivers, lakes, mountains, islands, seas, deserts and more) and history: leaders and rulers (US presidents, Roman emperors, popes, pharaohs…), famous explorers, composers, painters and Nobel winners, countries and empires that no longer exist, former colonies and Soviet republics, Olympic host cities and former capitals, and ancient and World Heritage sites. Most have hundreds or thousands of valid answers. From day 3, every daily expedition has one history prompt.
+- Prompts cover countries, cities, US states and cities, natural features (rivers, lakes, mountains, islands, seas, deserts and more) and history: leaders and rulers (US presidents, Roman emperors, popes, pharaohs…), famous explorers, composers, painters and Nobel winners, countries and empires that no longer exist, former colonies and Soviet republics, Olympic host cities and former capitals, and ancient and World Heritage sites. Most have hundreds or thousands of valid answers. From day 3, every daily expedition has one history prompt. Ancient and World Heritage sites come up less often than people, lost countries and capitals, so the history slot stays varied.
 
 ## How rarity works
 
@@ -65,7 +66,7 @@ js/crowd.js                  reads answer counts and sends answers (Supabase)
 supabase/schema.sql          the database tables and functions
 data/*.json                  generated atlas and prompt catalogue
 tools/build-data.mjs         builds data/ from the raw open datasets
-tools/fetch-history.mjs      downloads the raw history data from Wikidata
+tools/fetch-history.mjs      downloads the raw history data from Wikidata (English names, else Wikidata's language-neutral ones)
 tools/build-history.mjs      builds data/history.json from it
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/build-prompts.mjs      generates the prompt catalogue, answer counts and treasures

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
-import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE } from './history-lists.mjs';
+import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES } from './history-lists.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -67,9 +67,10 @@ function contsOfPoint(p) {
   if (!p) return [];
   const { lat, lon } = p;
   if (lat < -60) return ['AN'];
+  // Oceania: Australia, New Guinea and the Pacific islands. Java, Bali,
+  // Sulawesi, Timor and the Philippines stay in Asia.
+  if ((lon > 131 && lat < 25) || (lon > 110 && lat < -11) || (lon < -125 && lat < 30)) return ['OC'];
   if (lon < -25) return lat > 12 || (lat > 7 && lon > -83) && lon < -77 ? ['NA'] : ['SA'];
-  if (lon > 110 && lat < 0) return ['OC'];
-  if (lon > 140 && lat < 25) return ['OC'];
   if (lat > 36 && lon < 27) return ['EU'];
   if (lat > 45 && lon < 60) return ['EU'];
   if (lon < 33 && lat < 36) return ['AF'];
@@ -218,8 +219,12 @@ for (const r of readRaw('states-details-')) {
   if (!r.end && (!/\b(former|historical|historic|ancient|defunct|medieval)\b/i.test(r.desc || '') || CITYLIKE.test(r.desc || ''))) continue;
   const today = uniq(String(r.today || '').split(' ').filter((cc) => countryBy2.has(cc)));
   const ccs = today.length ? today : r.capcc && countryBy2.has(r.capcc) ? [r.capcc] : [];
+  const at = pointOf(r.coord);
   let conts = uniq([...String(r.conts || '').split(' ').flatMap((q) => CONTINENT_QS[q] || []), ...contsOfCountries(ccs)]);
-  if (!conts.length) conts = contsOfPoint(pointOf(r.coord));
+  // Wikidata files some Asian states under "Insular Oceania" (Taiwan under the Qing):
+  // keep Oceania only where the place or its country today really is there.
+  if (at && conts.includes('OC') && !contsOfCountries(ccs).includes('OC') && !contsOfPoint(at).includes('OC')) conts = conts.filter((c) => c !== 'OC');
+  if (!conts.length) conts = contsOfPoint(at);
   const start = yearOf(r.start);
   const end = yearOf(r.end);
   const years = span(start, end);
@@ -247,6 +252,10 @@ for (const row of cities.rows) {
 }
 const ADMIN_AREA = /\b(Prefecture|Oblast|Governorate|Voivodeship|Okrug)\b|\b(Region|Province|District|Department|County|Municipality)$/;
 const pacific = (p) => p && (p.lon < -125 || p.lon > 165) && p.lat < 50 && p.lat > -60;
+// A World Heritage Site that Wikidata doesn't file as archaeological but
+// describes as ancient (the Acropolis, the Parthenon, the Pantheon) is one.
+const NOT_ANCIENT_TEXT = /\b(national park|memorial)\b/i;
+const ANCIENT_TEXT = /\b(ancient|archaeological|ruins?|prehistoric|neolithic|bronze age|iron age|hellenistic|etruscan|acropolis|BCE)\b|\bRoman\b(?![- ]Catholic)/i;
 const sites = new Map();
 for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details-', 'whs'], ['heritagex-details-', 'whs']]) {
   for (const r of readRaw(prefix)) {
@@ -266,8 +275,12 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     // French Polynesia is not in Europe, whatever its country.
     if (pacific(p) && !conts.includes('OC')) conts = ['OC'];
     const living = (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(name)}`)) || todayKeys.has(key(name));
-    const aliases = uniq([...String(r.alts || '').split('|').map(tidy), name.replace(/ \([^)]*\)$/, '')].filter((a) => okAlias(a, name))).slice(0, 10);
-    sites.set(r.s, { name, aliases, tags: new Set([tag]), ccs, conts, fame: Math.max(1, fameOf(r.sl) - (living ? 35 : 0)), desc: r.desc ? shortDesc(r.desc) : '' });
+    const fame = Math.max(1, fameOf(r.sl) - (living ? 35 : 0));
+    const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...String(r.alts || '').split('|').map(tidy), name.replace(/ \([^)]*\)$/, '')]
+      .filter((a) => a && okAlias(a, name))).slice(0, 10);
+    const tags = new Set([tag]);
+    if (ANCIENT_TEXT.test(r.desc || '') && !NOT_ANCIENT_TEXT.test(r.desc || '')) tags.add('ancient');
+    sites.set(r.s, { name, aliases, tags, ccs, conts, fame, desc: r.desc ? shortDesc(r.desc) : '' });
   }
 }
 const siteRows = [...sites.values()].map((s) => {

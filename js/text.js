@@ -47,6 +47,11 @@ export function letters(input) {
   return normalize(input).replace(/[^a-z]/g, '');
 }
 
+// Rows reused across calls: matching a typo runs this over 100,000+ names.
+let rowA = new Int32Array(64);
+let rowB = new Int32Array(64);
+let rowC = new Int32Array(64);
+
 /**
  * Optimal string alignment distance (Damerau-Levenshtein without
  * substring moves), stopping early once it exceeds `max`.
@@ -56,27 +61,57 @@ export function editDistance(a, b, max = 2) {
   const la = a.length;
   const lb = b.length;
   if (Math.abs(la - lb) > max) return max + 1;
-  let prev2 = null;
-  let prev = new Array(lb + 1);
+  if (lb + 1 > rowA.length) {
+    rowA = new Int32Array(lb + 1);
+    rowB = new Int32Array(lb + 1);
+    rowC = new Int32Array(lb + 1);
+  }
+  let prev2 = rowA;
+  let prev = rowB;
+  let cur = rowC;
   for (let j = 0; j <= lb; j++) prev[j] = j;
   for (let i = 1; i <= la; i++) {
-    const cur = new Array(lb + 1);
     cur[0] = i;
-    let rowMin = cur[0];
+    let rowMin = i;
+    const ca = a.charCodeAt(i - 1);
     for (let j = 1; j <= lb; j++) {
-      const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
-      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
-      if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        v = Math.min(v, prev2[j - 2] + 1);
+      const cb = b.charCodeAt(j - 1);
+      let v = prev[j - 1] + (ca === cb ? 0 : 1);
+      if (prev[j] + 1 < v) v = prev[j] + 1;
+      if (cur[j - 1] + 1 < v) v = cur[j - 1] + 1;
+      if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === cb && prev2[j - 2] + 1 < v) {
+        v = prev2[j - 2] + 1;
       }
       cur[j] = v;
       if (v < rowMin) rowMin = v;
     }
     if (rowMin > max) return max + 1;
+    const t = prev2;
     prev2 = prev;
     prev = cur;
+    cur = t;
   }
   return prev[lb];
+}
+
+/**
+ * How a key sounds, roughly: the spellings people mix up are made the same,
+ * so "misisipi" meets "mississippi", "titikaka" meets "titicaca" and
+ * "ghandi" meets "gandhi". Only used to forgive typos, never for exact matches.
+ */
+export function skeleton(k) {
+  return k
+    .replace(/(borough|burgh|bourg|burg|berg|borg)$/, 'burg')
+    .replace(/ph/g, 'f')
+    .replace(/ck/g, 'k')
+    .replace(/q/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/c(?=[eiy])/g, 's')
+    .replace(/c/g, 'k')
+    .replace(/z/g, 's')
+    .replace(/y/g, 'i')
+    .replace(/([bdgkprst])h/g, '$1')
+    .replace(/(.)\1+/g, '$1');
 }
 
 /** How many typos we forgive for a guess of this (key) length. */
@@ -84,6 +119,41 @@ export function typoAllowance(len) {
   if (len >= 9) return 2;
   if (len >= 5) return 1;
   return 0;
+}
+
+/**
+ * Typos forgiven when the guess is close to an answer of the prompt itself:
+ * the prompt narrows down what the player meant, so more slack is safe.
+ */
+export function answerTypoAllowance(len) {
+  if (len >= 13) return 3;
+  if (len >= 6) return 2;
+  if (len >= 4) return 1;
+  return 0;
+}
+
+const PARTICLES = new Set(['van', 'von', 'de', 'da', 'di', 'del', 'della', 'der', 'du', 'la', 'le', 'ten', 'ter', 'bin', 'ibn', 'al', 'el']);
+const SUFFIXES = /^(jr|sr)$/;
+const RULER = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix|xx|great|elder|younger|saint|pope)$/;
+
+/**
+ * Surnames a person is called by alone: "Ludwig van Beethoven" gives
+ * "beethoven" and "vanbeethoven". Rulers ("Henry VIII", "Louis XIV of France")
+ * and epithets ("Alexander the Great") have none.
+ */
+export function surnameKeys(name) {
+  const words = normalize(name).split(' ').filter(Boolean);
+  if (words.length < 2 || words.includes('of') || words.includes('the')) return [];
+  let last = words.length - 1;
+  while (last > 0 && SUFFIXES.test(words[last])) last--;
+  if (last < 1 || RULER.test(words[last])) return [];
+  const surname = words[last];
+  if (surname.length < 3) return [];
+  const out = [surname];
+  let first = last;
+  while (first > 1 && PARTICLES.has(words[first - 1])) first--;
+  if (first < last) out.push(words.slice(first, last + 1).join(''));
+  return out;
 }
 
 /** Small deterministic PRNG (mulberry32). */

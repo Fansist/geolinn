@@ -89,3 +89,15 @@ export const NICKNAMES = {
   'Napoleon': ['Napoleon Bonaparte', 'Napoleon I', 'Bonaparte'], 'Elizabeth I of England': ['Queen Elizabeth I'],
   'Elizabeth II': ['Queen Elizabeth II', 'Queen Elizabeth'], 'Victoria': ['Queen Victoria'], 'Louis XIV of France': ['Sun King'],
 };
+
+// What people call a famous site when they don't use its full name.
+export const SITE_SHORT_NAMES = {
+  'Acropolis of Athens': ['Acropolis', 'Athenian Acropolis'],
+  'Great Pyramid of Giza': ['Great Pyramid', 'Pyramid of Khufu', 'Pyramids of Giza'],
+  'Giza pyramid complex': ['Pyramids of Giza', 'Giza pyramids', 'Giza'],
+  'Leaning Tower of Pisa': ['Leaning Tower', 'Tower of Pisa'],
+  'Palace of Versailles': ['Versailles'],
+  'Ancient Agora of Athens': ['Agora of Athens'],
+  'Temple of Ephesian Artemis': ['Temple of Artemis'],
+  'Basilica and Expiatory Church of the Holy Family': ['Sagrada Familia', 'Sagrada Família'],
+};

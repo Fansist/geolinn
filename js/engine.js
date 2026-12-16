@@ -2,7 +2,9 @@
 // answer matching and rarity scoring. Pure functions, shared by the browser
 // game and the Node build/test scripts.
 
-import { key, looseKey, letters, normalize, editDistance, typoAllowance, rng, hash, shuffle } from './text.js';
+import {
+  key, looseKey, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, rng, hash, shuffle,
+} from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 
 export const CONTINENTS = {
@@ -43,6 +45,8 @@ const SCALES = {
 const PHYSICAL = { knee: 60, lo: 18, hi: 45 };
 /** Typos are only forgiven when they point at a reasonably well-known place. */
 const FUZZY_MIN_FAME = 25;
+/** ...or at a less-known one that answers the prompt. */
+const ANSWER_FUZZY_MIN_FAME = 12;
 
 const NO_TAGS = Object.freeze([]);
 
@@ -147,11 +151,18 @@ export function buildAtlas({ countries, states, cities, physical, history = null
       }
     }
   }
+  // People are often named by surname alone ("Beethoven", "Curie").
+  const surnames = new Map();
+  for (const e of byKind.get('person') || []) {
+    for (const s of surnameKeys(e.name)) {
+      if (!index.get(s)?.some((h) => h.e === e)) push(surnames, s, e, s);
+    }
+  }
   const fuzzyKeys = [];
   for (const [k, list] of index) {
-    if (k.length >= 5 && list.some((h) => h.e.fame >= FUZZY_MIN_FAME)) fuzzyKeys.push(k);
+    if (k.length >= 4 && list.some((h) => h.e.fame >= FUZZY_MIN_FAME)) fuzzyKeys.push(k);
   }
-  return { entities, index, loose, byKind, fuzzyKeys, countryBy2, stateByCode };
+  return { entities, index, loose, surnames, byKind, fuzzyKeys, fuzzy: null, countryBy2, stateByCode };
 }
 
 // ------------------------------------------------------------------ rules
@@ -228,11 +239,95 @@ export function compileRule(rule) {
 
 // ---------------------------------------------------------------- matching
 
-const VIA_RANK = { exact: 0, loose: 1, fuzzy: 2 };
+const VIA_RANK = { exact: 0, loose: 1, surname: 2, fuzzy: 3 };
 /** A side role (Alexander the Great as pharaoh) is named about 20 times less. */
 const MINOR_ROLE = 0.05;
+
 function pickBest(hits) {
   return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || b.e.fame - a.e.fame)[0];
+}
+
+/**
+ * The keys closest to a typed key, by plain edits or by sound (a half step
+ * dearer, so "misisipi" is 0.5 from "mississippi"). A key that is only an
+ * alias ("Soedan" for Sudan) is a quarter step dearer than a main name. A slip
+ * of 2 or more must keep the first letter: people rarely get that wrong.
+ * With `mainOnly`, aliases are skipped.
+ */
+function nearest(set, k, sk, max, mainOnly = false) {
+  const { keys, sks, main } = set;
+  let limit = max;
+  let found = [];
+  const len = k.length;
+  const slen = sk.length;
+  for (let i = 0; i < keys.length; i++) {
+    if (mainOnly && !main[i]) continue;
+    const fk = keys[i];
+    const fsk = sks[i];
+    const extra = main[i] ? 0 : 0.25;
+    const room = limit - extra;
+    if (room < 0) continue;
+    const cap = Math.floor(room);
+    let d = Math.abs(fk.length - len) <= cap ? editDistance(k, fk, cap) : cap + 1;
+    if (d > 0.5) {
+      if (sk === fsk) d = 0.5;
+      else {
+        const scap = Math.floor(room - 0.5);
+        if (scap >= 1 && Math.abs(fsk.length - slen) <= scap) d = Math.min(d, editDistance(sk, fsk, scap) + 0.5);
+      }
+    }
+    d += extra;
+    if (d > limit) continue;
+    if (d >= 2 && k[0] !== fk[0] && sk[0] !== fsk[0]) continue;
+    if (d < limit) {
+      limit = d;
+      found = [i];
+    } else found.push(i);
+  }
+  return found.length ? { d: limit, idx: found } : null;
+}
+
+/** The atlas's typo-matchable keys, with sound keys and which are main names. */
+function atlasKeys(atlas) {
+  if (!atlas.fuzzy) {
+    const keys = atlas.fuzzyKeys;
+    atlas.fuzzy = {
+      keys,
+      sks: keys.map(skeleton),
+      main: Uint8Array.from(keys, (k) => (atlas.index.get(k).some((h) => h.label === h.e.name && h.e.fame >= FUZZY_MIN_FAME) ? 1 : 0)),
+    };
+  }
+  return atlas.fuzzy;
+}
+
+/** Every name of every answer to a rule, ready for typo matching. Cached per rule. */
+const answerKeyCache = new WeakMap();
+function answerKeys(atlas, rule) {
+  let c = answerKeyCache.get(rule);
+  if (c) return c;
+  const map = new Map();
+  const mains = new Set();
+  const put = (k, e, label, isMain) => {
+    if (k.length < 4) return;
+    let list = map.get(k);
+    if (!list) map.set(k, (list = []));
+    if (!list.some((h) => h.e === e)) list.push({ e, label });
+    if (isMain) mains.add(k);
+  };
+  for (const kind of rule.kinds) {
+    for (const e of atlas.byKind.get(kind) || []) {
+      if (e.fame < ANSWER_FUZZY_MIN_FAME || !rule.entityOk(e)) continue;
+      for (const label of [e.name, ...e.aliases]) {
+        if (rule.spellOk(label)) put(label === e.name ? e.k : key(label), e, label, label === e.name);
+      }
+      // Surnames count as main names: "Chopin" is what people call him.
+      if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnameKeys(e.name)) put(s, e, s, true);
+    }
+  }
+  const keys = [...map.keys()];
+  c = { keys, sks: keys.map(skeleton), main: Uint8Array.from(keys, (k) => (mains.has(k) ? 1 : 0)), hits: keys.map((k) => map.get(k)) };
+  answerKeyCache.set(rule, c);
+  return c;
 }
 
 /**
@@ -251,35 +346,62 @@ export function matchGuess(atlas, rule, guess) {
     add(atlas.index.get(lk), 'loose');
     add(atlas.loose.get(lk), 'loose');
   }
+  if (rule.kinds.includes('person')) add(atlas.surnames.get(k), 'surname');
   let wrong = null;
   if (hits.length) {
     const valid = hits.filter((h) => rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(valid) };
     wrong = { status: 'wrong', ...pickBest(hits) };
   }
-  // A misspelling can itself be a real place ("Columbia" for Colombia), so
-  // typos are also tried when the exact match doesn't fit the prompt.
-  const allow = typoAllowance(k.length);
-  if (allow > 0) {
-    let bestD = allow + 1;
-    let near = [];
-    for (const fk of atlas.fuzzyKeys) {
-      if (fk === k || Math.abs(fk.length - k.length) > allow) continue;
-      const d = editDistance(k, fk, allow);
-      if (d < bestD) { bestD = d; near = [fk]; } else if (d === bestD) near.push(fk);
-    }
-    if (bestD <= allow) {
-      const fh = near.flatMap((fk) => atlas.index.get(fk).map((h) => ({ ...h, via: 'fuzzy' })))
-        .filter((h) => h.e.fame >= FUZZY_MIN_FAME);
-      let valid = fh.filter((h) => rule.test(h.e, h.label));
-      // Overriding a real (but wrong) place needs a stronger case: one letter
-      // off, the other place's main name, and a better-known place.
-      if (wrong) valid = valid.filter((h) => bestD === 1 && key(h.label) === key(h.e.name) && h.e.fame > wrong.e.fame);
-      if (valid.length) return { status: 'correct', ...pickBest(valid) };
-      if (fh.length && !wrong) return { status: 'wrong', ...pickBest(fh) };
+  if (k.length < 4) return wrong || { status: 'unknown' };
+  const sk = skeleton(k);
+  const fuzzy = (list) => list.map((h) => ({ ...h, via: 'fuzzy' }));
+
+  // 1. A slip on one of the prompt's own answers. The prompt narrows down what
+  // the player meant, so this forgives more than a typo in general. On a
+  // spelling prompt the guess itself must still be spelled to fit.
+  if (rule.spellOk(guess)) {
+    const ans = answerKeys(atlas, rule);
+    const allow = answerTypoAllowance(k.length);
+    if (wrong) {
+      // A real place (or person) was typed, it just doesn't fit. Only a clear
+      // slip on an answer's own name overrides it: one letter off, same first
+      // letter ("Columbia" for Colombia, not "Bali" for Mali), and better
+      // known when it's the same kind of thing.
+      const near = allow >= 1 && nearest(ans, k, sk, 1, true);
+      if (near) {
+        const rival = Math.max(-1, ...hits.filter((h) => rule.kinds.includes(h.e.kind)).map((h) => h.e.fame));
+        const cands = near.idx.filter((i) => ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i])
+          .filter((h) => h.e.fame > rival);
+        if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
+      }
+    } else {
+      const near = nearest(ans, k, sk, allow);
+      if (near) {
+        // A well-known thing that doesn't fit but is closer to what was typed
+        // is the likelier intent: "swedan" is Sweden, not a stretch to Sudan.
+        if (near.d > 0.5) {
+          const all = atlasKeys(atlas);
+          const other = nearest(all, k, sk, near.d - 0.25, true);
+          const fh = other ? other.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.label === h.e.name && h.e.fame >= 40) : [];
+          if (fh.length && !fh.some((h) => rule.test(h.e, h.label))) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
+        }
+        return { status: 'correct', ...pickBest(fuzzy(near.idx.flatMap((i) => ans.hits[i]))) };
+      }
     }
   }
-  return wrong || { status: 'unknown' };
+  if (wrong) return wrong;
+
+  // 2. Not an answer: say what it was taken for, if anything.
+  const all = atlasKeys(atlas);
+  const any = nearest(all, k, sk, typoAllowance(k.length));
+  if (any) {
+    const fh = any.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.e.fame >= FUZZY_MIN_FAME);
+    const valid = fh.filter((h) => rule.test(h.e, h.label) && rule.spellOk(guess));
+    if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
+    if (fh.length) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
+  }
+  return { status: 'unknown' };
 }
 
 /** Short description of a place, e.g. "city in France" or "river in Germany, Austria…". */
@@ -530,6 +652,19 @@ const FAMILY_BIAS = {
   'us-borders': 0.6, 'us-city-state': 1.3,
   'n-landform': 0.5, 'n-water': 0.7,
 };
+/**
+ * Later changes to the bias, from a given day on. Earlier days keep their
+ * prompts: the schedule is replayed from day 1, so only the steps after the
+ * change move. Historic sites (World Heritage and ancient) were too frequent.
+ */
+const LATER_BIAS = [
+  { from: 4, bias: { 'h-heritage-country': 0.3, 'h-heritage': 0.5, 'h-ancient-country': 0.4, 'h-ancient': 0.7 } },
+];
+const familyBias = (name, day = Infinity) => {
+  let b = FAMILY_BIAS[name] ?? 1;
+  for (const step of LATER_BIAS) if (day >= step.from && name in step.bias) b = step.bias[name];
+  return b;
+};
 
 const dailyCache = new WeakMap();
 
@@ -559,7 +694,9 @@ export function dailyPrompts(prompts, day) {
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([name, members]) => {
           members.sort((a, b) => (a.id < b.id ? -1 : 1));
-          const weight = Math.pow(members.length, 0.6) * (FAMILY_BIAS[name] ?? 1);
+          // Starting places use the latest bias: that only moved families no
+          // daily had used yet, so days already out are unchanged (tested).
+          const weight = Math.pow(members.length, 0.6) * familyBias(name);
           const random = rng(hash(`geolinn:${name}`));
           const tieBreak = rng(hash(`geolinn:tie:${name}`))();
           // Serve the more approachable half of a family first (prompts whose
@@ -567,7 +704,7 @@ export function dailyPrompts(prompts, day) {
           const byEase = members.slice().sort((a, b) => (b.top || 0) - (a.top || 0) || (a.id < b.id ? -1 : 1));
           const half = Math.ceil(byEase.length / 2);
           const order = [...shuffle(byEase.slice(0, half), random), ...shuffle(byEase.slice(half), random)];
-          return { name, members: order, stride: 1 / weight, pass: tieBreak / weight, uses: 0 };
+          return { name, members: order, size: members.length, pass: tieBreak / weight, uses: 0 };
         });
       cats[cat] = list;
     }
@@ -576,7 +713,8 @@ export function dailyPrompts(prompts, day) {
   while (cache.days.length < day) {
     const picks = [];
     const usedFams = new Set();
-    for (const cat of dailyPlan(cache.days.length + 1)) {
+    const n = cache.days.length + 1;
+    for (const cat of dailyPlan(n)) {
       // A category with no prompts (data not built) falls back to cities.
       const fams = cache.state[cat]?.length ? cache.state[cat] : cache.state.cities;
       if (!fams?.length) continue;
@@ -587,10 +725,9 @@ export function dailyPrompts(prompts, day) {
       }
       if (!best) continue;
       usedFams.add(best.name);
-      best.pass += best.stride;
+      best.pass += 1 / (Math.pow(best.size, 0.6) * familyBias(best.name, n));
       picks.push(best.members[best.uses++ % best.members.length]);
     }
-    const n = cache.days.length + 1;
     cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
   }
   return cache.days[day - 1];
@@ -607,7 +744,12 @@ export function randomPrompts(prompts, cats, count, recent = new Set(), random =
     if (!byFam.has(p.family)) byFam.set(p.family, []);
     byFam.get(p.family).push(p);
   }
-  const fams = shuffle([...byFam.keys()], random);
+  // A family's turn comes up in a weighted random order: the less frequent
+  // ones (historic sites, borders) tend to come later, so are picked less.
+  const fams = [...byFam.keys()]
+    .map((name) => ({ name, order: Math.pow(random(), 1 / familyBias(name)) }))
+    .sort((a, b) => b.order - a.order)
+    .map((f) => f.name);
   const out = [];
   for (let i = 0; out.length < count && i < fams.length * 3; i++) {
     const list = byFam.get(fams[i % fams.length]);
