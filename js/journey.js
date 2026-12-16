@@ -1,27 +1,11 @@
-// The journey: after a correct answer, a pin carrying the answer walks up a
-// trail on a hand-drawn map, past a signpost for every tier, and stops at the
-// one it earned. Rarer answers travel farther. The map scrolls with the pin,
-// and the day's distance carries over from one prompt to the next.
+// The journey: after a correct answer, a hiker carrying the answer walks up a
+// trail on an illustrated map, past a wooden signpost for every tier, and stops
+// at the one it earned. Rarer answers travel farther. The map scrolls with the
+// hiker, and the day's distance carries over from one prompt to the next.
 
-import { SIGNPOSTS, TIER_BY_ID, REGIONS, LANDMARKS, KM_PER_POINT, QUIPS, fmtKm } from './tiers.js';
+import { SIGNPOSTS, REGIONS, LANDMARKS, KM_PER_POINT, QUIPS, fmtKm, regionAt } from './tiers.js';
+import { HIKER, BOAT, TOURIST, DRAGON, CHEST, DIG_X, flag, sceneryIcon, tierIcon } from './art.js';
 import { sfx } from './sound.js';
-
-const ICONS = {
-  house: '<path d="M3 11.5 10 5l7 6.5V18H3z"/><path d="M8.2 18v-4.4h3.6V18"/>',
-  tree: '<path d="M10 18.5v-5M5.6 13.5a3.3 3.3 0 0 1 .3-6.5 4.2 4.2 0 0 1 8.2 0 3.3 3.3 0 0 1 .3 6.5z"/>',
-  field: '<path d="M2 15c3-2 6-2 8 0s5 2 8 0M2 11c3-2 6-2 8 0s5 2 8 0"/>',
-  hill: '<path d="M1 17c3-7 6-9 9-9s6 2 9 9"/>',
-  cactus: '<path d="M10 19V4.5M10 11H6.6V7.4M10 13h3.4V9"/>',
-  rock: '<path d="M3 17 6 10l4-2 4 3 3 6z"/>',
-  pine: '<path d="M10 2.5 4.5 11h3L5 16h10l-2.5-5h3z"/><path d="M10 16v3.5"/>',
-  peak: '<path d="M1 18 8 5.5l3.2 5 2-3L19 18z"/><path d="m5.8 9.6 2.2-1.4 1.4 1.4"/>',
-  snow: '<path d="M10 3v14M4 6.5l12 7M4 13.5l12-7"/>',
-  wave: '<path d="M1 10c2.2-3 4.3-3 6.4 0s4.3 3 6.4 0 3.2-3 5.2-1"/>',
-  serpent: '<path d="M1.5 14c2-5 4.5-5 6 0s4 5 6 0c1-3 3-4.5 5-3"/><circle cx="17.6" cy="11.3" r=".6"/>',
-  star: '<path d="m10 3 1.9 4.6 4.9.4-3.7 3.2 1.1 4.8L10 13.4 5.8 16l1.1-4.8L3.2 8l4.9-.4z"/>',
-};
-
-const PIN = '<svg class="pin" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31s-9-10.2-9-17a9 9 0 0 1 18 0c0 6.8-9 17-9 17z"/><circle cx="12" cy="13" r="3.6"/></svg>';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,7 +19,21 @@ const easeInOut = (u) => 0.5 - Math.cos(Math.PI * u) / 2;
 const easeOut = (u) => 1 - Math.pow(1 - u, 3);
 const pick = (list, seed) => list[seed % list.length];
 
-const ANCHOR = 0.66; // where the pin sits, as a fraction of the stage height
+const ANCHOR = 0.66; // where the hiker stands, as a fraction of the stage height
+const MAX_TRIP = Math.max(...SIGNPOSTS.map((t) => t.points)) * KM_PER_POINT;
+
+/** A closed, slightly wobbly ring: one contour line of a hill on the map. */
+function contour(cx, cy, r, seed) {
+  const a = ((seed >>> 4) % 628) / 100;
+  const b = ((seed >>> 12) % 628) / 100;
+  const pts = [];
+  for (let i = 0; i <= 28; i++) {
+    const t = (i / 28) * Math.PI * 2;
+    const rr = r * (1 + 0.13 * Math.sin(3 * t + a) + 0.07 * Math.sin(5 * t + b));
+    pts.push(`${(cx + Math.cos(t) * rr).toFixed(1)},${(cy + Math.sin(t) * rr * 0.62).toFixed(1)}`);
+  }
+  return `M${pts.join('L')}Z`;
+}
 
 /**
  * Run a journey on `stage`.
@@ -51,9 +49,9 @@ export function playJourney(stage, opts) {
   const H = rect.height || 360;
   const s = clamp(H / 430, 0.68, 1.05); // pixels per km
   const k0 = startKm - (H * (1 - ANCHOR)) / s - 30;
-  const k1 = startKm + 1000 + (H * ANCHOR) / s + 60;
+  const k1 = startKm + MAX_TRIP + (H * ANCHOR) / s + 60;
   const worldH = Math.ceil((k1 - k0) * s);
-  const amp = Math.min(W * 0.16, 64);
+  const amp = Math.min(W * 0.15, 62);
   const yOf = (km) => (k1 - km) * s;
   const xOf = (km) => W / 2 + amp * Math.sin(km / 95) + amp * 0.35 * Math.sin(km / 37 + 1.3);
 
@@ -69,15 +67,35 @@ export function playJourney(stage, opts) {
     .map(([km, c]) => `${c} ${Math.round((km - k0) * s)}px`);
   const groundCss = stops.length > 1 ? `linear-gradient(to top, ${stops.join(', ')})` : ground.find(([km]) => km > k0)?.[1] || REGIONS[0].ground;
 
-  const deco = [];
-  for (let km = Math.ceil(k0 / 42) * 42; km < k1; km += 42) {
-    const h = hash(km);
-    const region = REGIONS.reduce((acc, r) => (km >= r.km ? r : acc), REGIONS[0]);
-    const type = pick(region.deco, h >>> 3);
+  // Hills drawn as contour lines, well away from the trail.
+  const hills = [];
+  for (let km = Math.ceil(k0 / 230) * 230; km < k1; km += 230) {
+    const h = hash(km * 7 + 3);
+    if (regionAt(km).sea) continue;
     const left = h % 2 === 0;
-    const xf = left ? 0.04 + ((h >>> 8) % 100) / 100 * 0.16 : 0.8 + ((h >>> 8) % 100) / 100 * 0.15;
-    const size = 20 + ((h >>> 12) % 14);
-    deco.push(`<svg class="deco" style="left:${(xf * W - size / 2).toFixed(0)}px;top:${(yOf(km) - size / 2).toFixed(0)}px;width:${size}px;height:${size}px;--r:${((h >>> 16) % 16) - 8}deg" viewBox="0 0 20 20" aria-hidden="true">${ICONS[type]}</svg>`);
+    const cx = left ? W * (0.08 + ((h >>> 6) % 10) / 100) : W * (0.82 + ((h >>> 6) % 10) / 100);
+    const cy = yOf(km + ((h >>> 9) % 60));
+    const r = 34 + ((h >>> 14) % 30);
+    for (let ring = 0; ring < 3; ring++) hills.push(`<path d="${contour(cx, cy, r * (1 - ring * 0.3), h + ring * 977)}"/>`);
+  }
+
+  // Scenery along both sides of the trail.
+  const deco = [];
+  for (let km = Math.ceil(k0 / 30) * 30; km < k1; km += 30) {
+    const h = hash(km);
+    const region = regionAt(km);
+    const type = pick(region.deco, h >>> 3);
+    const size = 30 + ((h >>> 12) % 16);
+    const tx = xOf(km);
+    // Pick a spot on one side and keep clear of the trail and the sign boards.
+    const side = h % 2 === 0 ? -1 : 1;
+    const room = side < 0 ? tx - 34 : W - tx - 34;
+    if (room < size) continue;
+    const x = side < 0 ? tx - 34 - ((h >>> 8) % 100) / 100 * (room - size) - size / 2 : tx + 34 + ((h >>> 8) % 100) / 100 * (room - size) + size / 2;
+    const flip = (h >>> 20) % 2 ? ' flip' : '';
+    deco.push(
+      `<div class="deco-wrap${flip}" style="left:${(x - size / 2).toFixed(0)}px;top:${(yOf(km) - size * 0.9).toFixed(0)}px;width:${size}px;height:${size}px">${sceneryIcon(type)}</div>`,
+    );
   }
 
   const captions = [];
@@ -87,36 +105,55 @@ export function playJourney(stage, opts) {
   }
   for (const l of LANDMARKS) {
     if (l.km < k0 || l.km > k1) continue;
-    captions.push(`<div class="j-landmark" style="top:${yOf(l.km).toFixed(0)}px"><b>${fmtKm(l.km)}</b> ${esc(l.text)}</div>`);
+    const right = xOf(l.km) < W / 2;
+    captions.push(
+      `<div class="j-landmark${right ? ' right' : ''}" style="top:${yOf(l.km).toFixed(0)}px"><i class="cairn" aria-hidden="true"></i><span><b>${fmtKm(l.km)}</b> ${esc(l.text)}</span></div>`,
+    );
   }
 
+  // A wooden signpost for each tier, on the side of the map the trail is not.
   const posts = SIGNPOSTS.map((t, i) => {
     const km = startKm + t.points * KM_PER_POINT;
-    return `<div class="sp" data-tier="${t.id}" data-i="${i}" style="top:${yOf(km).toFixed(1)}px"><span><i aria-hidden="true">${t.emoji}</i>${esc(t.short)} · ${t.points}</span></div>`;
+    const side = xOf(km) > W / 2 ? 'left' : 'right';
+    return `<div class="sp sp-${side}" data-tier="${t.id}" data-i="${i}" style="top:${yOf(km).toFixed(1)}px">
+      <div class="sp-sign">
+        <span class="sp-post" aria-hidden="true"></span>
+        <span class="sp-board"><span class="sp-icon">${tierIcon(t.id)}</span><span class="sp-text"><b>${esc(t.short)}</b><small>${t.points} pts</small></span></span>
+      </div>
+    </div>`;
   }).join('');
 
   const trailFrom = Math.max(k0, 0); // the trail starts at home
-  const trailPts = (from, to) => {
+  const trailPts = (from, to, dx = 0) => {
     const pts = [];
-    for (let km = from; km < to; km += 6) pts.push(`${xOf(km).toFixed(1)},${yOf(km).toFixed(1)}`);
-    pts.push(`${xOf(to).toFixed(1)},${yOf(to).toFixed(1)}`);
+    for (let km = from; km < to; km += 6) pts.push(`${(xOf(km) + dx).toFixed(1)},${yOf(km).toFixed(1)}`);
+    pts.push(`${(xOf(to) + dx).toFixed(1)},${yOf(to).toFixed(1)}`);
     return pts.join(' ');
   };
+  const seaFrom = REGIONS.find((r) => r.sea)?.km ?? Infinity;
 
   const startLabel = startKm === 0 ? 'Home' : fmtKm(startKm);
   stage.classList.toggle('is-lost', lost);
   stage.innerHTML = `
-    <div class="j-world" style="height:${worldH}px;background:${groundCss}">
-      ${deco.join('')}
+    <div class="j-world" style="height:${worldH}px;background-color:${REGIONS[0].ground};background-image:${groundCss}">
+      <svg class="j-hills" width="${W}" height="${worldH}" viewBox="0 0 ${W} ${worldH}" aria-hidden="true">${hills.join('')}</svg>
       ${captions.join('')}
       <svg class="j-trail" width="${W}" height="${worldH}" viewBox="0 0 ${W} ${worldH}" aria-hidden="true">
-        <polyline class="todo" points="${trailPts(trailFrom, k1)}"/>
-        <polyline class="done" points=""/>
+        <polyline class="edge" points="${trailPts(trailFrom, Math.min(k1, seaFrom))}"/>
+        <polyline class="bed" points="${trailPts(trailFrom, Math.min(k1, seaFrom))}"/>
+        ${seaFrom < k1 ? `<polyline class="sea-route" points="${trailPts(Math.max(trailFrom, seaFrom), k1)}"/>` : ''}
+        <polyline class="fp fp-l" points=""/>
+        <polyline class="fp fp-r" points=""/>
       </svg>
+      ${deco.join('')}
       <div class="j-start" style="left:${xOf(startKm).toFixed(0)}px;top:${yOf(startKm).toFixed(0)}px"><span>${esc(startLabel)}</span></div>
       ${posts}
-      <div class="traveller">${PIN}<span class="tag"><b>${esc(answer || 'No answer')}</b><small class="odo">+0 km</small></span></div>
+      <div class="traveller">
+        <div class="hiker-wrap"><div class="hiker-flip">${BOAT}${HIKER}</div></div>
+        <span class="tag"><b>${esc(answer || 'No answer')}</b><small class="odo">+0 km</small></span>
+      </div>
     </div>
+    <div class="j-vignette" aria-hidden="true"></div>
     <div class="j-fog" aria-hidden="true"></div>
     <div class="j-banner" aria-hidden="true"></div>
     <div class="j-flash" aria-hidden="true"></div>
@@ -125,22 +162,57 @@ export function playJourney(stage, opts) {
     <div class="j-skip" aria-hidden="true">Tap to skip</div>`;
 
   const world = stage.querySelector('.j-world');
-  const done = stage.querySelector('.j-trail .done');
+  const fpL = stage.querySelector('.fp-l');
+  const fpR = stage.querySelector('.fp-r');
   const traveller = stage.querySelector('.traveller');
+  const flipper = traveller.querySelector('.hiker-flip');
+  const hikerSvg = traveller.querySelector('svg.hiker');
+  const limbs = {
+    frontLeg: hikerSvg.querySelector('.h-front-leg'),
+    backLeg: hikerSvg.querySelector('.h-back-leg'),
+    frontArm: hikerSvg.querySelector('.h-front-arm'),
+    backArm: hikerSvg.querySelector('.h-back-arm'),
+    body: hikerSvg.querySelector('.h-body'),
+  };
   const odo = stage.querySelector('.odo');
   const banner = stage.querySelector('.j-banner');
   const postEls = [...stage.querySelectorAll('.sp')];
 
+  // The walk cycle is driven by the ground covered, so the feet never slide.
+  let phase = 0;
+  const pose = (swing, bob = 0) => {
+    const a = Math.sin(phase) * swing;
+    limbs.frontLeg.setAttribute('transform', `rotate(${a.toFixed(1)} 20 33)`);
+    limbs.backLeg.setAttribute('transform', `rotate(${(-a).toFixed(1)} 20 33)`);
+    limbs.frontArm.setAttribute('transform', `rotate(${(-a * 0.7).toFixed(1)} 21 21)`);
+    limbs.backArm.setAttribute('transform', `rotate(${(a * 0.9).toFixed(1)} 21 21)`);
+    limbs.body.setAttribute('transform', `translate(0 ${(-Math.abs(Math.cos(phase)) * bob).toFixed(2)})`);
+  };
+
   let camKm = startKm;
+  let facing = 1;
+  let lean = 0;
+  let lastX = xOf(startKm);
+  let sailing = false;
   const place = (km, cam) => {
     const x = xOf(km);
     const y = yOf(km);
     traveller.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     traveller.classList.toggle('tag-left', x > W / 2 + 4);
     world.style.transform = `translateY(${(H * ANCHOR - yOf(cam)).toFixed(1)}px)`;
-    done.setAttribute('points', trailPts(trailFrom, km));
+    const walked = Math.max(trailFrom, Math.min(km, seaFrom));
+    if (walked > trailFrom) {
+      fpL.setAttribute('points', trailPts(trailFrom, walked, -2.4));
+      fpR.setAttribute('points', trailPts(trailFrom, walked, 2.4));
+    }
+    const atSea = km >= seaFrom;
+    if (atSea !== sailing) {
+      sailing = atSea;
+      traveller.classList.toggle('sailing', atSea);
+    }
   };
   place(startKm, startKm);
+  pose(0);
 
   // -------------------------------------------------------------- timing
   const offsets = SIGNPOSTS.map((t) => t.points * KM_PER_POINT).filter((o) => o <= travel);
@@ -148,7 +220,7 @@ export function playJourney(stage, opts) {
   let prevOff = 0;
   let total = 0;
   for (const o of offsets) {
-    const dur = 130 + 50 * Math.sqrt(o - prevOff);
+    const dur = 140 + 52 * Math.sqrt(o - prevOff);
     segs.push({ from: prevOff, to: o, t0: total, dur });
     total += dur;
     prevOff = o;
@@ -159,7 +231,7 @@ export function playJourney(stage, opts) {
     last.dur *= 1.7;
     total += last.dur;
   }
-  const LIFT = 380;
+  const LIFT = 420;
 
   const offsetAt = (t) => {
     if (t <= 0) return 0;
@@ -188,8 +260,9 @@ export function playJourney(stage, opts) {
     resolveDone = r;
   });
   const passed = new Set();
-  let lastRegion = REGIONS.reduce((acc, r) => (startKm >= r.km ? r : acc), REGIONS[0]);
+  let lastRegion = regionAt(startKm);
   let lastStep = 0;
+  let lastDust = 0;
 
   const markPassed = (i, quiet) => {
     if (passed.has(i)) return;
@@ -208,6 +281,22 @@ export function playJourney(stage, opts) {
     onRegion(region);
   };
 
+  const dust = (x, y) => {
+    const d = document.createElement('i');
+    d.className = 'dust';
+    d.style.left = `${x}px`;
+    d.style.top = `${y}px`;
+    world.appendChild(d);
+    const a = d.animate(
+      [
+        { transform: 'translate(-50%,-50%) scale(.4)', opacity: 0.7 },
+        { transform: `translate(calc(-50% + ${-facing * 10}px), calc(-50% - 6px)) scale(1.4)`, opacity: 0 },
+      ],
+      { duration: 650, easing: 'ease-out' },
+    );
+    a.onfinish = () => d.remove();
+  };
+
   const land = () => {
     finished = true;
     cancelAnimationFrame(raf);
@@ -215,6 +304,10 @@ export function playJourney(stage, opts) {
     place(endKm, endKm);
     onKm(endKm);
     odo.textContent = `+${fmtKm(travel)}`;
+    flipper.style.transform = `scaleX(${facing})`;
+    hikerSvg.style.transform = '';
+    phase = 0;
+    pose(0);
     SIGNPOSTS.forEach((t, i) => {
       if (t.points * KM_PER_POINT <= travel) markPassed(i, true);
     });
@@ -222,13 +315,29 @@ export function playJourney(stage, opts) {
     if (reached) reached.classList.add('reached');
     traveller.dataset.tier = tier.id;
     stage.dataset.tier = tier.id;
-    traveller.classList.add('planted');
+    traveller.classList.remove('walking');
+    traveller.classList.add('planted', lost ? 'shrug' : 'cheer');
+    if (!lost && !reduced) {
+      // Throw both arms up.
+      limbs.frontArm.setAttribute('transform', 'rotate(-150 21 21)');
+      limbs.backArm.setAttribute('transform', 'rotate(160 21 21)');
+    }
+    if (!lost && tier.id !== 'gem') {
+      const f = document.createElement('div');
+      f.innerHTML = flag(tier.id);
+      const el = f.firstElementChild;
+      // Plant it on the side away from the answer tag.
+      const away = traveller.classList.contains('tag-left') ? 1 : -1;
+      el.style.transform = `translate(${(xOf(endKm) + away * 24).toFixed(1)}px, ${yOf(endKm).toFixed(1)}px)`;
+      if (!reduced && !skipped) el.classList.add('drop');
+      world.appendChild(el);
+    }
     sfx.land(tier.id);
-    if (!reduced) effects(stage, tier, traveller, world);
+    if (!reduced) effects(stage, tier, traveller, world, { x: xOf(endKm), y: yOf(endKm), away: traveller.classList.contains('tag-left') ? 1 : -1 });
     const r = stage.querySelector('.j-result');
     const quip = pick(QUIPS[tier.id], seed);
     r.innerHTML = `
-      <div class="badge" data-tier="${tier.id}"><span>${tier.emoji}</span></div>
+      <div class="badge" data-tier="${tier.id}">${tierIcon(tier.id)}</div>
       <div class="r-text">
         <div class="r-name">${esc(tier.name)}</div>
         <div class="r-pts">+${tier.points} pts · ${lost ? 'went nowhere' : `${fmtKm(travel)} travelled`}</div>
@@ -236,8 +345,9 @@ export function playJourney(stage, opts) {
       </div>`;
     r.dataset.tier = tier.id;
     stage.classList.add('landed');
-    setTimeout(() => r.classList.add('show'), reduced || skipped ? 0 : tier.id === 'uncharted' ? 700 : 380);
-    setTimeout(resolveDone, reduced || skipped ? 60 : 900);
+    const big = tier.id === 'uncharted' || tier.id === 'gem';
+    setTimeout(() => r.classList.add('show'), reduced || skipped ? 0 : tier.id === 'gem' ? 1500 : big ? 700 : 380);
+    setTimeout(resolveDone, reduced || skipped ? 60 : tier.id === 'gem' ? 1900 : 900);
   };
 
   if (reduced || lost) {
@@ -248,10 +358,11 @@ export function playJourney(stage, opts) {
   }
 
   stage.classList.add('running');
-  traveller.classList.add('lift');
+  traveller.classList.add('lift', 'walking');
   sfx.submit();
   const t0 = performance.now() + LIFT;
   let lastT = performance.now();
+  let lastOff = 0;
   const frame = (now) => {
     if (finished) return;
     const t = now - t0;
@@ -261,16 +372,38 @@ export function playJourney(stage, opts) {
     }
     const off = offsetAt(t);
     const km = startKm + off;
-    const dt = Math.min(64, now - lastT);
+    const dt = Math.max(1, Math.min(64, now - lastT));
     lastT = now;
     camKm += (km - camKm) * (1 - Math.exp(-dt / 110));
     place(km, camKm);
     onKm(km);
     odo.textContent = `+${fmtKm(Math.round(off / 10) * 10)}`;
+
+    // Walk: legs swing with the distance covered, capped so a long trip
+    // reads as a run rather than a blur.
+    const x = xOf(km);
+    const dx = x - lastX;
+    lastX = x;
+    const px = Math.hypot(dx, (off - lastOff) * s);
+    lastOff = off;
+    const speed = px / dt; // pixels per ms
+    phase += Math.min(px / 6.5, (dt / 1000) * 19);
+    const swing = t < 0 ? 0 : clamp(16 + speed * 40, 16, 34);
+    if (!sailing) pose(swing, clamp(0.8 + speed * 3, 0.8, 2.2));
+    else pose(0);
+    if (Math.abs(dx) > 0.15 * dt / 16) facing = dx >= 0 ? 1 : -1;
+    lean += (clamp(speed * 22, 0, 12) - lean) * 0.15;
+    flipper.style.transform = `scaleX(${facing})`;
+    hikerSvg.style.transform = sailing ? '' : `rotate(${(lean * 1).toFixed(1)}deg)`;
+    if (!sailing && speed > 0.25 && now - lastDust > 90) {
+      lastDust = now;
+      dust(x - facing * 6, yOf(km) - 2);
+    }
+
     offsets.forEach((o, i) => {
       if (off >= o - 0.5 && o < travel) markPassed(i);
     });
-    const region = REGIONS.reduce((acc, r) => (km >= r.km ? r : acc), REGIONS[0]);
+    const region = regionAt(km);
     if (region !== lastRegion) {
       lastRegion = region;
       showBanner(region);
@@ -289,7 +422,7 @@ export function playJourney(stage, opts) {
       if (finished) return;
       skipped = true;
       const endKm = startKm + travel;
-      const region = REGIONS.reduce((acc, r) => (endKm >= r.km ? r : acc), REGIONS[0]);
+      const region = regionAt(endKm);
       if (region !== lastRegion) {
         lastRegion = region;
         onRegion(region);
@@ -302,13 +435,13 @@ export function playJourney(stage, opts) {
 // --------------------------------------------------------------- effects
 
 function particles(layer, x, y, n, opts = {}) {
-  const { colors = ['var(--c)'], spread = 120, up = 90, shapes = ['dot'], life = 1100, size = [5, 9] } = opts;
+  const { colors = ['var(--c)'], spread = 120, up = 90, shapes = ['dot'], life = 1100, size = [5, 9], delay = 0 } = opts;
   for (let i = 0; i < n; i++) {
     const p = document.createElement('i');
     const shape = shapes[i % shapes.length];
     p.className = `pt pt-${shape}`;
     const sz = size[0] + Math.random() * (size[1] - size[0]);
-    p.style.cssText = `left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;background:${colors[i % colors.length]}`;
+    p.style.cssText = `left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;--pc:${colors[i % colors.length]}`;
     layer.appendChild(p);
     const a = (Math.PI * 2 * i) / n + Math.random() * 0.6;
     const dist = spread * (0.45 + Math.random() * 0.55);
@@ -321,13 +454,13 @@ function particles(layer, x, y, n, opts = {}) {
         { transform: `translate(calc(-50% + ${dx * 0.75}px), calc(-50% + ${dy * 0.75}px)) scale(1) rotate(${rot / 2}deg)`, opacity: 1, offset: 0.45 },
         { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + up * 0.9}px)) scale(0.7) rotate(${rot}deg)`, opacity: 0 },
       ],
-      { duration: life * (0.75 + Math.random() * 0.5), easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' },
+      { duration: life * (0.75 + Math.random() * 0.5), delay, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'both' },
     );
     anim.onfinish = () => p.remove();
   }
 }
 
-function rings(layer, x, y, n, delay = 140) {
+function rings(layer, x, y, n, delay = 140, start = 0) {
   for (let i = 0; i < n; i++) {
     const r = document.createElement('i');
     r.className = 'ring';
@@ -339,47 +472,65 @@ function rings(layer, x, y, n, delay = 140) {
         { transform: 'translate(-50%,-50%) scale(0.2)', opacity: 0.9 },
         { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 },
       ],
-      { duration: 900, delay: i * delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' },
+      { duration: 900, delay: start + i * delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' },
     );
     anim.onfinish = () => r.remove();
   }
 }
 
-function shake(el, strength, dur) {
+function shake(el, strength, dur, delay = 0) {
   el.animate(
     [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
       transform: i === 8 ? 'none' : `translate(${(Math.random() - 0.5) * strength * (1 - i / 8)}px, ${(Math.random() - 0.5) * strength * (1 - i / 8)}px)`,
     })),
-    { duration: dur, easing: 'linear' },
+    { duration: dur, delay, easing: 'linear' },
   );
 }
 
-function effects(stage, tier, traveller, world) {
+/** Golden rays turning slowly behind a point. */
+function rays(layer, x, y, cls = '') {
+  const r = document.createElement('div');
+  r.className = `rays ${cls}`;
+  r.style.left = `${x}px`;
+  r.style.top = `${y}px`;
+  layer.appendChild(r);
+  return r;
+}
+
+function effects(stage, tier, traveller, world, at) {
   const layer = stage.querySelector('.j-fx');
   const flash = stage.querySelector('.j-flash');
   const sr = stage.getBoundingClientRect();
-  const pr = traveller.querySelector('.pin').getBoundingClientRect();
-  const x = pr.left - sr.left + pr.width / 2;
-  const y = pr.bottom - sr.top - 2;
+  const hr = traveller.querySelector('.hiker').getBoundingClientRect();
+  const x = hr.left - sr.left + hr.width / 2;
+  const y = hr.bottom - sr.top - 4;
   const palette = ['var(--c)', 'var(--gold)', 'var(--sea)', 'var(--accent)'];
   switch (tier.id) {
     case 'path':
-      particles(layer, x, y, 9, { colors: ['rgba(120,100,70,.5)'], spread: 50, up: 18, size: [6, 12], life: 900 });
+      particles(layer, x, y, 10, { colors: ['rgba(150,120,80,.55)'], spread: 50, up: 16, size: [7, 13], life: 900 });
       break;
     case 'trap': {
       // The flash of a hundred cameras, and suddenly everyone else is here too.
       flash.animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.1 }, { opacity: 0, offset: 0.35 }, { opacity: 0.8, offset: 0.5 }, { opacity: 0 }], { duration: 650 });
-      const pinX = parseFloat(traveller.style.transform.match(/translate\(([-\d.]+)px/)?.[1] || 0);
-      const pinY = parseFloat(traveller.style.transform.match(/,\s*([-\d.]+)px\)/)?.[1] || 0);
+      const shirts = ['#e4572e', '#2f74b5', '#f0b43c', '#4a9455', '#c9457a', '#7c4bb3'];
       for (let i = 0; i < 14; i++) {
         const c = document.createElement('div');
         c.className = 'crowd';
-        c.innerHTML = PIN;
+        c.innerHTML = TOURIST;
         const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
         const d = 34 + Math.random() * 46;
-        c.style.transform = `translate(${(pinX + Math.cos(a) * d * 1.3).toFixed(0)}px, ${(pinY + Math.sin(a) * d * 0.55).toFixed(0)}px)`;
+        const cx = at.x + Math.cos(a) * d * 1.35;
+        const cy = at.y + Math.sin(a) * d * 0.55;
+        c.style.transform = `translate(${cx.toFixed(0)}px, ${cy.toFixed(0)}px)${cx > at.x ? ' scaleX(-1)' : ''}`;
+        c.style.setProperty('--shirt', shirts[i % shirts.length]);
+        c.style.zIndex = cy < at.y ? '5' : '7';
         c.style.animationDelay = `${300 + i * 45}ms`;
         world.appendChild(c);
+        // Each one takes a photo.
+        const flashDot = document.createElement('i');
+        flashDot.className = 'cam-flash';
+        flashDot.style.animationDelay = `${700 + Math.random() * 900}ms`;
+        c.appendChild(flashDot);
       }
       break;
     }
@@ -390,6 +541,7 @@ function effects(stage, tier, traveller, world) {
     case 'scenic':
       rings(layer, x, y, 2);
       particles(layer, x, y, 20, { colors: palette, spread: 110, up: 80, shapes: ['dot', 'dot', 'tri'] });
+      birds(layer, sr.width, sr.height);
       break;
     case 'remote':
       rings(layer, x, y, 3);
@@ -398,40 +550,99 @@ function effects(stage, tier, traveller, world) {
       break;
     case 'uncharted': {
       rings(layer, x, y, 4, 120);
+      rays(layer, x, y - 24, 'violet');
       particles(layer, x, y, 46, { colors: ['var(--c)', 'var(--gold)', 'var(--gold)', 'var(--sea)', 'var(--accent)'], spread: 190, up: 140, shapes: ['star', 'dot', 'tri', 'sq'], size: [6, 12], life: 1500 });
       flash.classList.add('gold');
       flash.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.12 }, { opacity: 0 }], { duration: 900 });
       shake(stage, 18, 650);
       shake(document.querySelector('main') || document.body, 6, 500);
-      const dragon = document.createElement('div');
-      dragon.className = 'dragon';
-      dragon.textContent = '🐉';
-      layer.appendChild(dragon);
-      const w = sr.width;
-      const anim = dragon.animate(
-        [
-          { transform: `translate(${-80}px, ${sr.height * 0.42}px) rotate(-8deg) scaleX(-1)` },
-          { transform: `translate(${w * 0.3}px, ${sr.height * 0.18}px) rotate(6deg) scaleX(-1)`, offset: 0.35 },
-          { transform: `translate(${w * 0.65}px, ${sr.height * 0.32}px) rotate(-6deg) scaleX(-1)`, offset: 0.7 },
-          { transform: `translate(${w + 80}px, ${sr.height * 0.08}px) rotate(8deg) scaleX(-1)` },
-        ],
-        { duration: 1700, delay: 250, easing: 'ease-in-out', fill: 'both' },
-      );
-      anim.onfinish = () => dragon.remove();
+      dragon(layer, sr.width, sr.height);
       confetti();
+      break;
+    }
+    case 'gem': {
+      // The hiker digs where the X is, and a treasure chest comes up.
+      const side = at.away;
+      const gx = at.x + side * 36;
+      const gy = at.y + 4;
+      const mark = document.createElement('div');
+      mark.className = 'dig';
+      mark.innerHTML = DIG_X;
+      mark.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px)`;
+      world.appendChild(mark);
+      const chest = document.createElement('div');
+      chest.className = 'treasure';
+      chest.innerHTML = CHEST;
+      chest.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px)`;
+      world.appendChild(chest);
+      traveller.classList.add('digging');
+      const cx = x + side * 36;
+      const cy = y - 10;
+      [0, 200, 400].forEach((d) => particles(layer, cx, cy + 6, 6, { colors: ['#8a6a3d', '#a98552'], spread: 40, up: 30, size: [4, 8], life: 600, delay: d }));
+      shake(stage, 6, 160, 0);
+      shake(stage, 6, 160, 200);
+      shake(stage, 8, 180, 400);
+      setTimeout(() => {
+        traveller.classList.remove('digging');
+        const g = rays(layer, cx, cy - 6, 'gold');
+        g.classList.add('on');
+        flash.classList.add('gold');
+        flash.animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.15 }, { opacity: 0 }], { duration: 1000 });
+        rings(layer, cx, cy, 3, 140);
+        particles(layer, cx, cy - 8, 36, { colors: ['#f6d36b', '#e0b13a', '#fff2b8', '#c9962c'], spread: 150, up: 170, shapes: ['coin', 'coin', 'star'], size: [8, 13], life: 1700 });
+        shake(stage, 16, 600);
+        shake(document.querySelector('main') || document.body, 6, 500);
+        confetti(90, true);
+      }, 950);
       break;
     }
     default:
   }
 }
 
+function dragon(layer, w, h) {
+  const d = document.createElement('div');
+  d.className = 'dragon-fly';
+  d.innerHTML = DRAGON;
+  layer.appendChild(d);
+  const anim = d.animate(
+    [
+      { transform: `translate(${-160}px, ${h * 0.7}px) rotate(-12deg)` },
+      { transform: `translate(${w * 0.22}px, ${h * 0.44}px) rotate(4deg)`, offset: 0.35 },
+      { transform: `translate(${w * 0.55}px, ${h * 0.56}px) rotate(-6deg)`, offset: 0.7 },
+      { transform: `translate(${w + 160}px, ${h * 0.32}px) rotate(-12deg)` },
+    ],
+    { duration: 2100, delay: 250, easing: 'ease-in-out', fill: 'both' },
+  );
+  anim.onfinish = () => d.remove();
+}
+
+function birds(layer, w, h) {
+  for (let i = 0; i < 4; i++) {
+    const b = document.createElement('i');
+    b.className = 'bird';
+    layer.appendChild(b);
+    const y = h * (0.12 + i * 0.05);
+    const anim = b.animate(
+      [
+        { transform: `translate(${-30 - i * 22}px, ${y}px)` },
+        { transform: `translate(${w + 30}px, ${y - 30 + i * 6}px)` },
+      ],
+      { duration: 2600 + i * 200, delay: 200 + i * 120, easing: 'linear', fill: 'both' },
+    );
+    anim.onfinish = () => b.remove();
+  }
+}
+
 /** Paper confetti over the whole page, for the rarest answers. */
-export function confetti(n = 70) {
+export function confetti(n = 70, gold = false) {
   const box = document.createElement('div');
   box.className = 'confetti';
   box.setAttribute('aria-hidden', 'true');
   document.body.appendChild(box);
-  const colors = ['var(--t5)', 'var(--gold)', 'var(--sea)', 'var(--accent)', 'var(--t3)', 'var(--t4)'];
+  const colors = gold
+    ? ['#f6d36b', '#e0b13a', '#c9962c', '#fff2b8', 'var(--accent)', '#f6d36b']
+    : ['var(--t5)', 'var(--gold)', 'var(--sea)', 'var(--accent)', 'var(--t3)', 'var(--t4)'];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   for (let i = 0; i < n; i++) {

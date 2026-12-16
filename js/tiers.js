@@ -14,13 +14,14 @@ export const KM_PER_POINT = 10;
  * trap tier has no `at`: it comes from a hand-picked list.
  */
 export const TIERS = [
-  { id: 'lost', name: 'Lost in the fog', short: 'Lost', points: 0, emoji: '🌫️', color: 't0', note: 'No answer counted in time.' },
-  { id: 'path', name: 'Beaten path', short: 'Beaten path', points: 10, at: 0, emoji: '🚌', color: 't1', note: 'What most people say first.' },
-  { id: 'trap', name: 'Tourist trap', short: 'Tourist trap', points: 15, emoji: '📸', color: 'tt', note: 'Feels like a hidden gem, but everyone goes there.' },
-  { id: 'trod', name: 'Well-trodden', short: 'Well-trodden', points: 25, at: 0.25, maxShare: 0.2, emoji: '🥾', color: 't2', note: 'A popular pick, just not the obvious one.' },
-  { id: 'scenic', name: 'Scenic route', short: 'Scenic route', points: 50, at: 0.55, maxShare: 0.09, emoji: '🌄', color: 't3', note: 'Off the main road.' },
-  { id: 'remote', name: 'Remote', short: 'Remote', points: 75, at: 0.8, maxShare: 0.035, emoji: '⛺', color: 't4', note: 'Few explorers would think of it.' },
-  { id: 'uncharted', name: 'Uncharted', short: 'Uncharted', points: 100, at: 0.95, maxShare: 0.012, emoji: '🐉', color: 't5', note: 'Here be dragons. Almost nobody goes here.' },
+  { id: 'lost', name: 'Lost in the fog', short: 'Lost', points: 0, color: 't0', note: 'No answer counted in time.' },
+  { id: 'path', name: 'Beaten path', short: 'Beaten path', points: 10, at: 0, color: 't1', note: 'What most people say first.' },
+  { id: 'trap', name: 'Tourist trap', short: 'Tourist trap', points: 15, color: 'tt', note: 'Feels like a hidden gem, but everyone goes there.' },
+  { id: 'trod', name: 'Well-trodden', short: 'Well-trodden', points: 25, at: 0.25, maxShare: 0.2, color: 't2', note: 'A popular pick, just not the obvious one.' },
+  { id: 'scenic', name: 'Scenic route', short: 'Scenic route', points: 50, at: 0.55, maxShare: 0.09, color: 't3', note: 'Off the main road.' },
+  { id: 'remote', name: 'Remote', short: 'Remote', points: 75, at: 0.8, maxShare: 0.035, color: 't4', note: 'Few explorers would think of it.' },
+  { id: 'uncharted', name: 'Uncharted', short: 'Uncharted', points: 100, at: 0.95, maxShare: 0.012, color: 't5', note: 'Here be dragons. Almost nobody goes here.' },
+  { id: 'gem', name: 'X marks the spot', short: 'X marks the spot', points: 150, color: 't6', note: 'The one buried treasure for this prompt. Find it for a 150-point bonus.' },
 ];
 export const TIER_BY_ID = Object.fromEntries(TIERS.map((t) => [t.id, t]));
 /** Tiers that sit on the trail as signposts, nearest first. */
@@ -35,6 +36,7 @@ export const QUIPS = {
   scenic: ['Off the main road. Nice detour.', 'Fewer crowds, better views.', 'A route the guidebooks skip.'],
   remote: ['Bring extra water. Hardly anyone comes this way.', 'Few explorers make it out here.', 'A long way from the nearest gift shop.'],
   uncharted: ['Off the edge of the map. Here be dragons.', 'Nobody has drawn this part of the map yet.', 'A true explorer. Almost nobody goes here.'],
+  gem: ['You dug in exactly the right place.', 'The treasure was buried right here.', 'One answer was marked on the map. You found it.'],
 };
 
 /**
@@ -74,7 +76,7 @@ export function tierOfResult(r) {
   const pts = r?.points || 0;
   if (!pts) return TIER_BY_ID.lost;
   let best = TIER_BY_ID.path;
-  for (const t of SIGNPOSTS) if (t.id !== 'trap' && pts >= t.points) best = t;
+  for (const t of SIGNPOSTS) if (t.id !== 'trap' && t.id !== 'gem' && pts >= t.points) best = t;
   return best;
 }
 
@@ -87,8 +89,9 @@ export const REGIONS = [
   { km: 3000, name: 'The wilds', ground: '#c3d6a6', deco: ['pine', 'pine', 'hill'] },
   { km: 4000, name: 'The far reaches', ground: '#c9d4d2', deco: ['peak', 'pine', 'rock'] },
   { km: 5000, name: 'The back of beyond', ground: '#e4ecee', deco: ['peak', 'snow', 'peak'] },
-  { km: 6000, name: 'Off the map', ground: '#cfdbe4', deco: ['wave', 'wave', 'serpent'] },
-  { km: 7000, name: 'The edge of the world', ground: '#efe6d2', deco: ['wave', 'serpent', 'star'] },
+  { km: 6000, name: 'Off the map', sea: true, ground: '#cfdbe4', deco: ['wave', 'wave', 'serpent'] },
+  { km: 7000, name: 'The edge of the world', sea: true, ground: '#efe6d2', deco: ['wave', 'serpent', 'star'] },
+  { km: 8000, name: 'Treasure waters', sea: true, ground: '#f1e3b8', deco: ['wave', 'star', 'star'] },
 ];
 
 export function regionAt(km) {
@@ -112,7 +115,9 @@ export const LANDMARKS = [
   { km: 5570, text: 'New York to London, as the crow flies' },
   { km: 6400, text: 'the length of the Amazon' },
   { km: 6650, text: 'the length of the Nile' },
-  { km: 7000, text: 'the length of the Andes. A perfect day ends here' },
+  { km: 7000, text: 'the length of the Andes. Seven uncharted answers end here' },
+  { km: 8850, text: 'the length of the Ming Great Wall of China' },
+  { km: 9289, text: 'the Trans-Siberian Railway, end to end' },
 ];
 
 /** Overall ranks for a day's total. */
@@ -124,6 +129,7 @@ export const RANKS = [
   { min: 500, name: 'Pathfinder', note: 'Other people follow your trails.' },
   { min: 580, name: 'Cartographer', note: 'You draw the maps.' },
   { min: 650, name: 'Legend of the atlas', note: 'Here be you.' },
+  { min: 800, name: 'Treasure hunter', note: 'You dig where the X is.' },
 ];
 
 export function rankFor(total) {

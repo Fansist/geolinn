@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 // Generates data/prompts.json: every prompt the game can ask, with its rule
 // and how many valid answers the atlas has for it.
-//   node tools/build-prompts.mjs [--data data]
+//   node tools/build-prompts.mjs [--data data] [--unfreeze]
+//
+// Daily rounds are picked from this list, replayed from day 1, so changing the
+// prompts of a category would change past and future dailies. Categories that
+// already have prompts are therefore frozen: their prompts stay exactly as they
+// are in the current prompts.json (only the answer counts are refreshed) and
+// new prompts for them are held back. --unfreeze rebuilds everything.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, CONTINENTS } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, CONTINENTS } from '../js/engine.js';
+import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const dataDir = process.argv.includes('--data') ? process.argv[process.argv.indexOf('--data') + 1] : path.join(root, 'data');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
 const raw = { countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json') };
+if (fs.existsSync(path.join(dataDir, 'history.json'))) raw.history = read('history.json');
 const atlas = buildAtlas(raw);
 
 const prompts = [];
@@ -184,6 +192,113 @@ add('nature', 'n-sea', 'n-strait', 'Name a strait or channel', T('strait'));
 add('nature', 'n-water', 'n-water', 'Name a body of water', T('sea', 'ocean', 'bay', 'strait', 'lake'), { hint: 'A sea, bay, strait or lake' });
 add('nature', 'n-landform', 'n-peninsula', 'Name a peninsula', T('peninsula'));
 
+// --------------------------------------------------------------- history
+if (raw.history) {
+  const P = ['person'];
+  const roleCount = new Map();
+  for (const e of atlas.byKind.get('person') || []) for (const t of e.tags) roleCount.set(t, (roleCount.get(t) || 0) + 1);
+  const people = [
+    ['h-leaders', 'uspres', 'Name a US president', ''],
+    ['h-leaders', 'usvp', 'Name a US vice president', ''],
+    ['h-leaders', 'usfirstlady', 'Name a US first lady', ''],
+    ['h-leaders', 'ukpm', 'Name a British prime minister', 'Prime ministers of Great Britain and the UK'],
+    ['h-leaders', 'frpres', 'Name a president of France', ''],
+    ['h-leaders', 'dechancellor', 'Name a German chancellor', 'Chancellors of Germany since 1871'],
+    ['h-leaders', 'capm', 'Name a Canadian prime minister', ''],
+    ['h-leaders', 'aupm', 'Name an Australian prime minister', ''],
+    ['h-leaders', 'inpm', 'Name a prime minister of India', ''],
+    ['h-leaders', 'jppm', 'Name a prime minister of Japan', ''],
+    ['h-leaders', 'mxpres', 'Name a president of Mexico', ''],
+    ['h-leaders', 'brpres', 'Name a president of Brazil', ''],
+    ['h-rulers', 'engmonarch', 'Name a king or queen of England', 'English and British monarchs'],
+    ['h-rulers', 'scotmonarch', 'Name a king or queen of Scotland', ''],
+    ['h-rulers', 'frmonarch', 'Name a king or emperor of France', ''],
+    ['h-rulers', 'roman', 'Name a Roman emperor', ''],
+    ['h-rulers', 'byzantine', 'Name a Byzantine emperor', ''],
+    ['h-rulers', 'hre', 'Name a Holy Roman Emperor', ''],
+    ['h-rulers', 'pope', 'Name a pope', ''],
+    ['h-rulers', 'pharaoh', 'Name a pharaoh of Egypt', ''],
+    ['h-rulers', 'chinaemp', 'Name an emperor of China', ''],
+    ['h-rulers', 'japanemp', 'Name an emperor of Japan', ''],
+    ['h-rulers', 'mughal', 'Name a Mughal emperor', ''],
+    ['h-rulers', 'ottoman', 'Name an Ottoman sultan', ''],
+    ['h-rulers', 'russia', 'Name a Russian tsar or empress', 'Rulers of Russia before 1917'],
+    ['h-rulers', 'inca', 'Name an Inca emperor', ''],
+    ['h-people', 'explorer', 'Name a famous explorer', ''],
+    ['h-people', 'composer', 'Name a classical composer', 'Born before 1900'],
+    ['h-people', 'painter', 'Name a painter born before 1900', ''],
+    ['h-people', 'philosopher', 'Name a philosopher born before 1800', ''],
+    ['h-people', 'inventor', 'Name an inventor', ''],
+    ['h-people', 'nobelpeace', 'Name a Nobel Peace Prize winner', 'People, not organisations'],
+    ['h-people', 'nobelphysics', 'Name a Nobel Prize winner in physics', ''],
+    ['h-people', 'nobellit', 'Name a Nobel Prize winner in literature', ''],
+  ];
+  for (const [family, tag, text, hint] of people) {
+    if (!roleCount.get(tag)) continue;
+    add('history', family, `h-p-${tag}`, text, { kinds: P, where: { tag } }, { hint, min: 5 });
+  }
+
+  // Countries and empires that no longer exist.
+  const PC = ['pastcountry'];
+  const LOST_HINT = 'Former countries, kingdoms and empires';
+  add('history', 'h-lost', 'h-lost-any', 'Name a country that no longer exists', { kinds: PC }, { hint: LOST_HINT });
+  for (const ct of CONT_LIST) add('history', 'h-lost', `h-lost-${ct}`, `Name a former country in ${CONTINENTS[ct]}`, { kinds: PC, where: { continent: ct } }, { hint: LOST_HINT });
+  add('history', 'h-lost-era', 'h-lost-1900s', 'Name a country that ceased to exist in the 1900s', { kinds: PC, where: { endFrom: 1900, endTo: 1999 } }, { hint: 'Ended between 1900 and 1999' });
+  add('history', 'h-lost-era', 'h-lost-1800s', 'Name a country that ceased to exist in the 1800s', { kinds: PC, where: { endFrom: 1800, endTo: 1899 } }, { hint: 'Ended between 1800 and 1899' });
+  add('history', 'h-lost-era', 'h-lost-medieval', 'Name a medieval kingdom or state', { kinds: PC, where: { endFrom: 500, endTo: 1500 } }, { hint: 'Ended between 500 and 1500' });
+  add('history', 'h-lost-era', 'h-lost-ancient', 'Name an ancient kingdom or state', { kinds: PC, where: { endTo: 499 } }, { hint: 'Ended before 500 AD' });
+  add('history', 'h-empire', 'h-empire-any', 'Name an empire that no longer exists', { kinds: PC, where: { tag: 'empire' } });
+  for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-empire', `h-empire-${ct}`, `Name an empire of ${CONTINENTS[ct]}`, { kinds: PC, where: { tag: 'empire', continent: ct } }, { hint: 'Empires that no longer exist', min: 5 });
+
+  // Today's countries with a past.
+  const CT = [
+    ['ussr', 'Name a country that was part of the Soviet Union', ''],
+    ['yugoslavia', 'Name a country that was part of Yugoslavia', 'Kosovo counts'],
+    ['roman', 'Name a country that was once part of the Roman Empire', 'At its height, around 117 AD'],
+    ['ottoman', 'Name a country once ruled by the Ottoman Empire', 'Including vassal states'],
+    ['british', 'Name a former British colony', 'Including protectorates and mandates'],
+    ['spanish', 'Name a former Spanish colony', ''],
+    ['french', 'Name a former French colony', 'Including protectorates and mandates'],
+    ['portuguese', 'Name a former Portuguese colony', 'Independent countries today'],
+    ['austrohungary', 'Name a country that was part of Austria-Hungary', 'In whole or in part'],
+    ['renamed', 'Name a country that has changed its name', 'Since 1900'],
+  ];
+  for (const [tag, text, hint] of CT) add('history', 'h-part', `h-part-${tag}`, text, { kinds: C, where: { tag } }, { hint, min: 5 });
+
+  // Cities.
+  add('history', 'h-olympics', 'h-oly-summer', 'Name a city that has hosted the Summer Olympics', { kinds: CITY, where: { tag: 'olysummer' } }, { hint: 'Past and planned hosts', min: 5 });
+  add('history', 'h-olympics', 'h-oly-winter', 'Name a city that has hosted the Winter Olympics', { kinds: CITY, where: { tag: 'olywinter' } }, { hint: 'Past and planned hosts', min: 5 });
+  add('history', 'h-olympics', 'h-oly-any', 'Name an Olympic host city', { kinds: CITY, where: { anyTag: ['olysummer', 'olywinter'] } }, { hint: 'Summer or Winter, past and planned', min: 5 });
+  add('history', 'h-formercap', 'h-formercap', 'Name a former capital city', { kinds: CITY, where: { tag: 'formercap' } }, { hint: 'A city that used to be a national capital and is not now' });
+  for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-formercap', `h-formercap-${ct}`, `Name a former capital city in ${CONTINENTS[ct]}`, { kinds: CITY, where: { tag: 'formercap', continent: ct } }, { hint: 'A city that used to be a national capital and is not now', min: 6 });
+
+  // Ancient and historic places.
+  const SITE = ['site'];
+  add('history', 'h-ancient', 'h-ancient-any', 'Name an ancient city or ruin', { kinds: SITE, where: { tag: 'ancient' } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+  for (const ct of ['EU', 'AS', 'AF', 'NA', 'SA']) add('history', 'h-ancient', `h-ancient-${ct}`, `Name an ancient site in ${CONTINENTS[ct]}`, { kinds: SITE, where: { tag: 'ancient', continent: ct } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+  const siteCount = new Map();
+  for (const e of atlas.byKind.get('site') || []) {
+    for (const cc of e.ccs) {
+      for (const t of e.tags) siteCount.set(`${t}:${cc}`, (siteCount.get(`${t}:${cc}`) || 0) + 1);
+    }
+  }
+  // Jerusalem's sites are filed under both: no country-level site prompts there.
+  const DISPUTED_SITES = ['IL', 'PS'];
+  for (const c of countries) {
+    // Countries whose Wikidata ancient-site lists are mostly modern towns.
+    if ((siteCount.get(`ancient:${c.a2}`) || 0) >= 25 && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', ...DISPUTED_SITES].includes(c.a2)) {
+      add('history', 'h-ancient-country', `h-ancient-${c.a2}`, `Name an ancient site in ${countryNameIn(c)}`, { kinds: SITE, where: { tag: 'ancient', country: c.a2 } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+    }
+  }
+  add('history', 'h-heritage', 'h-whs-any', 'Name a UNESCO World Heritage Site', { kinds: SITE, where: { tag: 'whs' } });
+  for (const ct of CONT_LIST) add('history', 'h-heritage', `h-whs-${ct}`, `Name a World Heritage Site in ${CONTINENTS[ct]}`, { kinds: SITE, where: { tag: 'whs', continent: ct } }, { hint: 'UNESCO World Heritage Sites' });
+  for (const c of countries) {
+    if ((siteCount.get(`whs:${c.a2}`) || 0) >= 20 && !DISPUTED_SITES.includes(c.a2)) {
+      add('history', 'h-heritage-country', `h-whs-${c.a2}`, `Name a World Heritage Site in ${countryNameIn(c)}`, { kinds: SITE, where: { tag: 'whs', country: c.a2 } }, { hint: 'UNESCO World Heritage Sites' });
+    }
+  }
+}
+
 // ------------------------------------------------------------------ count
 const kept = [];
 const dropped = [];
@@ -200,18 +315,53 @@ for (const p of prompts) {
   else if (topFame < MIN_TOP_FAME) obscure.push(`${p.id}(${topFame})`);
   else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame });
 }
+// Freeze the categories that are already live (see the note at the top).
+const outFile = path.join(dataDir, 'prompts.json');
+const before = !process.argv.includes('--unfreeze') && fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : [];
+const frozenCats = new Set(before.map((p) => p.cat));
+const fresh = new Map(kept.map((p) => [p.id, p]));
+const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !before.some((b) => b.id === p.id)).map((p) => p.id);
+const final = [
+  ...before.map((b) => {
+    const now = fresh.get(b.id);
+    const out = { ...b, rule: { ...b.rule } };
+    delete out.rule.gem;
+    if (now) {
+      out.n = now.n;
+      out.top = now.top;
+    }
+    return out;
+  }),
+  ...kept.filter((p) => !frozenCats.has(p.cat)),
+];
+kept.length = 0;
+kept.push(...final);
+
+// X marks the spot: one buried treasure per prompt, picked from the estimate.
+for (const p of kept) {
+  const rule = compileRule(p.rule);
+  // Only names that typing them reaches: "Sudbury" must not mean Greater Sudbury.
+  const reachable = (g) => {
+    const m = matchGuess(atlas, rule, g.name);
+    return m.status === 'correct' && (m.e.k ?? key(m.e.name)) === key(g.name);
+  };
+  const gem = pickGem(p.id, answerGroups(atlas, rule), reachable);
+  if (gem) p.rule.gem = gem;
+}
+
 const ids = new Set();
 for (const p of kept) {
   if (ids.has(p.id)) throw new Error(`Duplicate prompt id ${p.id}`);
   ids.add(p.id);
 }
-fs.writeFileSync(path.join(dataDir, 'prompts.json'), JSON.stringify(kept, null, 0));
+fs.writeFileSync(outFile, JSON.stringify(kept, null, 0));
 const byCat = {};
 for (const p of kept) byCat[p.cat] = (byCat[p.cat] || 0) + 1;
 const fams = new Set(kept.map((p) => p.family));
 console.log(`prompts: ${kept.length} kept in ${fams.size} families`, byCat);
 console.log(`dropped (too few answers): ${dropped.length}`);
 console.log(`dropped (no well-known answer): ${obscure.join(' ') || 'none'}`);
+if (frozenCats.size) console.log(`frozen categories: ${[...frozenCats].join(', ')}; held back: ${heldBack.join(' ') || 'none'}`);
 if (process.argv.includes('--verbose')) {
   console.log(dropped.join(' '));
   for (const p of kept) console.log(String(p.n).padStart(6), p.id, '|', p.text);

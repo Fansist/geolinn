@@ -5,13 +5,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
 const t0 = Date.now();
-const atlas = buildAtlas({ countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json') });
+const hasHistory = fs.existsSync(path.join(root, 'data', 'history.json'));
+const atlas = buildAtlas({ countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json'), history: hasHistory ? read('history.json') : null });
 const prompts = read('prompts.json');
 const byId = new Map(prompts.map((p) => [p.id, p]));
 console.log(`atlas: ${atlas.entities.length} places, ${atlas.index.size} names, built in ${Date.now() - t0} ms`);
@@ -254,6 +255,88 @@ for (const [pid, guesses] of Object.entries(samples)) {
     }
   }
   console.log(`blended ratings: ${checked} answers match scoring (prior ${PRIOR_PLAYERS} players, ${Date.now() - t3} ms)`);
+}
+
+// History: people, lost countries, historic places and tagged cities.
+if (hasHistory) {
+  const H = (id, guess, expected, nameIs) => (byId.has(id) ? check(id, guess, expected, nameIs) : console.log(`(skipped ${id}: no such prompt)`));
+  H('h-p-uspres', 'Lincoln', 'correct', 'Abraham Lincoln');
+  H('h-p-uspres', 'abe lincoln', 'correct', 'Abraham Lincoln');
+  H('h-p-uspres', 'FDR', 'correct', 'Franklin Delano Roosevelt');
+  H('h-p-uspres', 'Winston Churchill', 'wrong');
+  H('h-p-ukpm', 'Churchill', 'correct', 'Winston Churchill');
+  H('h-p-engmonarch', 'Henry VIII', 'correct', 'Henry VIII of England');
+  H('h-p-engmonarch', 'henry 8', 'correct', 'Henry VIII of England');
+  H('h-p-roman', 'Augustus', 'correct', 'Augustus');
+  H('h-p-frmonarch', 'Napoleon Bonaparte', 'correct', 'Napoleon');
+  H('h-p-composer', 'Goethe', 'wrong');
+  H('h-p-painter', 'Van Gogh', 'correct', 'Vincent van Gogh');
+  H('h-lost-any', 'Russia', 'wrong');
+  H('h-lost-any', 'Hamburg', 'wrong');
+  H('h-whs-IT', 'Colosseum', 'correct', 'Colosseum');
+  H('h-whs-ES', 'Sagrada Familia', 'correct');
+  H('h-whs-any', 'Great Wall of China', 'correct', 'Great Wall of China');
+  H('h-whs-any', 'Machu Picchu', 'correct', 'Machu Picchu');
+  H('h-p-pharaoh', 'Tutankhamun', 'correct', 'Tutankhamun');
+  H('h-p-explorer', 'Magellan', 'correct', 'Ferdinand Magellan');
+  H('h-p-composer', 'Mozart', 'correct', 'Wolfgang Amadeus Mozart');
+  H('h-lost-any', 'Soviet Union', 'correct', 'Soviet Union');
+  H('h-lost-any', 'USSR', 'correct', 'Soviet Union');
+  H('h-lost-any', 'Prussia', 'correct');
+  H('h-lost-any', 'Yugoslavia', 'correct', 'Yugoslavia');
+  H('h-lost-any', 'France', 'wrong');
+  H('h-empire-any', 'Ottoman Empire', 'correct', 'Ottoman Empire');
+  H('h-empire-any', 'Mughal Empire', 'correct', 'Mughal Empire');
+  H('h-part-ussr', 'Ukraine', 'correct', 'Ukraine');
+  H('h-part-ussr', 'Poland', 'wrong');
+  H('h-part-british', 'India', 'correct', 'India');
+  H('h-oly-summer', 'Barcelona', 'correct', 'Barcelona');
+  H('h-oly-winter', 'Lillehammer', 'correct', 'Lillehammer');
+  H('h-oly-summer', 'Lillehammer', 'wrong');
+  H('h-formercap', 'Rio de Janeiro', 'correct', 'Rio de Janeiro');
+  H('h-formercap', 'Kyoto', 'correct', 'Kyoto');
+  H('h-formercap', 'Paris', 'wrong');
+  H('h-ancient-any', 'Pompeii', 'correct', 'Pompeii');
+  H('h-ancient-any', 'Troy', 'correct');
+  H('h-whs-SA', 'Machu Picchu', 'correct', 'Machu Picchu');
+}
+
+// X marks the spot: every prompt has one treasure, it is a valid answer, and
+// typing it scores the treasure tier both in play and in the answer list.
+{
+  let withGem = 0;
+  for (const p of prompts) {
+    if (!p.rule.gem) continue;
+    withGem++;
+    const rule = compileRule(p.rule);
+    const m = matchGuess(atlas, rule, p.rule.gem);
+    if (m.status !== 'correct') {
+      failures++;
+      console.log(`FAIL treasure ${p.id}: "${p.rule.gem}" is ${m.status}`);
+      continue;
+    }
+    const groups = answerGroups(atlas, rule);
+    const sc = scoreAnswer(atlas, rule, m.e, groups);
+    const rows = rateAnswers(atlas, rule, groups);
+    const gems = rows.filter((r) => r.tier === 'gem');
+    if (sc.tier !== 'gem' || sc.points !== 150 || gems.length !== 1) {
+      failures++;
+      console.log(`FAIL treasure ${p.id}: scored ${sc.tier}, ${gems.length} treasure rows`);
+    }
+  }
+  assert.ok(withGem >= prompts.length * 0.99, `only ${withGem} of ${prompts.length} prompts have a treasure`);
+  console.log(`treasures: ${withGem} prompts, each a valid answer scoring 150`);
+}
+
+// Past daily rounds never change: these were played before history arrived.
+assert.deepEqual(dailyPrompts(prompts, 1).map((p) => p.id), ['n-lake-in-CA', 'ci-in-DE', 'ci-start-r', 'c-end-ia', 'us-mountain', 'c-area-1m', 'n-range-NA']);
+assert.deepEqual(dailyPrompts(prompts, 2).map((p) => p.id), ['n-river-in-BR', 'ci-end-sk', 'us-city-TN', 'ci-in-CU', 'c-landlocked', 'c-reg-WAfrica', 'n-mountain-4000']);
+if (prompts.some((p) => p.cat === 'history')) {
+  for (let d = 3; d <= 30; d++) {
+    const cats = dailyPrompts(prompts, d).map((p) => p.cat);
+    assert.ok(cats.includes('history'), `day ${d} has no history prompt`);
+    assert.equal(cats.filter((c) => c === 'cities').length, dailyPlan(d).filter((c) => c === 'cities').length);
+  }
 }
 
 // Daily selection is deterministic and full.

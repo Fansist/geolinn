@@ -14,12 +14,14 @@ export const CATEGORIES = {
   cities: { label: 'Cities' },
   us: { label: 'USA' },
   nature: { label: 'Nature' },
+  history: { label: 'History' },
 };
 
 const KIND_LABELS = {
   country: 'country', territory: 'territory', state: 'US state', city: 'city', river: 'river', lake: 'lake',
   mountain: 'mountain', range: 'mountain range', island: 'island', desert: 'desert', waterfall: 'waterfall',
   sea: 'sea', bay: 'gulf or bay', strait: 'strait', ocean: 'ocean', peninsula: 'peninsula', plateau: 'plateau',
+  person: 'person', pastcountry: 'former country', site: 'historic site',
 };
 
 /**
@@ -33,10 +35,16 @@ const SCALES = {
   country: { knee: Infinity, lo: 22, hi: 22 },
   territory: { knee: Infinity, lo: 22, hi: 22 },
   state: { knee: 60, lo: 30, hi: 75 },
+  // History fame comes from how many Wikipedias cover each entry (see tools/build-history.mjs).
+  person: { knee: Infinity, lo: 14, hi: 14 },
+  pastcountry: { knee: Infinity, lo: 16, hi: 16 },
+  site: { knee: Infinity, lo: 16, hi: 16 },
 };
 const PHYSICAL = { knee: 60, lo: 18, hi: 45 };
 /** Typos are only forgiven when they point at a reasonably well-known place. */
 const FUZZY_MIN_FAME = 25;
+
+const NO_TAGS = Object.freeze([]);
 
 export const weightOf = (fame, kind = 'city') => {
   const { knee, lo, hi } = SCALES[kind] ?? PHYSICAL;
@@ -53,7 +61,7 @@ export function cityContinents(countryConts, cc, lat, lon) {
 }
 
 /** Turn the raw data files into a searchable atlas. */
-export function buildAtlas({ countries, states, cities, physical }) {
+export function buildAtlas({ countries, states, cities, physical, history = null }) {
   const entities = [];
   const add = (e) => {
     e.id = entities.length;
@@ -66,6 +74,7 @@ export function buildAtlas({ countries, states, cities, physical }) {
       kind: c.kind, name: c.name, aliases: c.aliases, fame: c.fame, a2: c.a2, a3: c.a3, conts: c.continents,
       ccs: [c.a2], subregion: c.subregion, borders: c.borders, landlocked: c.landlocked, languages: c.languages,
       currencies: c.currencies, capital: c.capital, area: c.area, pop: c.pop, lat: c.lat, lon: c.lon, eu: c.eu,
+      tags: history?.countryTags?.[c.a3] || NO_TAGS,
     };
     add(e);
     countryBy2.set(c.a2, e);
@@ -79,10 +88,11 @@ export function buildAtlas({ countries, states, cities, physical }) {
     });
   }
   const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
+  const cityTags = new Map((history?.cityTags || []).map(([name, cc, tags]) => [`${cc}:${name}`, tags.split(' ')]));
   for (const [name, al, cc, admin1, pop, lat, lon, fame, flags] of cities.rows) {
     add({
       kind: 'city', name, aliases: al ? al.split('|') : [], cc, admin1, pop, lat, lon, fame, flags,
-      ccs: [cc], conts: cityContinents(countryConts, cc, lat, lon),
+      ccs: [cc], conts: cityContinents(countryConts, cc, lat, lon), tags: cityTags.get(`${cc}:${name}`) || NO_TAGS,
     });
   }
   for (const [name, al, type, ccs, conts, fame, elev, volcano] of physical.rows) {
@@ -90,6 +100,22 @@ export function buildAtlas({ countries, states, cities, physical }) {
       kind: type, name, aliases: al ? al.split('|') : [], fame, elev, volcano: !!volcano,
       ccs: ccs ? ccs.split(' ') : [], conts: conts ? conts.split(' ') : [],
     });
+  }
+  const split = (v) => (v ? v.split(' ') : []);
+  for (const [name, al, tags, born, died, fame, desc] of history?.people?.rows || []) {
+    // "pharaoh-" is a minor role: held, but not what the person is known for.
+    const all = split(tags);
+    const minor = all.filter((t) => t.endsWith('-')).map((t) => t.slice(0, -1));
+    add({
+      kind: 'person', name, aliases: al ? al.split('|') : [], tags: all.map((t) => t.replace(/-$/, '')),
+      minor: minor.length ? minor : null, born, died, fame, desc, ccs: [], conts: [],
+    });
+  }
+  for (const [name, al, tags, start, end, ccs, conts, fame, desc] of history?.states?.rows || []) {
+    add({ kind: 'pastcountry', name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc });
+  }
+  for (const [name, al, tags, ccs, conts, fame, desc] of history?.sites?.rows || []) {
+    add({ kind: 'site', name, aliases: al ? al.split('|') : [], tags: split(tags), ccs: split(ccs), conts: split(conts), fame, desc });
   }
 
   const index = new Map(); // exact key -> [{ e, label }]
@@ -167,6 +193,12 @@ export function compileRule(rule) {
   if (w.region) tests.push((e) => e.region === w.region);
   if (w.volcano) tests.push((e) => e.volcano);
   if (w.minElev) tests.push((e) => e.elev >= w.minElev);
+  if (w.tag) tests.push((e) => e.tags?.includes(w.tag));
+  if (w.anyTag) tests.push((e) => w.anyTag.some((t) => e.tags?.includes(t)));
+  if (w.endFrom != null) tests.push((e) => e.end != null && e.end >= w.endFrom);
+  if (w.endTo != null) tests.push((e) => e.end != null && e.end <= w.endTo);
+  if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
+  if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
   if (w.start) spell.push((n) => letters(n).startsWith(w.start));
   if (w.firstWord) {
     const set = new Set(w.firstWord);
@@ -185,6 +217,9 @@ export function compileRule(rule) {
   const spellOk = (label) => spell.every((t) => t(label));
   return {
     kinds: [...kinds],
+    gem: rule.gem ? key(rule.gem) : null,
+    // How often players would give an entity for this prompt.
+    weight: w.tag ? (e) => (e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) : (e) => e.w,
     entityOk,
     spellOk,
     test: (e, label = e.name) => entityOk(e) && spellOk(label),
@@ -194,6 +229,8 @@ export function compileRule(rule) {
 // ---------------------------------------------------------------- matching
 
 const VIA_RANK = { exact: 0, loose: 1, fuzzy: 2 };
+/** A side role (Alexander the Great as pharaoh) is named about 20 times less. */
+const MINOR_ROLE = 0.05;
 function pickBest(hits) {
   return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || b.e.fame - a.e.fame)[0];
 }
@@ -249,6 +286,8 @@ export function matchGuess(atlas, rule, guess) {
 export function describe(atlas, e) {
   const kind = KIND_LABELS[e.kind] || e.kind;
   const countryName = (cc) => atlas.countryBy2.get(cc)?.name || cc;
+  if (e.desc) return e.desc;
+  if (e.kind === 'person') return 'person';
   if (e.kind === 'country') return `country in ${(e.conts || []).map((c) => CONTINENTS[c]).join(' / ') || 'the world'}`;
   if (e.kind === 'territory') return 'territory, not an independent country';
   if (e.kind === 'state') return 'US state';
@@ -270,11 +309,12 @@ export function answerGroups(atlas, rule) {
     for (const e of atlas.byKind.get(kind) || []) {
       if (!rule.test(e)) continue;
       const k = e.k ?? key(e.name);
+      const w = rule.weight ? rule.weight(e) : e.w;
       const g = groups.get(k);
       if (g) {
-        g.w += e.w;
+        g.w += w;
         if (e.fame > g.e.fame) g.e = e;
-      } else groups.set(k, { name: e.name, w: e.w, e });
+      } else groups.set(k, { name: e.name, w, e });
     }
   }
   return groups;
@@ -346,7 +386,8 @@ function estimatedTier(groups, g) {
  * tourist traps apply while real answers are few; after that, a trap is an
  * answer the estimate thought rare that real players give often.
  */
-function finalTier(groups, g, e, beaten, share) {
+function finalTier(groups, g, e, beaten, share, gem = null) {
+  if (gem && (e?.k ?? key(g.name)) === gem) return TIER_BY_ID.gem;
   const natural = tierFor(beaten, null, share);
   const players = groups.players || 0;
   const scenic = TIER_BY_ID.scenic.points;
@@ -365,7 +406,7 @@ export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) 
   const k = key(e.name);
   let mine = groups.get(k);
   if (!mine) {
-    mine = { name: e.name, w: e.w, e };
+    mine = { name: e.name, w: rule.weight ? rule.weight(e) : e.w, e };
     groups.set(k, mine);
   }
   let total = 0;
@@ -379,7 +420,7 @@ export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) 
   // `beaten` is the share of answers more common than this one; it picks the tier.
   const beaten = Math.max(0, Math.min(1, (above + (tie - mine.w) / 2) / total));
   const share = mine.w / total;
-  const tier = finalTier(groups, mine, e, beaten, share);
+  const tier = finalTier(groups, mine, e, beaten, share, rule.gem);
   return { points: tier.points, tier: tier.id, beaten, share, count: groups.size, players: groups.players || 0, said: mine.n || 0 };
 }
 
@@ -404,13 +445,39 @@ export function rateAnswers(atlas, rule, groups = answerGroups(atlas, rule)) {
       const g = sorted[k];
       const beaten = Math.max(0, Math.min(1, (above + (tie - g.w) / 2) / total));
       const share = g.w / total;
-      const tier = finalTier(groups, g, g.e, beaten, share);
+      const tier = finalTier(groups, g, g.e, beaten, share, rule.gem);
       rows[k] = { name: g.name, e: g.e, share, beaten, n: g.n || 0, tier: tier.id, points: tier.points, natural: tierFor(beaten, null, share).id };
     }
     above += tie;
     i = j;
   }
   return rows;
+}
+
+/**
+ * X marks the spot: the one designated treasure for a prompt, the same for
+ * everyone. It is picked from the estimate so it never shifts: among answers
+ * the estimate rates Remote or Uncharted (and not a tourist trap), one of the
+ * best known, chosen by the prompt's id. Small prompts fall back to the
+ * rarest answer. `accept` can rule out names that typing would not reach
+ * (when another place of the same name is better known).
+ */
+export function pickGem(id, groups, accept = () => true) {
+  const sorted = [...groups.values()].filter((g) => !/[^\p{Script=Latin}\p{Script=Common}]/u.test(g.name) && accept(g))
+    .sort((a, b) => b.w - a.w || (a.name < b.name ? -1 : 1));
+  if (sorted.length < 2) return null;
+  let total = 0;
+  for (const g of sorted) total += g.w;
+  const pool = [];
+  let above = 0;
+  for (const g of sorted) {
+    const tier = tierFor(above / total, g.e, g.w / total);
+    above += g.w;
+    if ((tier.id === 'remote' || tier.id === 'uncharted') && !isTrap(g.e)) pool.push(g);
+    if (pool.length >= 8) break;
+  }
+  const choice = pool.length ? pool[hash(`geolinn:gem:${id}`) % pool.length] : sorted[sorted.length - 1];
+  return choice.name;
 }
 
 /** What other players would likely say, and some rare finds, for the reveal screen. */
@@ -439,8 +506,16 @@ export function summarize(atlas, rule, groups = answerGroups(atlas, rule), mineK
 // ------------------------------------------------------------------- daily
 
 export const LAUNCH = Date.UTC(2026, 11, 15);
-export const DAILY_PLAN = ['cities', 'nature', 'countries', 'us', 'cities', 'nature', 'countries'];
-export const PROMPTS_PER_GAME = DAILY_PLAN.length;
+/**
+ * Which topic each of the day's prompts comes from. A new plan starts on a
+ * given puzzle number, so earlier dailies stay exactly as they were.
+ */
+export const DAILY_PLANS = [
+  { from: 1, plan: ['cities', 'nature', 'countries', 'us', 'cities', 'nature', 'countries'] },
+  { from: 3, plan: ['cities', 'nature', 'countries', 'us', 'history', 'nature', 'countries'] },
+];
+export const dailyPlan = (day) => DAILY_PLANS.filter((p) => p.from <= day).at(-1).plan;
+export const PROMPTS_PER_GAME = DAILY_PLANS[0].plan.length;
 
 /** Puzzle number for a date in the player's own time zone (1 on launch day). */
 export function dayNumber(date = new Date()) {
@@ -473,7 +548,7 @@ export function dailyPrompts(prompts, day) {
   }
   if (!cache.state) {
     const cats = {};
-    for (const cat of new Set(DAILY_PLAN)) {
+    for (const cat of new Set(DAILY_PLANS.flatMap((p) => p.plan))) {
       const fams = new Map();
       for (const p of prompts) {
         if (p.cat !== cat) continue;
@@ -501,8 +576,9 @@ export function dailyPrompts(prompts, day) {
   while (cache.days.length < day) {
     const picks = [];
     const usedFams = new Set();
-    for (const cat of DAILY_PLAN) {
-      const fams = cache.state[cat];
+    for (const cat of dailyPlan(cache.days.length + 1)) {
+      // A category with no prompts (data not built) falls back to cities.
+      const fams = cache.state[cat]?.length ? cache.state[cat] : cache.state.cities;
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {

@@ -7,11 +7,12 @@ import {
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { playJourney, confetti } from './journey.js';
+import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer } from './crowd.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '2';
+const DATA_VERSION = '3';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -20,6 +21,7 @@ const CAT_ICONS = {
   cities: '<path d="M3 21h18M5 21V10l5-3v14M10 21V4l9 4v13M13.5 9.5h2M13.5 13h2M13.5 16.5h2"/>',
   us: '<path d="m12 3.5 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8L8 13.5l-4.3-4 5.8-.7z"/>',
   nature: '<path d="m2.5 20 6.5-12 4 7 3-4.5 5.5 9.5z"/>',
+  history: '<path d="M3.5 20.5h17M5 17.5h14M6.5 17.5v-7M10.2 17.5v-7M13.8 17.5v-7M17.5 17.5v-7M4 10.5h16L12 4.5z"/>',
 };
 
 // --------------------------------------------------------------- helpers
@@ -38,6 +40,7 @@ function catIcon(cat) {
 }
 
 function withArticle(desc) {
+  if (/^\d/.test(desc)) return `the ${desc}`;
   return /^(US\b|uni|one)/i.test(desc) ? `a ${desc}` : /^[aeiou]/i.test(desc) ? `an ${desc}` : `a ${desc}`;
 }
 
@@ -128,7 +131,7 @@ function liveGroups(p) {
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 
 async function loadData() {
-  const files = ['countries', 'states', 'physical', 'cities', 'prompts'];
+  const files = ['countries', 'states', 'physical', 'cities', 'history', 'prompts'];
   const text = $('#loading-text');
   let done = 0;
   const data = await Promise.all(
@@ -137,13 +140,13 @@ async function loadData() {
       if (!res.ok) throw new Error(`${f}.json: HTTP ${res.status}`);
       const json = await res.json();
       done += 1;
-      if (text) text.textContent = done < files.length ? `Unfolding the map… ${done}/${files.length}` : 'Plotting 85,000 places…';
+      if (text) text.textContent = done < files.length ? `Unfolding the map… ${done}/${files.length}` : 'Plotting 100,000 places and people…';
       return json;
     }),
   );
   await nextFrame();
-  const [countries, states, physical, cities, promptList] = data;
-  atlas = buildAtlas({ countries, states, cities, physical });
+  const [countries, states, physical, cities, history, promptList] = data;
+  atlas = buildAtlas({ countries, states, cities, physical, history });
   prompts = promptList;
   byId = new Map(prompts.map((p) => [p.id, p]));
 }
@@ -225,7 +228,7 @@ function renderHome() {
     const total = sum(saved.results.map((r) => r.points));
     dailyBody = `
       <div class="done-score">${total}<small> / ${saved.ids.length * 100}</small></div>
-      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierOfResult(r).emoji).join('')}</div>
+      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
       <div class="daily-actions">
         <button class="btn btn-primary" data-action="daily">See your results</button>
         <span class="meta" style="margin:0">Next expedition in <b data-countdown>${untilMidnight()}</b></span>
@@ -557,7 +560,14 @@ function renderReveal(result, p, groups) {
       <span>${esc(result.answer)} <small>(you)</small></span><span>${pct(result.share)}</span>
     </li>`;
   }
-  const gems = sm.gems.length ? sm.gems.map((g) => `<li>${esc(g)}</li>`).join('') : '<li>Nothing rarer to show</li>';
+  const treasureKey = p.rule.gem ? key(p.rule.gem) : null;
+  const gems = sm.gems.length
+    ? sm.gems.map((g) => (key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${esc(g)}</li>` : `<li>${esc(g)}</li>`)).join('')
+    : '<li>Nothing rarer to show</li>';
+  const treasure = !p.rule.gem ? ''
+    : tier.id === 'gem'
+      ? `<p class="share treasure-note">${tierIcon('gem', 'tinted')} You found the buried treasure. That's a 150-point bonus.</p>`
+      : `<p class="share treasure-note">${tierIcon('gem', 'tinted')} X marked the spot at <b>${esc(p.rule.gem)}</b>. Every prompt hides one answer worth 150 points.</p>`;
   let text;
   if (result.answer) {
     const typedNote = result.typed && key(result.typed) !== key(result.answer) ? ` · you wrote “${esc(result.typed)}”` : '';
@@ -568,7 +578,7 @@ function renderReveal(result, p, groups) {
       ${result.players ? `<p class="share said">${result.said
         ? `${plural(result.said, 'other player')} said ${esc(result.answer)} too.`
         : `Nobody else has said ${esc(result.answer)} yet.`}</p>` : ''}
-      ${tier.id === 'trap' ? '<p class="share trap-note">📸 A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>' : ''}`;
+      ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}`;
   } else {
     text = `
       <h3>No answer</h3>
@@ -583,7 +593,7 @@ function renderReveal(result, p, groups) {
       <p class="sr-only" aria-live="polite" id="sr-result"></p>
       <div class="reveal-body" id="reveal-body" hidden>
         <div class="result-head">
-          <div class="result-text">${text}</div>
+          <div class="result-text">${text}${treasure}</div>
           <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>
         </div>
         <div class="columns">
@@ -665,9 +675,11 @@ function next() {
 function shareText() {
   const total = sum(game.results.map((r) => r.points));
   const km = total * KM_PER_POINT;
-  const squares = game.results.map((r) => tierOfResult(r).emoji).join('');
+  const route = game.results.map((r) => r.points).join(' · ');
+  const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
   const title = game.mode === 'daily' ? `Geolinn #${game.day}` : 'Geolinn free roam';
-  return `${title} 🧭 ${total} pts · ${fmtKm(km)}\n${squares}\nReached ${regionAt(km).name}\n${siteUrl()}`;
+  const found = gems ? `\nFound ${gems === 1 ? 'the buried treasure' : `${gems} buried treasures`}` : '';
+  return `${title}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
 }
 
 const MAX_KM = 7000;
@@ -698,8 +710,8 @@ function logChartHtml(results) {
   const cols = results.map((r, i) => {
     const t = tierOfResult(r);
     return `
-      <button type="button" class="lol" data-tier="${t.id}" data-action="answers" data-i="${i}" style="--h:${Math.max(2, r.points)}%;--d:${i}" aria-label="Prompt ${i + 1}: ${esc(t.name)}, ${r.points} points. See every answer.">
-        <span class="stem"><span class="head" title="${esc(t.name)}">${t.emoji}</span></span>
+      <button type="button" class="lol" data-tier="${t.id}" data-action="answers" data-i="${i}" style="--h:${Math.max(2, Math.min(100, r.points))}%;--d:${i}" aria-label="Prompt ${i + 1}: ${esc(t.name)}, ${r.points} points. See every answer.">
+        <span class="stem"><span class="head" title="${esc(t.name)}">${tierIcon(t.id, 'tinted')}</span></span>
         <span class="n">${i + 1}</span>
       </button>`;
   }).join('');
@@ -720,7 +732,7 @@ function renderSummary(fromPlay = false) {
     return `
       <li data-tier="${tier.id}">
         <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer || 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
-          <span class="dot" aria-hidden="true">${tier.emoji}</span>
+          <span class="dot" aria-hidden="true">${tierIcon(tier.id, 'tinted')}</span>
           <div>
             <div class="q">${esc(p?.text || '')}</div>
             <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
@@ -743,7 +755,7 @@ function renderSummary(fromPlay = false) {
         <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
         <p class="rank-note">${esc(rank.note)}</p>
-        <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierOfResult(r).emoji}</span>`).join('')}</div>
+        <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
           ${daily
@@ -841,7 +853,7 @@ function allRowHtml(k, first = false) {
   const starts = !prev || prev.natural !== r.natural;
   if (v.sections && (starts || first)) {
     const n = TIER_BY_ID[r.natural];
-    html += `<li class="all-sec${starts ? '' : ' cont'}" data-tier="${n.id}"><span>${n.emoji}</span>${esc(n.name)}<small>${n.points} pts</small></li>`;
+    html += `<li class="all-sec${starts ? '' : ' cont'}" data-tier="${n.id}">${tierIcon(n.id, 'tinted')}${esc(n.name)}<small>${n.points} pts</small></li>`;
   }
   const t = TIER_BY_ID[r.tier];
   const d = describe(atlas, r.e);
@@ -849,11 +861,11 @@ function allRowHtml(k, first = false) {
   const desc = sub ? `<small>${sub}</small>` : '';
   const mine = r.i === v.mineIdx;
   html += `
-    <li class="all-row${mine ? ' mine' : ''}" data-tier="${t.id}" data-i="${r.i}">
+    <li class="all-row${mine ? ' mine' : ''}${t.id === 'gem' ? ' is-treasure' : ''}" data-tier="${t.id}" data-i="${r.i}">
       <span class="rk">${fmt(r.i + 1)}</span>
       <span class="nm"><b>${esc(r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
       <span class="sh">${oddsLabel(r.share)}</span>
-      <span class="rt" title="${esc(t.name)}"><span class="sr-only">${esc(t.name)}, </span><span class="em" aria-hidden="true">${t.emoji}</span><b>${t.points}</b></span>
+      <span class="rt" title="${esc(t.name)}"><span class="sr-only">${esc(t.name)}, </span><span class="em" aria-hidden="true">${tierIcon(t.id, 'tinted')}</span><b>${t.points}</b></span>
     </li>`;
   return html;
 }
@@ -976,7 +988,7 @@ async function openAllAnswers(result) {
   $('#all-tools').innerHTML = '';
   $('#all-list').innerHTML = '<li class="all-empty all-loading">Charting every answer…</li>';
   if (!dlg.open) dlg.showModal();
-  await Promise.all([nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 4000 })]);
+  await Promise.all([nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 2500 })]);
   if (seq !== allSeq || !dlg.open) return;
 
   const groups = liveGroups(p);
@@ -1005,14 +1017,14 @@ async function openAllAnswers(result) {
   const nowTier = mine && mine.tier !== mt.id ? TIER_BY_ID[mine.tier] : null;
   const you = mine
     ? `<div class="all-you" data-tier="${mt.id}">
-        <span class="dot" aria-hidden="true">${mt.emoji}</span>
-        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${nowTier.emoji} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
+        <span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span>
+        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${tierIcon(nowTier.id, 'tinted')} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
         <button type="button" class="btn btn-ghost btn-sm" data-all-jump>Show me</button>
       </div>`
-    : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${mt.emoji}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;
+    : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;
   const chips = TIERS.filter((t) => t.points > 0 && counts[t.id]).map((t) => `
     <button type="button" class="tchip" data-tier="${t.id}" data-all-tier="${t.id}" aria-pressed="false" title="${esc(t.name)}">
-      <span aria-hidden="true">${t.emoji}</span><span class="sr-only">${esc(t.name)}: </span><b>${t.points} pts</b><small>· ${fmt(counts[t.id])}</small>
+      ${tierIcon(t.id, 'tinted')}<span class="sr-only">${esc(t.name)}: </span><b>${t.points} pts</b><small>· ${fmt(counts[t.id])}</small>
     </button>`).join('');
   $('#all-count').textContent = `${plural(rows.length, 'valid answer')} · ${players ? `${plural(players, 'player')} so far` : 'estimated'}`;
   $('#all-tools').innerHTML = `
@@ -1062,9 +1074,9 @@ $('#dlg-all').addEventListener('close', () => {
 function openHelp() {
   const legend = $('#tier-legend');
   if (!legend.children.length) {
-    const order = ['uncharted', 'remote', 'scenic', 'trod', 'trap', 'path', 'lost'];
+    const order = ['gem', 'uncharted', 'remote', 'scenic', 'trod', 'trap', 'path', 'lost'];
     legend.innerHTML = order.map((id) => TIERS.find((t) => t.id === id)).map((t) => `
-      <li data-tier="${t.id}"><span class="sw">${t.emoji}</span><span><b>${t.name}</b> <span class="range">${t.points} pts · ${fmtKm(t.points * KM_PER_POINT)}</span><br><span class="note">${t.note}</span></span></li>`).join('');
+      <li data-tier="${t.id}"><span class="sw">${tierIcon(t.id, 'tinted')}</span><span><b>${t.name}</b> <span class="range">${t.points} pts · ${fmtKm(t.points * KM_PER_POINT)}</span><br><span class="note">${t.note}</span></span></li>`).join('');
   }
   $('#dlg-help').showModal();
 }
@@ -1073,13 +1085,13 @@ function openStats() {
   const s = store.stats;
   const scores = Object.entries(s.scores).map(([d, v]) => [Number(d), v]);
   const avg = scores.length ? Math.round(sum(scores.map(([, v]) => v)) / scores.length) : 0;
-  const buckets = [[0, 199], [200, 299], [300, 399], [400, 499], [500, 599], [600, 700]];
+  const buckets = [[0, 199], [200, 299], [300, 399], [400, 499], [500, 599], [600, Infinity]];
   const counts = buckets.map(([a, b]) => scores.filter(([, v]) => v >= a && v <= b).length);
   const maxCount = Math.max(1, ...counts);
   const today = s.scores[dayNumber()];
   const hist = buckets.map(([a, b], i) => `
     <div class="row ${today != null && today >= a && today <= b ? 'today' : ''}">
-      <span>${a}–${b}</span>
+      <span>${b === Infinity ? `${a}+` : `${a}–${b}`}</span>
       <div><div class="bar" style="width:${(counts[i] / maxCount) * 100}%"></div></div>
       <span>${counts[i]}</span>
     </div>`).join('');

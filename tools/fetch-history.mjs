@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+// Downloads the raw history data from Wikidata into a folder, one JSON file per
+// query. tools/build-history.mjs turns it into data/history.json.
+//   node tools/fetch-history.mjs --out path/to/raw-history
+// Uses curl, so it works behind an HTTPS proxy. Each query takes a few seconds
+// to a minute; files that already exist are skipped (delete them to refetch).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { HERITAGE_LANDMARKS } from './history-lists.mjs';
+
+const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
+const out = arg('--out');
+if (!out) {
+  console.error('usage: node tools/fetch-history.mjs --out <folder>');
+  process.exit(1);
+}
+fs.mkdirSync(out, { recursive: true });
+
+const ENDPOINT = 'https://query.wikidata.org/sparql';
+const AGENT = 'map-quiz-data-build/1.0 (static game data)';
+
+function sparql(query) {
+  const file = path.join(out, '.query.rq');
+  fs.writeFileSync(file, query);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const body = execFileSync('curl', [
+        '-sS', '-f', '-m', '300', ENDPOINT,
+        '-H', 'Accept: application/sparql-results+json',
+        '-H', `User-Agent: ${AGENT}`,
+        '--data-urlencode', `query@${file}`,
+      ], { maxBuffer: 1 << 30 });
+      // A few labels hold raw control characters, which JSON.parse rejects.
+      const text = body.toString('utf8').replace(/[\u0000-\u001f]/g, ' ');
+      return JSON.parse(text).results.bindings.map((b) =>
+        Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.value.replace('http://www.wikidata.org/entity/', '')])));
+    } catch (err) {
+      if (attempt >= 4) throw new Error(`query failed: ${err.message.split('\n')[0]}`);
+      console.warn(`  retrying (${err.message.split('\n')[0]})`);
+      execFileSync('sleep', [String(10 * attempt)]);
+    }
+  }
+}
+
+function fetchTo(name, query) {
+  const file = path.join(out, `${name}.json`);
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const t = Date.now();
+  const rows = sparql(query);
+  fs.writeFileSync(file, JSON.stringify(rows));
+  console.log(`${name}: ${rows.length} rows in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  execFileSync('sleep', ['2']);
+  return rows;
+}
+
+// ---------------------------------------------------------------- people
+// Positions held (P39). Each id may list several Wikidata items.
+export const POSITIONS = {
+  uspres: ['Q11696'],
+  usvp: ['Q11699'],
+  usfirstlady: ['Q7166256'],
+  ukpm: ['Q14211'],
+  frpres: ['Q191954'],
+  dechancellor: ['Q56022', 'Q4970706'],
+  capm: ['Q839078'],
+  aupm: ['Q319145'],
+  inpm: ['Q192711'],
+  jppm: ['Q274948'],
+  mxpres: ['Q628004'],
+  brpres: ['Q5176750'],
+  engmonarch: ['Q18810062', 'Q9134365', 'Q111722535'],
+  scotmonarch: ['Q12716207'],
+  roman: ['Q842606'],
+  byzantine: ['Q18577504'],
+  hre: ['Q181765'],
+  pope: ['Q19546'],
+  pharaoh: ['Q37110'],
+  chinaemp: ['Q268218'],
+  japanemp: ['Q208233'],
+  mughal: ['Q15390704'],
+  ottoman: ['Q15315411'],
+  russia: ['Q2618625', 'Q12370489'],
+  inca: ['Q165948'],
+  caliph: ['Q65997'],
+};
+// Occupations (P106) and awards (P166), with filters that keep the lists to
+// people with some fame and a historical bent.
+export const GROUPS = {
+  explorer: { prop: 'P106', item: 'Q11900058', minLinks: 4 },
+  composer: { prop: 'P106', item: 'Q36834', minLinks: 8, bornBefore: 1900 },
+  painter: { prop: 'P106', item: 'Q1028181', minLinks: 8, bornBefore: 1900 },
+  philosopher: { prop: 'P106', item: 'Q4964182', minLinks: 8, bornBefore: 1800 },
+  inventor: { prop: 'P106', item: 'Q205375', minLinks: 6, bornBefore: 1950 },
+  nobelpeace: { prop: 'P166', item: 'Q35637', minLinks: 1 },
+  nobelphysics: { prop: 'P166', item: 'Q38104', minLinks: 1 },
+  nobellit: { prop: 'P166', item: 'Q37922', minLinks: 1 },
+};
+
+const positionValues = Object.entries(POSITIONS).flatMap(([role, ids]) => ids.map((id) => `("${role}" wd:${id})`)).join(' ');
+const roleRows = [
+  ...fetchTo('people-positions', `
+SELECT DISTINCT ?p ?role WHERE {
+  VALUES (?role ?pos) { ${positionValues} }
+  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+}`),
+];
+for (const [role, g] of Object.entries(GROUPS)) {
+  const rows = fetchTo(`people-${role}`, `
+SELECT DISTINCT ?p WHERE {
+  ?p wdt:${g.prop} wd:${g.item} ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?sl .
+  FILTER(?sl >= ${g.minLinks})
+  ${g.bornBefore ? `?p wdt:P569 ?born . FILTER(YEAR(?born) < ${g.bornBefore})` : ''}
+}`);
+  for (const r of rows) roleRows.push({ p: r.p, role });
+}
+
+// Details for every person, in chunks.
+const ids = [...new Set(roleRows.map((r) => r.p))].sort();
+const CHUNK = 350;
+for (let i = 0; i < ids.length; i += CHUNK) personDetails(`people-details-${String(i / CHUNK).padStart(3, '0')}`, ids.slice(i, i + CHUNK));
+
+// Positions added after the first download live in their own files, so the
+// earlier files stay valid; anyone new gets their details in extra chunks.
+export const EXTRA_POSITIONS = {
+  frmonarch: ['Q18384454', 'Q3439798', 'Q3439814', 'Q5373953'],
+};
+const extraValues = Object.entries(EXTRA_POSITIONS).flatMap(([role, list]) => list.map((id) => `("${role}" wd:${id})`)).join(' ');
+roleRows.push(...fetchTo('people-positions-2', `
+SELECT DISTINCT ?p ?role WHERE {
+  VALUES (?role ?pos) { ${extraValues} }
+  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+}`));
+const have = new Set(fs.readdirSync(out).filter((f) => f.startsWith('people-details-'))
+  .flatMap((f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8')).map((r) => r.p)));
+const missing = [...new Set(roleRows.map((r) => r.p))].filter((id) => !have.has(id)).sort();
+for (let i = 0; i < missing.length; i += CHUNK) {
+  personDetails(`people-details-x${String(i / CHUNK).padStart(3, '0')}-${missing[i]}`, missing.slice(i, i + CHUNK));
+}
+
+function personDetails(name, part) {
+  return fetchTo(name, `
+SELECT ?p ?label ?desc ?sl ?born ?died ?alts WHERE {
+  VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} }
+  ?p rdfs:label ?label FILTER(lang(?label) = "en")
+  ?p wikibase:sitelinks ?sl .
+  OPTIONAL { ?p schema:description ?desc FILTER(lang(?desc) = "en") }
+  OPTIONAL { SELECT ?p (MIN(?b) AS ?born) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p wdt:P569 ?b } GROUP BY ?p }
+  OPTIONAL { SELECT ?p (MAX(?d) AS ?died) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p wdt:P570 ?d } GROUP BY ?p }
+  OPTIONAL { SELECT ?p (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} } ?p skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?p }
+}`);
+}
+
+// ------------------------------------------------- lost countries and empires
+const STATE_FIELDS = `
+  ?s rdfs:label ?label FILTER(lang(?label) = "en")
+  OPTIONAL { ?s schema:description ?desc FILTER(lang(?desc) = "en") }
+  OPTIONAL { SELECT ?s (MIN(?i) AS ?start) WHERE { ?s wdt:P571 ?i } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (MAX(?e) AS ?end) WHERE { ?s wdt:P576 ?e } GROUP BY ?s }`;
+const states = fetchTo('states-list', `
+SELECT DISTINCT ?s ?sl WHERE {
+  ?s wdt:P31/wdt:P279* wd:Q3024240 ; wikibase:sitelinks ?sl .
+  FILTER(?sl >= 4)
+  FILTER NOT EXISTS { ?s wdt:P31 wd:Q6256 }
+}`);
+// Every kind of empire, so the details below only need each state's types.
+fetchTo('empire-classes', `
+SELECT DISTINCT ?t WHERE { ?t wdt:P279* wd:Q48349 }`);
+const stateIds = states.map((r) => r.s).sort();
+const STATE_CHUNK = 150;
+for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
+  const part = stateIds.slice(i, i + STATE_CHUNK).map((id) => `wd:${id}`).join(' ');
+  fetchTo(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, `
+SELECT ?s ?label ?desc ?sl ?start ?end ?alts ?conts ?today ?capcc ?coord ?types WHERE {
+  VALUES ?s { ${part} }
+  ?s wikibase:sitelinks ?sl .
+  ?s rdfs:label ?label FILTER(lang(?label) = "en")
+  OPTIONAL { ?s schema:description ?desc FILTER(lang(?desc) = "en") }
+  OPTIONAL { SELECT ?s (MIN(?i) AS ?start) WHERE { VALUES ?s { ${part} } ?s wdt:P571 ?i } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (MAX(?e) AS ?end) WHERE { VALUES ?s { ${part} } ?s wdt:P576 ?e } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?c; separator=" ") AS ?conts) WHERE { VALUES ?s { ${part} } ?s wdt:P30 ?c } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?iso; separator=" ") AS ?today) WHERE { VALUES ?s { ${part} } ?s wdt:P3842 ?t . ?t wdt:P297 ?iso } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (SAMPLE(?ci) AS ?capcc) WHERE { VALUES ?s { ${part} } ?s wdt:P36 ?cap . ?cap wdt:P17 ?cc . ?cc wdt:P297 ?ci } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (SAMPLE(?co) AS ?coord) WHERE { VALUES ?s { ${part} } ?s wdt:P625 ?co } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?t; separator=" ") AS ?types) WHERE { VALUES ?s { ${part} } ?s wdt:P31 ?t } GROUP BY ?s }
+}`);
+}
+
+// ------------------------------------------------- ancient and historic places
+const PLACE_DETAILS = (part) => `
+  ?s wikibase:sitelinks ?sl .
+  ?s rdfs:label ?label FILTER(lang(?label) = "en")
+  OPTIONAL { ?s schema:description ?desc FILTER(lang(?desc) = "en") }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { VALUES ?s { ${part} } ?s skos:altLabel ?a FILTER(lang(?a) = "en") } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?iso; separator=" ") AS ?ccs) WHERE { VALUES ?s { ${part} } ?s wdt:P17 ?c . ?c wdt:P297 ?iso } GROUP BY ?s }
+  OPTIONAL { SELECT ?s (SAMPLE(?co) AS ?coord) WHERE { VALUES ?s { ${part} } ?s wdt:P625 ?co } GROUP BY ?s }`;
+const ancient = fetchTo('ancient-list', `
+SELECT DISTINCT ?s WHERE {
+  { ?s wdt:P31/wdt:P279* wd:Q15661340 ; wikibase:sitelinks ?sl . FILTER(?sl >= 3) }
+  UNION { ?s wdt:P31 wd:Q839954 ; wikibase:sitelinks ?sl . FILTER(?sl >= 10) }
+  UNION { ?s wdt:P31 wd:Q148837 ; wikibase:sitelinks ?sl . FILTER(?sl >= 3) }
+}`);
+const heritage = fetchTo('heritage-list', `
+SELECT DISTINCT ?s WHERE { ?s wdt:P1435 wd:Q9259 ; wikibase:sitelinks ?sl . FILTER(?sl >= 3) }`);
+for (const [name, list] of [['ancient', ancient], ['heritage', heritage]]) {
+  const all = list.map((r) => r.s).sort();
+  for (let i = 0; i < all.length; i += CHUNK) {
+    const part = all.slice(i, i + CHUNK).map((id) => `wd:${id}`).join(' ');
+    fetchTo(`${name}-details-${String(i / CHUNK).padStart(3, '0')}`, `
+SELECT ?s ?label ?desc ?sl ?alts ?ccs ?coord WHERE {
+  VALUES ?s { ${part} }
+  ${PLACE_DETAILS(part)}
+}`);
+  }
+}
+
+// Landmarks inside a World Heritage Site: they carry a site ID, or are part of
+// one, or (for famous ones Wikidata doesn't link, like the Colosseum, inside
+// the Historic Centre of Rome) are named in HERITAGE_LANDMARKS.
+const heritageParts = fetchTo('heritage-parts', `
+SELECT DISTINCT ?s WHERE {
+  { ?s wdt:P757 [] ; wikibase:sitelinks ?sl . FILTER(?sl >= 8) }
+  UNION { ?s wdt:P361 ?w . ?w wdt:P1435 wd:Q9259 . ?s wikibase:sitelinks ?sl . FILTER(?sl >= 15) }
+}`);
+const landmarkRows = fetchTo('heritage-landmarks', `
+SELECT ?s ?label ?sl WHERE {
+  VALUES ?label { ${HERITAGE_LANDMARKS.map((l) => `"${l}"@en`).join(' ')} }
+  ?s rdfs:label ?label ; wikibase:sitelinks ?sl . FILTER(?sl >= 20)
+}`);
+const bestByLabel = new Map();
+for (const r of landmarkRows) if (!bestByLabel.has(r.label) || +r.sl > +bestByLabel.get(r.label).sl) bestByLabel.set(r.label, r);
+const known = new Set(heritage.map((r) => r.s));
+const extraHeritage = [...new Set([...heritageParts.map((r) => r.s), ...[...bestByLabel.values()].map((r) => r.s)])]
+  .filter((id) => !known.has(id)).sort();
+for (let i = 0; i < extraHeritage.length; i += CHUNK) {
+  const part = extraHeritage.slice(i, i + CHUNK).map((id) => `wd:${id}`).join(' ');
+  fetchTo(`heritagex-details-${String(i / CHUNK).padStart(3, '0')}`, `
+SELECT ?s ?label ?desc ?sl ?alts ?ccs ?coord WHERE {
+  VALUES ?s { ${part} }
+  ${PLACE_DETAILS(part)}
+}`);
+}
+
+// Cities that used to be the capital of a country (current or former). Split by
+// kind of country, and without labels for the countries, to stay under the
+// query service's time limit.
+for (const [part, type] of [['a', 'Q6256'], ['b', 'Q3624078']]) {
+  fetchTo(`former-capitals-${part}`, `
+SELECT DISTINCT ?city ?label ?cc WHERE {
+  ?state wdt:P31 wd:${type} .
+  ?city p:P1376 ?st . ?st ps:P1376 ?state ; pq:P582 [] .
+  ?city wdt:P17/wdt:P297 ?cc .
+  ?city rdfs:label ?label FILTER(lang(?label) = "en")
+}`);
+}
+// Capitals of the lost countries above (St Petersburg, Bonn), in chunks.
+const capitalsOf = (ids) => `
+SELECT DISTINCT ?city ?label ?cc WHERE {
+  VALUES ?state { ${ids.map((id) => `wd:${id}`).join(' ')} }
+  ?state wdt:P36 ?city .
+  ?city wdt:P17/wdt:P297 ?cc .
+  ?city rdfs:label ?label FILTER(lang(?label) = "en")
+}`;
+for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
+  const name = `former-capitals-c${String(i / STATE_CHUNK).padStart(3, '0')}`;
+  if (fs.existsSync(path.join(out, `${name}.json`))) continue;
+  // The query service sometimes refuses a whole chunk: try it in thirds, and
+  // skip a third it still refuses (former capitals are a nice-to-have).
+  for (let j = 0; j < 3; j++) {
+    const ids = stateIds.slice(i, i + STATE_CHUNK).slice(j * 50, j * 50 + 50);
+    if (!ids.length) continue;
+    try {
+      fetchTo(`${name}-${j}`, capitalsOf(ids));
+    } catch {
+      console.warn(`skipped ${name}-${j}`);
+    }
+  }
+}
+
+console.log('done');
