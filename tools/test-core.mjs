@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, dailyPrompts, dayNumber, describe } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, dailyPrompts, dayNumber, describe } from '../js/engine.js';
 import { key } from '../js/text.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -140,6 +140,46 @@ for (const [pid, guesses] of Object.entries(samples)) {
   const first = points(pid, guesses[0]).points;
   const last = points(pid, guesses[guesses.length - 1]).points;
   if (!(first < last)) { failures++; console.log(`FAIL rarity order ${pid}: ${first} vs ${last}`); }
+}
+
+// The "every answer" list rates each answer exactly as scoring would, for every prompt.
+{
+  const t2 = Date.now();
+  let checked = 0;
+  for (const p of prompts) {
+    const rule = compileRule(p.rule);
+    const groups = answerGroups(atlas, rule);
+    const rows = rateAnswers(atlas, rule, groups);
+    assert.equal(rows.length, groups.size, `${p.id} row count`);
+    const n = rows.length;
+    const idx = new Set();
+    if (n <= 300) for (let i = 0; i < n; i++) idx.add(i);
+    else {
+      for (let i = 0; i < 120; i++) idx.add(i);
+      for (let i = n - 40; i < n; i++) idx.add(i);
+      for (let i = 0; i < 160; i++) idx.add(Math.floor((i / 160) * n));
+    }
+    let lastNatural = 0;
+    for (let i = 0; i < n; i++) {
+      const pts = { path: 10, trod: 25, scenic: 50, remote: 75, uncharted: 100 }[rows[i].natural];
+      if (pts < lastNatural) { failures++; console.log(`FAIL ${p.id}: natural tier drops at #${i + 1} ${rows[i].name}`); break; }
+      lastNatural = pts;
+    }
+    for (const i of idx) {
+      const r = rows[i];
+      const s = scoreAnswer(atlas, rule, r.e, groups);
+      checked++;
+      if (s.tier !== r.tier || s.points !== r.points) {
+        failures++;
+        console.log(`FAIL ${p.id} #${i + 1} ${r.name}: list says ${r.tier} ${r.points}, scoring says ${s.tier} ${s.points}`);
+      }
+    }
+  }
+  console.log(`every-answer ratings: ${checked} answers across ${prompts.length} prompts match scoring (${Date.now() - t2} ms)`);
+  const fr = rateAnswers(atlas, compileRule(byId.get('ci-in-FR').rule));
+  if (show) console.log('ci-in-FR first 8:', fr.slice(0, 8).map((r) => `${r.name} ${r.points}`).join(', '));
+  assert.equal(fr[0].name, 'Paris');
+  assert.equal(fr[0].tier, 'path');
 }
 
 // Daily selection is deterministic and full.

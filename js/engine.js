@@ -101,12 +101,13 @@ export function buildAtlas({ countries, states, cities, physical }) {
     list.push({ e, label });
   };
   for (const e of entities) {
+    e.k = key(e.name);
     if (!byKind.has(e.kind)) byKind.set(e.kind, []);
     byKind.get(e.kind).push(e);
     const labels = [e.name, ...e.aliases];
     const seen = new Set();
     for (const label of labels) {
-      const k = key(label);
+      const k = label === e.name ? e.k : key(label);
       if (k && !seen.has(k)) {
         seen.add(k);
         push(index, k, e, label);
@@ -268,7 +269,7 @@ export function answerGroups(atlas, rule) {
   for (const kind of rule.kinds) {
     for (const e of atlas.byKind.get(kind) || []) {
       if (!rule.test(e)) continue;
-      const k = key(e.name);
+      const k = e.k ?? key(e.name);
       const g = groups.get(k);
       if (g) {
         g.w += e.w;
@@ -304,6 +305,36 @@ export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) 
   const share = mine.w / total;
   const tier = tierFor(beaten, e, share);
   return { points: tier.points, tier: tier.id, beaten, share, count: groups.size };
+}
+
+/**
+ * Every valid answer for a rule, most common first, each with the tier it
+ * would score. Uses the same arithmetic as scoreAnswer, so a row here always
+ * matches what a player typing that answer would get. `natural` is the tier
+ * before the tourist-trap override, which only ever rises down the list.
+ */
+export function rateAnswers(atlas, rule, groups = answerGroups(atlas, rule)) {
+  let total = 0;
+  for (const g of groups.values()) total += g.w;
+  const sorted = [...groups.values()].sort((a, b) => b.w - a.w || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const rows = new Array(sorted.length);
+  let above = 0;
+  for (let i = 0; i < sorted.length;) {
+    // Answers with the same weight share a position, exactly as in scoreAnswer.
+    let j = i;
+    let tie = 0;
+    while (j < sorted.length && sorted[j].w === sorted[i].w) tie += sorted[j++].w;
+    for (let k = i; k < j; k++) {
+      const g = sorted[k];
+      const beaten = Math.max(0, Math.min(1, (above + (tie - g.w) / 2) / total));
+      const share = g.w / total;
+      const tier = tierFor(beaten, g.e, share);
+      rows[k] = { name: g.name, e: g.e, share, beaten, tier: tier.id, points: tier.points, natural: tierFor(beaten, null, share).id };
+    }
+    above += tie;
+    i = j;
+  }
+  return rows;
 }
 
 /** What other players would likely say, and some rare finds, for the reveal screen. */

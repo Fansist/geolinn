@@ -80,7 +80,7 @@
           <li>Watch out for <em>tourist traps</em>: famous “hidden gems” like <em>Timbuktu</em> that lots of players reach for. They only score 15.</li>
           <li>Rarity is an estimate from how well known each place is (population, how many languages name it, and so on), not from live results.</li>
         </ol>
-        <p class="small">Tap the map, or press Enter, to skip the walk. The speaker button turns sound off.</p>
+        <p class="small">Tap the map, or press Enter, to skip the walk. The speaker button turns sound off. On your results, tap any answer to see every possible answer and what it would have scored.</p>
         <h3>Tiers</h3>
         <ul class="tier-legend" id="tier-legend"></ul>
         <h3>Spelling</h3>
@@ -103,6 +103,26 @@
       </header>
       <div class="dlg-body" id="stats-body"></div>
     </form>
+  </dialog>
+
+  <dialog id="dlg-all" class="dlg-all" aria-labelledby="all-title">
+    <div class="dlg">
+      <header class="dlg-head">
+        <div class="all-head">
+          <span class="eyebrow" id="all-count">Every answer</span>
+          <h2 id="all-title" tabindex="-1" autofocus>Every answer</h2>
+        </div>
+        <form method="dialog">
+          <button class="icon-btn" value="close" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </form>
+      </header>
+      <div class="all-tools" id="all-tools"></div>
+      <div class="all-scroll" id="all-scroll">
+        <ol class="all-list" id="all-list" aria-label="Every valid answer, most common first"></ol>
+      </div>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

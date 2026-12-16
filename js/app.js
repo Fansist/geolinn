@@ -1,11 +1,11 @@
 // Geolinn: the browser game. Screens: home, play (prompt + reveal), summary.
 
 import {
-  buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize,
+  buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers,
   dailyPrompts, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
 } from './engine.js';
 import { key, hash } from './text.js';
-import { TIERS, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
+import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { playJourney, confetti } from './journey.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 
@@ -562,7 +562,7 @@ function renderReveal(result, p, groups) {
           <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
           <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
         </div>
-        <p class="reveal-note">${fmt(sm.count)} valid answers in the atlas · rarity is estimated, not live results</p>
+        <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · rarity is estimated, not live results</p>
       </div>
     </div>`;
   const stage = $('#journey');
@@ -670,10 +670,10 @@ function logChartHtml(results) {
   const cols = results.map((r, i) => {
     const t = tierOfResult(r);
     return `
-      <div class="lol" data-tier="${t.id}" style="--h:${Math.max(2, r.points)}%;--d:${i}">
-        <div class="stem"><span class="head" title="${esc(t.name)}">${t.emoji}</span></div>
+      <button type="button" class="lol" data-tier="${t.id}" data-action="answers" data-i="${i}" style="--h:${Math.max(2, r.points)}%;--d:${i}" aria-label="Prompt ${i + 1}: ${esc(t.name)}, ${r.points} points. See every answer.">
+        <span class="stem"><span class="head" title="${esc(t.name)}">${t.emoji}</span></span>
         <span class="n">${i + 1}</span>
-      </div>`;
+      </button>`;
   }).join('');
   const grid = [100, 75, 50, 25].map((v) => `<span style="bottom:${v}%"><b>${v}</b></span>`).join('');
   return `<div class="lolli"><div class="grid" aria-hidden="true">${grid}</div>${cols}</div>`;
@@ -686,17 +686,20 @@ function renderSummary(fromPlay = false) {
   const km = total * KM_PER_POINT;
   const max = game.ids.length * 100;
   const rank = rankFor(total);
-  const rows = game.results.map((r) => {
+  const rows = game.results.map((r, i) => {
     const p = byId.get(r.id);
     const tier = tierOfResult(r);
     return `
       <li data-tier="${tier.id}">
-        <span class="dot" aria-hidden="true">${tier.emoji}</span>
-        <div>
-          <div class="q">${esc(p?.text || '')}</div>
-          <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
-        </div>
-        <span class="pts" aria-label="${r.points} points">${r.points}</span>
+        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer || 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
+          <span class="dot" aria-hidden="true">${tier.emoji}</span>
+          <div>
+            <div class="q">${esc(p?.text || '')}</div>
+            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
+          </div>
+          <span class="pts">${r.points}</span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
       </li>`;
   }).join('');
   const ranks = RANKS.map((r) => `
@@ -727,7 +730,10 @@ function renderSummary(fromPlay = false) {
         <h3>Expedition log <small>higher = rarer</small></h3>
         ${logChartHtml(game.results)}
       </article>
-      <article class="card" style="margin-top:14px"><ol class="log">${rows}</ol></article>
+      <article class="card log-card">
+        <div class="log-head"><h3>Your answers</h3><span>Tap one to see every possible answer and its rating</span></div>
+        <ol class="log">${rows}</ol>
+      </article>
       <article class="card ranks-card"><h3>Ranks</h3><ul class="ranks">${ranks}</ul></article>
       ${daily ? `<p class="next-up">Next expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
@@ -777,6 +783,246 @@ async function share() {
     window.prompt('Copy your result:', text);
   }
 }
+
+// ---------------------------------------------------------- every answer
+// A dialog listing every valid answer to one prompt, most common first, with
+// the tier and points each would score. Big prompts have tens of thousands of
+// answers, so rows are drawn a page at a time as the list scrolls.
+
+const ALL_PAGE = 150;
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+let allView = null;
+let allSeq = 0;
+let allObserver = null;
+let allSearchTimer = null;
+
+function oddsLabel(share) {
+  if (share >= 0.0095) return `${Math.round(share * 100)}%`;
+  if (share >= 0.001) return `${(share * 100).toFixed(1)}%`;
+  if (share < 0.00001) return '<1 in 100K';
+  return `1 in ${compact.format(Math.round(1 / share))}`;
+}
+
+function allRowHtml(k, first = false) {
+  const v = allView;
+  const r = v.items[k];
+  const prev = v.items[k - 1];
+  let html = '';
+  // A tier heading where the tier changes, and a repeat of it at the top of a
+  // window that starts mid-tier (removed again if more rows are added above).
+  const starts = !prev || prev.natural !== r.natural;
+  if (v.sections && (starts || first)) {
+    const n = TIER_BY_ID[r.natural];
+    html += `<li class="all-sec${starts ? '' : ' cont'}" data-tier="${n.id}"><span>${n.emoji}</span>${esc(n.name)}<small>${n.points} pts</small></li>`;
+  }
+  const t = TIER_BY_ID[r.tier];
+  const d = describe(atlas, r.e);
+  const desc = d !== v.usualDesc ? `<small>${esc(d)}</small>` : '';
+  const mine = r.i === v.mineIdx;
+  html += `
+    <li class="all-row${mine ? ' mine' : ''}" data-tier="${t.id}" data-i="${r.i}">
+      <span class="rk">${fmt(r.i + 1)}</span>
+      <span class="nm"><b>${esc(r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
+      <span class="sh">${oddsLabel(r.share)}</span>
+      <span class="rt" title="${esc(t.name)}"><span class="sr-only">${esc(t.name)}, </span><span class="em" aria-hidden="true">${t.emoji}</span><b>${t.points}</b></span>
+    </li>`;
+  return html;
+}
+
+function allRowsHtml(from, to) {
+  let html = '';
+  for (let k = from; k < to; k++) html += allRowHtml(k, k === from && k === allView.start);
+  return html;
+}
+
+function allTopHtml() {
+  const n = Math.min(ALL_PAGE, allView.start);
+  return `<li class="all-more top"><button type="button" class="btn-link" data-all-more="up">Show ${fmt(n)} more common answer${n === 1 ? '' : 's'}</button></li>`;
+}
+
+function allBottomHtml() {
+  const left = allView.items.length - allView.end;
+  return `<li class="all-more bottom" id="all-sentinel"><button type="button" class="btn-link" data-all-more="down">Show more (${fmt(left)} left)</button></li>`;
+}
+
+function allObserve() {
+  allObserver?.disconnect();
+  const sentinel = $('#all-sentinel');
+  if (!sentinel || !('IntersectionObserver' in window)) return;
+  allObserver = new IntersectionObserver((entries) => {
+    if (entries.some((en) => en.isIntersecting)) allMore('down');
+  }, { root: $('#all-scroll'), rootMargin: '600px 0px' });
+  allObserver.observe(sentinel);
+}
+
+function allPaint() {
+  const v = allView;
+  const list = $('#all-list');
+  if (!v.items.length) {
+    list.innerHTML = `<li class="all-empty">${v.query
+      ? `No answer matches “${esc(v.queryRaw)}”${v.tier ? ` in ${esc(TIER_BY_ID[v.tier].name)}` : ''}. If it's a real place, it may not fit this prompt or may be missing from the atlas.`
+      : 'No answers in this tier.'}</li>`;
+    allObserver?.disconnect();
+    return;
+  }
+  list.innerHTML = (v.start > 0 ? allTopHtml() : '') + allRowsHtml(v.start, v.end) + (v.end < v.items.length ? allBottomHtml() : '');
+  allObserve();
+}
+
+function allMore(dir) {
+  const v = allView;
+  if (!v) return;
+  const list = $('#all-list');
+  if (dir === 'down') {
+    if (v.end >= v.items.length) return;
+    const from = v.end;
+    v.end = Math.min(v.items.length, v.end + ALL_PAGE);
+    $('#all-sentinel')?.remove();
+    list.insertAdjacentHTML('beforeend', allRowsHtml(from, v.end) + (v.end < v.items.length ? allBottomHtml() : ''));
+    allObserve();
+  } else {
+    if (v.start <= 0) return;
+    const scroller = $('#all-scroll');
+    const before = scroller.scrollHeight;
+    const to = v.start;
+    v.start = Math.max(0, v.start - ALL_PAGE);
+    list.querySelector('.all-more.top')?.remove();
+    list.querySelector('.all-sec.cont')?.remove();
+    list.insertAdjacentHTML('afterbegin', (v.start > 0 ? allTopHtml() : '') + allRowsHtml(v.start, to));
+    scroller.scrollTop += scroller.scrollHeight - before;
+  }
+}
+
+function allApplyFilter() {
+  const v = allView;
+  const q = v.query;
+  if (q && !v.searchReady) {
+    for (const r of v.rows) r.sk = [r.name, ...(r.e.aliases || [])].map(key).join('|');
+    v.searchReady = true;
+  }
+  v.items = v.rows.filter((r) => (!v.tier || r.tier === v.tier) && (!q || r.sk.includes(q)));
+  v.sections = !v.tier && !q;
+  v.start = 0;
+  v.end = Math.min(v.items.length, ALL_PAGE);
+  for (const b of document.querySelectorAll('[data-all-tier]')) b.setAttribute('aria-pressed', String(b.dataset.allTier === v.tier));
+  allPaint();
+  $('#all-scroll').scrollTop = 0;
+}
+
+function allJumpToMine() {
+  const v = allView;
+  if (!v || v.mineIdx < 0) return;
+  v.tier = '';
+  v.query = '';
+  v.queryRaw = '';
+  const search = $('#all-search');
+  if (search) search.value = '';
+  for (const b of document.querySelectorAll('[data-all-tier]')) b.setAttribute('aria-pressed', String(b.dataset.allTier === ''));
+  v.items = v.rows;
+  v.sections = true;
+  v.start = Math.max(0, v.mineIdx - 12);
+  v.end = Math.min(v.items.length, v.mineIdx + ALL_PAGE);
+  allPaint();
+  const row = $('#all-list .all-row.mine');
+  if (!row) return;
+  // Scroll only the list (scrollIntoView would also shift the dialog itself).
+  const scroller = $('#all-scroll');
+  const box = scroller.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  scroller.scrollTop += at.top - box.top - (scroller.clientHeight - at.height) / 2;
+  row.classList.remove('flash');
+  void row.offsetWidth;
+  row.classList.add('flash');
+}
+
+async function openAllAnswers(result) {
+  const p = byId.get(result?.id);
+  if (!p) return;
+  const seq = ++allSeq;
+  const dlg = $('#dlg-all');
+  allView = null;
+  allObserver?.disconnect();
+  $('#all-title').textContent = p.text;
+  $('#all-count').textContent = 'Every answer';
+  $('#all-tools').innerHTML = '';
+  $('#all-list').innerHTML = '<li class="all-empty all-loading">Charting every answer…</li>';
+  if (!dlg.open) dlg.showModal();
+  await nextFrame();
+  if (seq !== allSeq || !dlg.open) return;
+
+  const rows = rateAnswers(atlas, ruleFor(p), groupsFor(p));
+  rows.forEach((r, i) => (r.i = i));
+  const mineKey = result.answer ? key(result.answer) : null;
+  const mineIdx = mineKey ? rows.findIndex((r) => (r.e.k ?? key(r.name)) === mineKey) : -1;
+  // Show "city in France" under a name, except where most answers would say the same thing.
+  const tally = new Map();
+  for (const r of rows.slice(0, 200)) {
+    const d = describe(atlas, r.e);
+    tally.set(d, (tally.get(d) || 0) + 1);
+  }
+  const [usualDesc, usualCount] = [...tally].sort((a, b) => b[1] - a[1])[0] || [null, 0];
+  const counts = {};
+  for (const r of rows) counts[r.tier] = (counts[r.tier] || 0) + 1;
+  allView = {
+    rows, items: rows, mineIdx, usualDesc: usualCount >= Math.min(rows.length, 200) / 2 ? usualDesc : null, sections: true,
+    tier: '', query: '', queryRaw: '', searchReady: false, start: 0, end: Math.min(rows.length, ALL_PAGE),
+  };
+
+  const mine = rows[mineIdx];
+  const mt = mine ? TIER_BY_ID[mine.tier] : TIER_BY_ID.lost;
+  const you = mine
+    ? `<div class="all-you" data-tier="${mt.id}">
+        <span class="dot" aria-hidden="true">${mt.emoji}</span>
+        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-all-jump>Show me</button>
+      </div>`
+    : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${mt.emoji}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;
+  const chips = TIERS.filter((t) => t.points > 0 && counts[t.id]).map((t) => `
+    <button type="button" class="tchip" data-tier="${t.id}" data-all-tier="${t.id}" aria-pressed="false" title="${esc(t.name)}">
+      <span aria-hidden="true">${t.emoji}</span><span class="sr-only">${esc(t.name)}: </span><b>${t.points} pts</b><small>· ${fmt(counts[t.id])}</small>
+    </button>`).join('');
+  $('#all-count').textContent = `${fmt(rows.length)} valid answer${rows.length === 1 ? '' : 's'}`;
+  $('#all-tools').innerHTML = `
+    ${you}
+    <div class="all-filters" role="group" aria-label="Show one tier">
+      <button type="button" class="tchip all" data-all-tier="" aria-pressed="true">All <small>· ${fmt(rows.length)}</small></button>${chips}
+    </div>
+    ${rows.length > 12 ? '<input type="search" class="all-search" id="all-search" placeholder="Find a place…" aria-label="Find a place in the list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' : ''}
+    <div class="all-cols" aria-hidden="true"><span>#</span><span>Answer</span><span>Players</span><span>Points</span></div>`;
+  allPaint();
+  $('#all-scroll').scrollTop = 0;
+}
+
+// Clicks and typing inside the "every answer" dialog.
+$('#dlg-all').addEventListener('click', (ev) => {
+  if (!allView) return;
+  const more = ev.target.closest('[data-all-more]');
+  if (more) return allMore(more.dataset.allMore);
+  if (ev.target.closest('[data-all-jump]')) return allJumpToMine();
+  const chip = ev.target.closest('[data-all-tier]');
+  if (chip) {
+    const t = chip.dataset.allTier;
+    allView.tier = allView.tier === t ? '' : t;
+    allApplyFilter();
+  }
+});
+$('#dlg-all').addEventListener('input', (ev) => {
+  if (!allView || ev.target.id !== 'all-search') return;
+  clearTimeout(allSearchTimer);
+  allSearchTimer = setTimeout(() => {
+    if (!allView) return;
+    allView.queryRaw = ev.target.value.trim();
+    allView.query = key(allView.queryRaw);
+    allApplyFilter();
+  }, 140);
+});
+$('#dlg-all').addEventListener('close', () => {
+  allSeq++;
+  allView = null;
+  allObserver?.disconnect();
+  clearTimeout(allSearchTimer);
+  $('#all-list').innerHTML = '';
+});
 
 // --------------------------------------------------------------- dialogs
 
@@ -896,6 +1142,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'stats':
       openStats();
+      break;
+    case 'answers':
+      if (game?.results[Number(el.dataset.i)]) openAllAnswers(game.results[Number(el.dataset.i)]);
       break;
     case 'theme':
       toggleTheme();

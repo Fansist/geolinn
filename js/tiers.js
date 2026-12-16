@@ -57,7 +57,8 @@ const TRAP_NAMES = {
 };
 const TRAPS = new Set(Object.entries(TRAP_NAMES).flatMap(([kind, names]) => names.map((n) => `${kind}:${key(n)}`)));
 
-export const isTrap = (e) => TRAPS.has(`${e.kind}:${key(e.name)}`);
+// Atlas places carry their name key as `k`; anything else gets it worked out.
+export const isTrap = (e) => TRAPS.has(`${e.kind}:${e.k ?? key(e.name)}`);
 
 /** The tier for an answer, from the share of answers more common than it and its own share. */
 export function tierFor(beaten, e = null, share = 0) {

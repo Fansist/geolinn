@@ -24,6 +24,7 @@ Play at **https://fansist.github.io/geolinn/**
 - *Tourist traps* are famous "hidden gems" (Timbuktu, Liechtenstein, Lake Titicaca…) that lots of players reach for because they feel obscure. They're a hand-picked list in `js/tiers.js`.
 - Rarer tiers get bigger landings: ink rings, bursts, a shaking map and, for *Uncharted*, a dragon and confetti. Sounds are synthesised with the Web Audio API (no audio files), phones vibrate, and the speaker button mutes both. Tap the map or press Enter to skip the walk; with *reduce motion* turned on, results appear without animation.
 - After each prompt you see the most common answers and a few rare finds. The summary shows the day's route, a log of each answer and your rank.
+- **Every answer:** tap any of your answers on the summary (or the link under each result) to see every valid answer to that prompt, most common first, with the share of players expected to say it and the tier and points it would score. You can jump to your own answer, filter by tier and search by name, including old or local names such as *Bombay*. Long lists (up to about 69,000 cities for *Name a city*) are drawn a page at a time as you scroll.
 - The **daily expedition** is the same for everyone and changes at midnight local time. **Free roam** deals random prompts from the topics you pick.
 - Prompts cover countries, cities, US states and cities, and natural features (rivers, lakes, mountains, islands, seas, deserts and more). Most have hundreds or thousands of valid answers.
 
