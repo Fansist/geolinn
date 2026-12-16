@@ -1,0 +1,148 @@
+// Real answer counts, kept in a Supabase database.
+//
+// Each device sends one anonymous answer per prompt: the prompt id and the
+// answer's normalised name, with a random device id: no account, no name.
+// Everything here fails soft: if the network is down, the game scores from
+// its estimates alone and sends any answers it owes later.
+
+const API = 'https://tagwbpsjgxopitjgjshu.supabase.co/rest/v1/rpc/';
+// A publishable key: it is meant to be public. The database only lets it read
+// counts and add answers through `submit_answer`.
+const KEY = 'sb_publishable_qrFFziQNJNO7PatMbuQFlg_-53H3kdw';
+
+const DEVICE_KEY = 'geolinn:device';
+const SENT_KEY = 'geolinn:sent';
+const PENDING_KEY = 'geolinn:pending';
+const FRESH_MS = 60_000;
+const BATCH = 10;
+
+const cache = new Map(); // prompt id -> { counts: Map(answer key -> players), at }
+const inflight = new Map(); // prompt id -> Promise
+
+function read(name, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(name)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(name, value) {
+  try {
+    localStorage.setItem(name, JSON.stringify(value));
+  } catch {
+    /* private mode: answers just won't be remembered between visits */
+  }
+}
+
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function deviceId() {
+  let id = read(DEVICE_KEY, null);
+  if (!id) {
+    id = uuid();
+    write(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+async function call(fn, body, timeout = 5000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const res = await fetch(API + fn, {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`${fn}: ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Real answer counts for a prompt, if they have been loaded: Map(answer key -> players). */
+export function countsFor(id) {
+  return cache.get(id)?.counts || null;
+}
+
+/**
+ * Load counts for prompts not loaded in the last `maxAge` ms. Resolves when
+ * done or failed; never rejects.
+ */
+export function loadCounts(ids, { maxAge = FRESH_MS, timeout = 5000 } = {}) {
+  const now = Date.now();
+  const waits = [];
+  const need = [];
+  for (const id of new Set(ids)) {
+    if (inflight.has(id)) waits.push(inflight.get(id));
+    else if (!cache.has(id) || now - cache.get(id).at > maxAge) need.push(id);
+  }
+  for (let i = 0; i < need.length; i += BATCH) {
+    const part = need.slice(i, i + BATCH);
+    const p = call('answer_counts_for', { p_prompts: part }, timeout)
+      .then((json) => {
+        const at = Date.now();
+        for (const id of part) cache.set(id, { counts: new Map(json?.[id] || []), at });
+      })
+      .catch(() => {})
+      .finally(() => part.forEach((id) => inflight.delete(id)));
+    part.forEach((id) => inflight.set(id, p));
+    waits.push(p);
+  }
+  return Promise.all(waits).then(() => {});
+}
+
+let flushing = false;
+async function flush() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    const device = deviceId();
+    let pending = read(PENDING_KEY, []);
+    while (pending.length) {
+      const [prompt, answer] = pending[0];
+      try {
+        await call('submit_answer', { p_device: device, p_prompt: prompt, p_answer: answer });
+      } catch (err) {
+        // 400s mean the server will never take this one; anything else, try again later.
+        if (!/: 4\d\d$/.test(err.message)) break;
+      }
+      pending = read(PENDING_KEY, []).slice(1);
+      write(PENDING_KEY, pending);
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+/**
+ * Count this device's answer to a prompt, once. The local counts include it
+ * at once, so lists shown afterwards include you.
+ */
+export function submitAnswer(promptId, answerKey) {
+  if (!/^[a-z0-9]{1,80}$/.test(answerKey || '')) return;
+  const sent = read(SENT_KEY, []);
+  if (sent.includes(promptId)) return;
+  sent.push(promptId);
+  write(SENT_KEY, sent);
+  const c = cache.get(promptId);
+  if (c) c.counts.set(answerKey, (c.counts.get(answerKey) || 0) + 1);
+  write(PENDING_KEY, [...read(PENDING_KEY, []), [promptId, answerKey]]);
+  flush();
+}
+
+// Send anything left over from an earlier visit, and again when back online.
+if (typeof window !== 'undefined') {
+  setTimeout(flush, 1500);
+  window.addEventListener('online', flush);
+}

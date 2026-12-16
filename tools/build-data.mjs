@@ -60,6 +60,9 @@ function continentsAt(cc, lat, lon) {
   if (cc === 'KZ') return lon < 51.5 ? ['EU', 'AS'] : ['AS'];
   if (cc === 'EG') return lon > 32.6 && lat < 31.4 ? ['AF', 'AS'] : ['AF'];
   if (['GE', 'AZ', 'AM', 'CY'].includes(cc)) return ['AS', 'EU'];
+  // Overseas parts drawn inside the French and Dutch shapes.
+  if ((cc === 'FR' || cc === 'NL') && lon < -30) return lat < 10 ? ['SA'] : ['NA'];
+  if (cc === 'FR' && lon > 40 && lat < 0) return ['AF'];
   return CONT[cc] ? [CONT[cc]] : [];
 }
 const COUNTRY_CONTINENTS = {
@@ -283,12 +286,20 @@ function neDisplayName(p) {
   return name;
 }
 
-const physical = new Map(); // `${type}:${key}` -> feature
+// Features that share a name stay apart when they are on different continents
+// (the Una in Brazil is not the Una in Bosnia); river segments merge.
+const physical = new Map(); // `${type}:${key}` -> [feature]
 const physicalLoose = new Map(); // `${type}:${looseKey}` -> [feature]
+const dropped = new Set(); // features folded into a curated row
 const overlaps = (a, b) => !a.length || !b.length || a.some((x) => b.includes(x));
+function linkName(k, f) {
+  const list = physical.get(k);
+  if (!list) physical.set(k, [f]);
+  else if (!list.includes(f)) list.push(f);
+}
 /** Find an existing feature of the same type that is evidently the same place. */
-function findSame(type, name, ccs) {
-  const exact = physical.get(`${type}:${key(name)}`);
+function findSame(type, name, ccs, conts) {
+  const exact = (physical.get(`${type}:${key(name)}`) || []).find((f) => overlaps(f.conts, conts));
   if (exact) return exact;
   const lk = looseKey(name);
   if (lk.length < 3) return null;
@@ -297,13 +308,13 @@ function findSame(type, name, ccs) {
 function addFeature(type, name, { aliases = [], ccs = [], conts = [], fame = 1, elev = null, volcano = false }) {
   if (!name || !isLatin(name)) return;
   const k = `${type}:${key(name)}`;
-  const cur = findSame(type, name, ccs);
+  const cur = findSame(type, name, ccs, conts);
   if (cur) {
     if (key(cur.name) !== key(name)) {
       // Prefer "Lake X" over "X" for lakes, and the shorter name otherwise.
       const better = type === 'lake' ? name.split(' ').length > cur.name.split(' ').length : name.length < cur.name.length;
       if (better) { cur.aliases.push(cur.name); cur.name = name; } else cur.aliases.push(name);
-      physical.set(k, cur);
+      linkName(k, cur);
     }
     cur.aliases.push(...aliases);
     cur.ccs = uniq([...cur.ccs, ...ccs]);
@@ -314,7 +325,7 @@ function addFeature(type, name, { aliases = [], ccs = [], conts = [], fame = 1, 
     return;
   }
   const f = { type, name, aliases: [...aliases], ccs: [...ccs], conts: [...conts], fame, elev, volcano };
-  physical.set(k, f);
+  linkName(k, f);
   const lk = `${type}:${looseKey(name)}`;
   if (!physicalLoose.has(lk)) physicalLoose.set(lk, []);
   physicalLoose.get(lk).push(f);
@@ -361,13 +372,19 @@ for (const f of ne('ne_10m_geography_marine_polys')) {
 for (const s of supplement()) {
   const conts = uniq(s.ccs.flatMap((cc) => (countryBy2.get(cc)?.continents) || continentsAt(cc, 0, 0)));
   if (s.ccs.includes('AQ')) conts.push('AN');
-  const existing = findSame(s.type, s.name, s.ccs);
+  const existing = findSame(s.type, s.name, s.ccs, conts);
   if (existing) {
+    // A curated row that spans continents (Sierra Nevada: US and Spain) joins every same-name feature it covers.
+    for (const other of physical.get(`${s.type}:${key(s.name)}`) || []) {
+      if (other === existing || !overlaps(other.conts, conts)) continue;
+      existing.aliases.push(other.name, ...other.aliases);
+      dropped.add(other);
+    }
     // Hand-curated facts win over sampled geometry, including the display name.
     if (key(existing.name) !== key(s.name)) {
       existing.aliases.push(existing.name);
       existing.name = s.name;
-      physical.set(`${s.type}:${key(s.name)}`, existing);
+      linkName(`${s.type}:${key(s.name)}`, existing);
     }
     existing.aliases.push(...s.aliases);
     existing.ccs = s.ccs.length ? s.ccs : existing.ccs;
@@ -380,7 +397,7 @@ for (const s of supplement()) {
   }
 }
 console.timeEnd('physical');
-const physicalRows = [...new Set(physical.values())].map((f) => [
+const physicalRows = [...new Set([...physical.values()].flat())].filter((f) => !dropped.has(f)).map((f) => [
   f.name,
   cleanAliases(f.name, f.aliases).join('|'),
   f.type,

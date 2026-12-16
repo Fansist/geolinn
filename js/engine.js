@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import { key, looseKey, letters, normalize, editDistance, typoAllowance, rng, hash, shuffle } from './text.js';
-import { tierFor } from './tiers.js';
+import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 
 export const CONTINENTS = {
   EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania', AN: 'Antarctica',
@@ -280,6 +280,82 @@ export function answerGroups(atlas, rule) {
   return groups;
 }
 
+// ------------------------------------------------------------ real answers
+
+/**
+ * How many players the estimate is worth. With fewer real answers than this
+ * the estimate dominates; well past it, what players actually said decides.
+ */
+export const PRIOR_PLAYERS = 100;
+// A tourist trap from real answers: the estimate calls it Scenic or rarer, but
+// enough players give it that it lands on Well-trodden or more common.
+const TRAP_MIN_PLAYERS = 40;
+const TRAP_MIN_SAID = 3;
+
+/**
+ * Mix real answer counts (a Map of answer key -> players) into estimated
+ * groups. Each answer's weight becomes PRIOR_PLAYERS × its estimated share,
+ * plus the number of players who gave it. Returns a new Map whose `players`
+ * is the number of real answers counted; each group keeps its estimate as
+ * `est` and its real count as `n`. With no real answers, returns `groups`.
+ */
+export function blendGroups(groups, counts, prior = PRIOR_PLAYERS) {
+  let players = 0;
+  if (counts) for (const [k, n] of counts) if (n > 0 && groups.has(k)) players += n;
+  if (!players) return groups;
+  let est = 0;
+  for (const g of groups.values()) est += g.w;
+  const out = new Map();
+  for (const [k, g] of groups) {
+    const n = counts.get(k) || 0;
+    out.set(k, { name: g.name, e: g.e, est: g.w, n, w: (prior * g.w) / est + n });
+  }
+  out.players = players;
+  return out;
+}
+
+/** The tier an answer would have from the estimate alone (for real-answer traps). */
+function estimatedTier(groups, g) {
+  if (!groups.estIndex) {
+    const ws = [...groups.values()].map((x) => x.est ?? x.w).sort((a, b) => b - a);
+    const pre = new Float64Array(ws.length + 1);
+    for (let i = 0; i < ws.length; i++) pre[i + 1] = pre[i] + ws[i];
+    groups.estIndex = { ws, pre };
+  }
+  const { ws, pre } = groups.estIndex;
+  const w = g.est ?? g.w;
+  const firstAtMost = (pred) => {
+    let lo = 0;
+    let hi = ws.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pred(ws[mid])) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+  const gt = firstAtMost((x) => x <= w); // weights above this one
+  const ge = firstAtMost((x) => x < w); // ... plus ties
+  const total = pre[ws.length];
+  const beaten = Math.max(0, Math.min(1, (pre[gt] + (pre[ge] - pre[gt] - w) / 2) / total));
+  return tierFor(beaten, null, w / total);
+}
+
+/**
+ * The tier for an answer, shared by scoreAnswer and rateAnswers. Hand-picked
+ * tourist traps apply while real answers are few; after that, a trap is an
+ * answer the estimate thought rare that real players give often.
+ */
+function finalTier(groups, g, e, beaten, share) {
+  const natural = tierFor(beaten, null, share);
+  const players = groups.players || 0;
+  const scenic = TIER_BY_ID.scenic.points;
+  if (players < PRIOR_PLAYERS && natural.points >= scenic && isTrap(e)) return TIER_BY_ID.trap;
+  if (players >= TRAP_MIN_PLAYERS && (g.n || 0) >= TRAP_MIN_SAID && natural.points <= TIER_BY_ID.trod.points
+    && estimatedTier(groups, g).points >= scenic) return TIER_BY_ID.trap;
+  return natural;
+}
+
 /**
  * Score an answer. Points are the share of (estimated) players whose answer
  * would be more common than yours, so the most obvious answer scores ~0 and
@@ -303,8 +379,8 @@ export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) 
   // `beaten` is the share of answers more common than this one; it picks the tier.
   const beaten = Math.max(0, Math.min(1, (above + (tie - mine.w) / 2) / total));
   const share = mine.w / total;
-  const tier = tierFor(beaten, e, share);
-  return { points: tier.points, tier: tier.id, beaten, share, count: groups.size };
+  const tier = finalTier(groups, mine, e, beaten, share);
+  return { points: tier.points, tier: tier.id, beaten, share, count: groups.size, players: groups.players || 0, said: mine.n || 0 };
 }
 
 /**
@@ -328,8 +404,8 @@ export function rateAnswers(atlas, rule, groups = answerGroups(atlas, rule)) {
       const g = sorted[k];
       const beaten = Math.max(0, Math.min(1, (above + (tie - g.w) / 2) / total));
       const share = g.w / total;
-      const tier = tierFor(beaten, g.e, share);
-      rows[k] = { name: g.name, e: g.e, share, beaten, tier: tier.id, points: tier.points, natural: tierFor(beaten, null, share).id };
+      const tier = finalTier(groups, g, g.e, beaten, share);
+      rows[k] = { name: g.name, e: g.e, share, beaten, n: g.n || 0, tier: tier.id, points: tier.points, natural: tierFor(beaten, null, share).id };
     }
     above += tie;
     i = j;

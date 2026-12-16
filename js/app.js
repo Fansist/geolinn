@@ -1,13 +1,14 @@
 // Geolinn: the browser game. Screens: home, play (prompt + reveal), summary.
 
 import {
-  buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers,
+  buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { playJourney, confetti } from './journey.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
+import { loadCounts, countsFor, submitAnswer } from './crowd.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '2';
@@ -118,6 +119,13 @@ function groupsFor(p) {
   if (groupCache.id !== p.id) groupCache = { id: p.id, groups: answerGroups(atlas, ruleFor(p)) };
   return groupCache.groups;
 }
+
+/** Answer groups with other players' real answers mixed in, as far as they have loaded. */
+function liveGroups(p) {
+  return blendGroups(groupsFor(p), countsFor(p.id));
+}
+
+const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 
 async function loadData() {
   const files = ['countries', 'states', 'physical', 'cities', 'prompts'];
@@ -367,6 +375,8 @@ function renderPlay() {
   // typed during the count still count.
   if (game.timeLeft >= ROUND_SECONDS - 0.01) runCountdown(() => startTimer(game.timeLeft));
   else startTimer(game.timeLeft);
+  // Fetch other players' answers for this and the coming prompts (kept for a minute).
+  loadCounts(game.ids.slice(game.idx));
   // Work out every valid answer while the player thinks, so the reveal is instant.
   setTimeout(() => {
     if (game && byId.get(game.ids[game.idx]) === p) groupsFor(p);
@@ -477,14 +487,17 @@ function endRound(m, how, typed = '') {
   stopTimer();
   const p = byId.get(game.ids[game.idx]);
   const rule = ruleFor(p);
-  const groups = groupsFor(p);
+  // Scored against everyone who answered before you; then your answer joins the count.
+  const groups = liveGroups(p);
   let result;
   if (m) {
     const s = scoreAnswer(atlas, rule, m.e, groups);
     result = {
       id: p.id, answer: m.e.name, typed, via: m.via, desc: describe(atlas, m.e),
       points: s.points, tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
+      players: s.players, said: s.said,
     };
+    submitAnswer(p.id, m.e.k);
   } else {
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
   }
@@ -507,6 +520,18 @@ function recordDaily() {
   s.maxStreak = Math.max(s.maxStreak, s.streak);
   s.lastDay = game.day;
   s.best = Math.max(s.best, total);
+}
+
+function estPill(players) {
+  return players
+    ? `<span class="est" title="Real answers, blended with an estimate until more people play">${plural(players, 'player')} so far</span>`
+    : '<span class="est" title="Nobody else has answered this prompt yet, so rarity comes from how well known each place is">Estimated</span>';
+}
+
+function rarityNote(players) {
+  return players
+    ? `rarity from ${plural(players, 'player')}' answers, blended with an estimate`
+    : 'no one else has answered yet, so rarity is estimated';
 }
 
 function rarerLine(result) {
@@ -539,7 +564,10 @@ function renderReveal(result, p, groups) {
     text = `
       <h3>${esc(result.answer)}</h3>
       <p class="desc">${esc(cap(result.desc))}${typedNote}</p>
-      <p class="share">${rarerLine(result)} <span class="est">Estimated</span></p>
+      <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
+      ${result.players ? `<p class="share said">${result.said
+        ? `${plural(result.said, 'other player')} said ${esc(result.answer)} too.`
+        : `Nobody else has said ${esc(result.answer)} yet.`}</p>` : ''}
       ${tier.id === 'trap' ? '<p class="share trap-note">📸 A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>' : ''}`;
   } else {
     text = `
@@ -562,7 +590,7 @@ function renderReveal(result, p, groups) {
           <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
           <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
         </div>
-        <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · rarity is estimated, not live results</p>
+        <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)}</p>
       </div>
     </div>`;
   const stage = $('#journey');
@@ -817,7 +845,8 @@ function allRowHtml(k, first = false) {
   }
   const t = TIER_BY_ID[r.tier];
   const d = describe(atlas, r.e);
-  const desc = d !== v.usualDesc ? `<small>${esc(d)}</small>` : '';
+  const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? `said by ${fmt(r.n)}` : ''].filter(Boolean).join(' · ');
+  const desc = sub ? `<small>${sub}</small>` : '';
   const mine = r.i === v.mineIdx;
   html += `
     <li class="all-row${mine ? ' mine' : ''}" data-tier="${t.id}" data-i="${r.i}">
@@ -947,10 +976,12 @@ async function openAllAnswers(result) {
   $('#all-tools').innerHTML = '';
   $('#all-list').innerHTML = '<li class="all-empty all-loading">Charting every answer…</li>';
   if (!dlg.open) dlg.showModal();
-  await nextFrame();
+  await Promise.all([nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 4000 })]);
   if (seq !== allSeq || !dlg.open) return;
 
-  const rows = rateAnswers(atlas, ruleFor(p), groupsFor(p));
+  const groups = liveGroups(p);
+  const players = groups.players || 0;
+  const rows = rateAnswers(atlas, ruleFor(p), groups);
   rows.forEach((r, i) => (r.i = i));
   const mineKey = result.answer ? key(result.answer) : null;
   const mineIdx = mineKey ? rows.findIndex((r) => (r.e.k ?? key(r.name)) === mineKey) : -1;
@@ -969,11 +1000,13 @@ async function openAllAnswers(result) {
   };
 
   const mine = rows[mineIdx];
-  const mt = mine ? TIER_BY_ID[mine.tier] : TIER_BY_ID.lost;
+  // Your score is locked in when you answer; the list shows how answers rate now.
+  const mt = mine ? tierOfResult(result) : TIER_BY_ID.lost;
+  const nowTier = mine && mine.tier !== mt.id ? TIER_BY_ID[mine.tier] : null;
   const you = mine
     ? `<div class="all-you" data-tier="${mt.id}">
         <span class="dot" aria-hidden="true">${mt.emoji}</span>
-        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span></div>
+        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${nowTier.emoji} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
         <button type="button" class="btn btn-ghost btn-sm" data-all-jump>Show me</button>
       </div>`
     : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${mt.emoji}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;
@@ -981,7 +1014,7 @@ async function openAllAnswers(result) {
     <button type="button" class="tchip" data-tier="${t.id}" data-all-tier="${t.id}" aria-pressed="false" title="${esc(t.name)}">
       <span aria-hidden="true">${t.emoji}</span><span class="sr-only">${esc(t.name)}: </span><b>${t.points} pts</b><small>· ${fmt(counts[t.id])}</small>
     </button>`).join('');
-  $('#all-count').textContent = `${fmt(rows.length)} valid answer${rows.length === 1 ? '' : 's'}`;
+  $('#all-count').textContent = `${plural(rows.length, 'valid answer')} · ${players ? `${plural(players, 'player')} so far` : 'estimated'}`;
   $('#all-tools').innerHTML = `
     ${you}
     <div class="all-filters" role="group" aria-label="Show one tier">

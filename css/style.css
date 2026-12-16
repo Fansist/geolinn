@@ -929,6 +929,12 @@ main {
   color: var(--ink-faint);
 }
 
+.result-text .share.said {
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
 .result-text .tier-line {
   font-weight: 700;
 }
@@ -2728,6 +2734,13 @@ dialog.dlg-all {
 
 .all-you .pos::before {
   content: '· ';
+}
+
+.all-you .now {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
 }
 
 .all-filters {

@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, dailyPrompts, dayNumber, describe } from '../js/engine.js';
-import { key } from '../js/text.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe } from '../js/engine.js';
+import { key, rng } from '../js/text.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -180,6 +180,80 @@ for (const [pid, guesses] of Object.entries(samples)) {
   if (show) console.log('ci-in-FR first 8:', fr.slice(0, 8).map((r) => `${r.name} ${r.points}`).join(', '));
   assert.equal(fr[0].name, 'Paris');
   assert.equal(fr[0].tier, 'path');
+}
+
+// Real answers blended with estimates.
+{
+  const t3 = Date.now();
+  const tierOf = (pid, counts, name) => {
+    const rule = compileRule(byId.get(pid).rule);
+    const groups = blendGroups(answerGroups(atlas, rule), new Map(Object.entries(counts)));
+    const m = matchGuess(atlas, rule, name);
+    return scoreAnswer(atlas, rule, m.e, groups);
+  };
+  // No real answers: identical to the estimate.
+  const fr = answerGroups(atlas, compileRule(byId.get('ci-in-FR').rule));
+  assert.equal(blendGroups(fr, new Map()), fr);
+  assert.equal(blendGroups(fr, new Map([['notaplace', 5]])), fr, 'unknown keys are ignored');
+  // A few players: the estimate still leads, one real "Quimper" makes it less rare.
+  const few = { paris: 15, lyon: 4, marseille: 3, nice: 2, bordeaux: 2, quimper: 1, lille: 1, toulouse: 1, annecy: 1 };
+  const q0 = tierOf('ci-in-FR', {}, 'Quimper');
+  const q1 = tierOf('ci-in-FR', few, 'Quimper');
+  const a1 = tierOf('ci-in-FR', few, 'Argenteuil');
+  if (show) console.log(`\nblend: Quimper alone ${q0.tier}, with 30 players (1 said it) ${q1.tier}; Argenteuil (0 said it) ${a1.tier}; players ${q1.players}`);
+  assert.equal(q1.players, 30);
+  assert.ok(q1.points <= q0.points, 'a real answer never makes an answer rarer');
+  // Many players giving an estimated-rare answer: a tourist trap from real data.
+  const many = { paris: 120, lyon: 30, marseille: 20, quimper: 45, nice: 5 };
+  const qt = tierOf('ci-in-FR', many, 'Quimper');
+  if (show) console.log(`blend: 220 players, 45 said Quimper -> ${qt.tier} (${(qt.share * 100).toFixed(1)}%)`);
+  assert.equal(qt.tier, 'trap');
+  // Hand-picked traps give way to real data once it outweighs the estimate.
+  const eu = { france: 60, germany: 40, italy: 30, spain: 25, poland: 10, croatia: 5 };
+  assert.equal(tierOf('c-cont-EU', {}, 'Liechtenstein').tier, 'trap');
+  const li = tierOf('c-cont-EU', eu, 'Liechtenstein');
+  if (show) console.log(`blend: ${li.players} players, none said Liechtenstein -> ${li.tier}`);
+  assert.notEqual(li.tier, 'trap');
+  // The every-answer list agrees with scoring under random real answers, for many prompts.
+  const random = rng(7);
+  let checked = 0;
+  for (const p of prompts.filter((_, i) => i % 6 === 0)) {
+    const rule = compileRule(p.rule);
+    const est = answerGroups(atlas, rule);
+    const list = [...est.values()].sort((a, b) => b.w - a.w);
+    let total = 0;
+    for (const g of list) total += g.w;
+    const counts = new Map();
+    const players = 20 + Math.floor(random() * 400);
+    for (let i = 0; i < players; i++) {
+      let pick;
+      if (random() < 0.15) pick = list[Math.floor(random() * list.length)];
+      else {
+        let r = random() * total;
+        pick = list.find((g) => (r -= g.w) <= 0) || list[0];
+      }
+      const k = pick.e.k;
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const groups = blendGroups(est, counts);
+    const rows = rateAnswers(atlas, rule, groups);
+    const idx = rows.length <= 200 ? rows.map((_, i) => i) : [...Array(200)].map((_, i) => Math.floor((i / 200) * rows.length));
+    for (const i of idx) {
+      const s = scoreAnswer(atlas, rule, rows[i].e, groups);
+      checked++;
+      if (s.tier !== rows[i].tier) {
+        failures++;
+        console.log(`FAIL blended ${p.id} #${i + 1} ${rows[i].name}: list ${rows[i].tier}, scoring ${s.tier}`);
+      }
+    }
+    let last = 0;
+    for (const r of rows) {
+      const pts = { path: 10, trod: 25, scenic: 50, remote: 75, uncharted: 100 }[r.natural];
+      if (pts < last) { failures++; console.log(`FAIL blended ${p.id}: natural tier drops at ${r.name}`); break; }
+      last = pts;
+    }
+  }
+  console.log(`blended ratings: ${checked} answers match scoring (prior ${PRIOR_PLAYERS} players, ${Date.now() - t3} ms)`);
 }
 
 // Daily selection is deterministic and full.
