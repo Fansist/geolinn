@@ -44,6 +44,9 @@
       <button type="button" class="icon-btn" data-action="stats" aria-label="Your statistics">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
       </button>
+      <button type="button" class="icon-btn sound-btn" data-action="sound" aria-pressed="true" aria-label="Sound on. Turn sound off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>
+      </button>
       <button type="button" class="icon-btn" data-action="theme" aria-label="Switch light or dark theme">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
       </button>
@@ -72,9 +75,12 @@
         <p class="lede">Every expedition has <strong>7 prompts</strong>, such as <em>Name a river in Europe</em>. You get <strong>30 seconds</strong> for each one.</p>
         <ol class="steps">
           <li>Type any place that fits. You can keep trying until one counts.</li>
-          <li>The more obvious your answer, the fewer points you get. <em>Paris</em> for a city in France earns about 5. <em>Quimper</em> earns about 90.</li>
-          <li>Points estimate how many players would have given a more common answer. The estimate comes from how well known each place is (population, how many languages name it, and so on), not from live results.</li>
+          <li>Your answer sets off along a trail and stops at a signpost. The rarer the answer, the farther it goes. <em>Paris</em> for a city in France stops on the <em>Beaten path</em> (10 points). <em>Quimper</em> makes it to <em>Remote</em> (75).</li>
+          <li>Every point carries you 10 km farther on the day's expedition. A perfect day covers 7,000 km, all the way to the edge of the world.</li>
+          <li>Watch out for <em>tourist traps</em>: famous “hidden gems” like <em>Timbuktu</em> that lots of players reach for. They only score 15.</li>
+          <li>Rarity is an estimate from how well known each place is (population, how many languages name it, and so on), not from live results.</li>
         </ol>
+        <p class="small">Tap the map, or press Enter, to skip the walk. The speaker button turns sound off.</p>
         <h3>Tiers</h3>
         <ul class="tier-legend" id="tier-legend"></ul>
         <h3>Spelling</h3>

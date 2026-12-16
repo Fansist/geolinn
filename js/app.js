@@ -4,26 +4,15 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize,
   dailyPrompts, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
 } from './engine.js';
-import { key } from './text.js';
+import { key, hash } from './text.js';
+import { TIERS, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
+import { playJourney, confetti } from './journey.js';
+import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '2';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
-
-const TIERS = [
-  { id: 0, min: 0, name: 'Lost', emoji: '⬛', note: 'No answer in time' },
-  { id: 1, min: 1, name: 'Tourist trap', emoji: '🟧', note: 'What most people say' },
-  { id: 2, min: 30, name: 'Well-trodden', emoji: '🟨', note: 'A popular pick' },
-  { id: 3, min: 55, name: 'Scenic route', emoji: '🟩', note: 'Off the main road' },
-  { id: 4, min: 80, name: 'Remote', emoji: '🟦', note: 'Few would think of it' },
-  { id: 5, min: 95, name: 'Uncharted', emoji: '🟪', note: 'Almost nobody goes here' },
-];
-
-const RANKS = [
-  [0, 'Day tripper'], [150, 'Weekend wanderer'], [280, 'Backpacker'], [400, 'Explorer'],
-  [500, 'Pathfinder'], [580, 'Cartographer'], [650, 'Legend of the atlas'],
-];
 
 const CAT_ICONS = {
   countries: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
@@ -42,19 +31,6 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function tierFor(points) {
-  if (!points) return TIERS[0];
-  let t = TIERS[1];
-  for (const tier of TIERS) if (points >= tier.min && tier.min > 0) t = tier;
-  return t;
-}
-
-function rankFor(total) {
-  let r = RANKS[0][1];
-  for (const [min, name] of RANKS) if (total >= min) r = name;
-  return r;
-}
 
 function catIcon(cat) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${CAT_ICONS[cat] || ''}</svg>`;
@@ -89,6 +65,7 @@ function siteUrl() {
 function defaultStore() {
   return {
     theme: null,
+    sound: true,
     daily: {},
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     free: { cats: [...ALL_CATS], recent: [] },
@@ -169,6 +146,9 @@ let game = null; // the game being played
 let timer = null; // requestAnimationFrame handle
 let countdown = null; // setInterval handle on the summary screen
 let revealAt = 0;
+let liveRound = false; // true while the current prompt accepts answers
+let countTimer = null; // the 3-2-1 before the clock starts
+let journey = null; // the running answer animation, if any
 
 function dailyIds(day) {
   const saved = store.daily[day];
@@ -208,6 +188,8 @@ function persist() {
 function stopTimer() {
   if (timer) cancelAnimationFrame(timer);
   timer = null;
+  clearTimeout(countTimer);
+  countTimer = null;
 }
 
 function stopCountdown() {
@@ -235,7 +217,7 @@ function renderHome() {
     const total = sum(saved.results.map((r) => r.points));
     dailyBody = `
       <div class="done-score">${total}<small> / ${saved.ids.length * 100}</small></div>
-      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierFor(r.points).emoji).join('')}</div>
+      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierOfResult(r).emoji).join('')}</div>
       <div class="daily-actions">
         <button class="btn btn-primary" data-action="daily">See your results</button>
         <span class="meta" style="margin:0">Next expedition in <b data-countdown>${untilMidnight()}</b></span>
@@ -314,25 +296,39 @@ function startCountdown() {
 
 // ------------------------------------------------------------------ play
 
-function legsHtml() {
+function legsHtml(withCurrent = true) {
   return game.ids.map((id, i) => {
     const r = game.results[i];
-    const cls = i === game.idx ? 'leg current' : 'leg';
-    return `<span class="${cls}"${r ? ` data-tier="${tierFor(r.points).id}"` : ''}></span>`;
+    const cls = withCurrent && i === game.idx ? 'leg current' : 'leg';
+    return `<span class="${cls}"${r ? ` data-tier="${tierOfResult(r).id}"` : ''}></span>`;
   }).join('');
+}
+
+const pointsSoFar = (upto = game.results.length) => sum(game.results.slice(0, upto).map((r) => r.points));
+
+function hudHtml(km, score, label) {
+  return `
+    <div class="hud" id="hud">
+      <div class="hud-km"><b id="hud-km">${fmtKm(km)}</b><span id="hud-region">${esc(regionAt(km).name)}</span></div>
+      <div class="hud-mid">
+        <span class="eyebrow">${label}</span>
+        <div class="legs" aria-hidden="true">${legsHtml()}</div>
+      </div>
+      <div class="hud-score"><b id="hud-score">${score}</b><span>points</span></div>
+    </div>`;
 }
 
 function renderPlay() {
   stopCountdown();
+  stopTimer();
+  journey = null;
   const p = byId.get(game.ids[game.idx]);
-  const label = game.mode === 'daily' ? `Daily #${game.day}` : 'Free roam';
+  const label = `${game.mode === 'daily' ? `Daily #${game.day}` : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
+  const score = pointsSoFar();
   app.innerHTML = `
     <section class="screen play">
-      <div class="play-head">
-        <span class="eyebrow">${label} · ${game.idx + 1} of ${game.ids.length}</span>
-        <div class="legs" aria-hidden="true">${legsHtml()}</div>
-      </div>
-      <article class="card prompt-card">
+      ${hudHtml(score * KM_PER_POINT, score, label)}
+      <article class="card prompt-card enter">
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
           <span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>
@@ -345,7 +341,7 @@ function renderPlay() {
             <div class="route-fill" id="route-fill"></div>
             <div class="route-pin" id="route-pin"></div>
           </div>
-          <div class="timer-row"><span>Time left</span><span class="secs" id="secs">${Math.ceil(game.timeLeft)} s</span></div>
+          <div class="timer-row"><span id="timer-label">Time left</span><span class="secs" id="secs">${Math.ceil(game.timeLeft)} s</span></div>
           <form class="guess-form" id="guess-form" autocomplete="off">
             <label class="sr-only" for="guess">Your answer</label>
             <input class="guess-input" id="guess" name="guess" type="text" placeholder="Type a place…"
@@ -366,11 +362,39 @@ function renderPlay() {
     ev.preventDefault();
     onGuess(input.value);
   });
-  startTimer(game.timeLeft);
+  liveRound = true;
+  // A fresh prompt gets a few seconds to read it before the clock runs. Answers
+  // typed during the count still count.
+  if (game.timeLeft >= ROUND_SECONDS - 0.01) runCountdown(() => startTimer(game.timeLeft));
+  else startTimer(game.timeLeft);
   // Work out every valid answer while the player thinks, so the reveal is instant.
   setTimeout(() => {
     if (game && byId.get(game.ids[game.idx]) === p) groupsFor(p);
   }, 120);
+}
+
+function runCountdown(then) {
+  let n = 3;
+  const label = $('#timer-label');
+  const secs = $('#secs');
+  const route = $('#route');
+  route.classList.add('waiting');
+  const step = () => {
+    if (!liveRound || !label.isConnected) return;
+    if (n === 0) {
+      route.classList.remove('waiting');
+      label.textContent = 'Time left';
+      sfx.countdown(0);
+      then();
+      return;
+    }
+    label.textContent = `Clock starts in ${n}`;
+    secs.textContent = `${ROUND_SECONDS} s`;
+    sfx.countdown(n);
+    n -= 1;
+    countTimer = setTimeout(step, 800);
+  };
+  step();
 }
 
 function startTimer(seconds) {
@@ -389,6 +413,7 @@ function startTimer(seconds) {
     pin.style.left = `${frac * 100}%`;
     const whole = Math.ceil(left / 1000);
     if (whole !== lastWhole) {
+      if (lastWhole != null && whole <= 5 && whole > 0) sfx.lowTime();
       lastWhole = whole;
       secs.textContent = `${whole} s`;
       route.classList.toggle('low', whole <= 10);
@@ -409,7 +434,7 @@ function onGuess(raw) {
   const guess = raw.trim();
   const input = $('#guess');
   const feedback = $('#feedback');
-  if (!guess || !timer) return;
+  if (!guess || !liveRound) return;
   const p = byId.get(game.ids[game.idx]);
   const k = key(guess);
   if (game.guesses.some((g) => key(g) === k)) {
@@ -442,10 +467,13 @@ function onGuess(raw) {
   input.classList.remove('shake');
   void input.offsetWidth;
   input.classList.add('shake');
+  sfx.wrong();
   input.value = '';
 }
 
 function endRound(m, how, typed = '') {
+  if (!liveRound) return;
+  liveRound = false;
   stopTimer();
   const p = byId.get(game.ids[game.idx]);
   const rule = ruleFor(p);
@@ -455,10 +483,10 @@ function endRound(m, how, typed = '') {
     const s = scoreAnswer(atlas, rule, m.e, groups);
     result = {
       id: p.id, answer: m.e.name, typed, via: m.via, desc: describe(atlas, m.e),
-      points: s.points, share: s.share, guesses: game.guesses.length,
+      points: s.points, tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
     };
   } else {
-    result = { id: p.id, answer: null, how, points: 0, share: 0, guesses: game.guesses.length };
+    result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
   }
   game.results.push(result);
   game.idx += 1;
@@ -481,15 +509,29 @@ function recordDaily() {
   s.best = Math.max(s.best, total);
 }
 
+function rarerLine(result) {
+  if (result.beaten == null) return `${shareLine(result.share)}.`;
+  if (result.beaten < 0.02) return 'The single most common answer.';
+  return `Rarer than <b>${Math.min(99, Math.floor(result.beaten * 100))}%</b> of answers.`;
+}
+
 function renderReveal(result, p, groups) {
-  const tier = tierFor(result.points);
+  const tier = tierOfResult(result);
   const sm = summarize(atlas, ruleFor(p), groups, result.answer ? key(result.answer) : null);
   const last = game.idx >= game.ids.length;
   const topShare = sm.top[0]?.share || 1;
-  const bars = sm.top.map((t) => `
+  const pct = (share) => (share >= 0.01 ? `${Math.round(share * 100)}%` : '<1%');
+  let bars = sm.top.map((t) => `
     <li class="${t.mine ? 'mine' : ''}" style="--w:${Math.max(6, (t.share / topShare) * 100).toFixed(1)}%">
-      <span>${esc(t.name)}</span><span>${t.share >= 0.01 ? `${Math.round(t.share * 100)}%` : '<1%'}</span>
+      <span>${esc(t.name)}</span><span>${pct(t.share)}</span>
     </li>`).join('');
+  if (result.answer && !sm.top.some((t) => t.mine)) {
+    bars += `
+    <li class="gap" aria-hidden="true"><span>⋯</span></li>
+    <li class="mine" style="--w:${Math.max(3, (result.share / topShare) * 100).toFixed(1)}%">
+      <span>${esc(result.answer)} <small>(you)</small></span><span>${pct(result.share)}</span>
+    </li>`;
+  }
   const gems = sm.gems.length ? sm.gems.map((g) => `<li>${esc(g)}</li>`).join('') : '<li>Nothing rarer to show</li>';
   let text;
   if (result.answer) {
@@ -497,50 +539,95 @@ function renderReveal(result, p, groups) {
     text = `
       <h3>${esc(result.answer)}</h3>
       <p class="desc">${esc(cap(result.desc))}${typedNote}</p>
-      <p class="share"><span class="tier-line">${esc(tier.name)}.</span> ${shareLine(result.share)}.</p>`;
+      <p class="share">${rarerLine(result)} <span class="est">Estimated</span></p>
+      ${tier.id === 'trap' ? '<p class="share trap-note">📸 A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>' : ''}`;
   } else {
     text = `
       <h3>No answer</h3>
       <p class="desc">${result.how === 'time' ? 'Time ran out before an answer counted.' : 'You gave up on this one.'}</p>
       <p class="share">Here's where other explorers went.</p>`;
   }
+  const startScore = pointsSoFar(game.results.length - 1);
+  const startKm = startScore * KM_PER_POINT;
   $('#round').innerHTML = `
     <div class="reveal">
-      <div class="result-row">
-        <div class="stamp" data-tier="${tier.id}"><b id="pts">${reducedMotion() ? result.points : 0}</b><span>${esc(tier.name)}</span></div>
-        <div class="result-text">${text}</div>
-      </div>
-      <div class="columns">
-        <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
-        <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
-      </div>
-      <div class="reveal-foot">
-        <span class="small">${fmt(sm.count)} valid answers in the atlas · estimates, not live results</span>
-        <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Next prompt'} →</button>
+      <div class="journey" id="journey" data-tier="${tier.id}" aria-hidden="true"></div>
+      <p class="sr-only" aria-live="polite" id="sr-result"></p>
+      <div class="reveal-body" id="reveal-body" hidden>
+        <div class="result-head">
+          <div class="result-text">${text}</div>
+          <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>
+        </div>
+        <div class="columns">
+          <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
+          <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
+        </div>
+        <p class="reveal-note">${fmt(sm.count)} valid answers in the atlas · rarity is estimated, not live results</p>
       </div>
     </div>`;
-  // Update the progress dots.
-  const legs = document.querySelector('.legs');
-  if (legs) legs.innerHTML = legsHtml().replace(' current', '');
-  revealAt = performance.now();
-  $('[data-action="next"]').focus({ preventScroll: true });
-  if (!reducedMotion()) countUp($('#pts'), result.points);
+  const stage = $('#journey');
+  // Close the on-screen keyboard and bring the map into view.
+  document.activeElement?.blur?.();
+  setTimeout(() => stage.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }), 60);
+  const region = $('#hud-region');
+  const kmEl = $('#hud-km');
+  const run = playJourney(stage, {
+    startKm,
+    tier,
+    answer: result.answer,
+    seed: hash(result.id + (result.answer || '')),
+    reduced: reducedMotion(),
+    onKm: (km) => {
+      if (kmEl) kmEl.textContent = fmtKm(Math.round(km / 10) * 10);
+    },
+    onRegion: (r) => {
+      if (region) {
+        region.textContent = r.name;
+        region.classList.remove('pop');
+        void region.offsetWidth;
+        region.classList.add('pop');
+      }
+    },
+  });
+  journey = run;
+  stage.addEventListener('click', () => run.skip());
+  run.done.then(() => {
+    if (journey !== run) return;
+    journey = null;
+    const body = $('#reveal-body');
+    if (!body) return;
+    body.hidden = false;
+    $('#sr-result').textContent = `${tier.name}. ${tier.points} points.`;
+    const legs = document.querySelector('.legs');
+    if (legs) legs.innerHTML = legsHtml(false);
+    const scoreEl = $('#hud-score');
+    if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
+    revealAt = performance.now();
+    $('[data-action="next"]').focus({ preventScroll: true });
+  });
 }
 
-function countUp(el, target) {
+function countUp(el, target, from = 0, dur = 650) {
+  if (reducedMotion()) {
+    el.textContent = fmt(target);
+    return;
+  }
   const start = performance.now();
-  const dur = 650;
   const step = (t) => {
     const k = Math.min(1, (t - start) / dur);
-    el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3)));
+    el.textContent = fmt(Math.round(from + (target - from) * (1 - Math.pow(1 - k, 3))));
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
 function next() {
+  if (journey) {
+    journey.skip();
+    return;
+  }
   if (performance.now() - revealAt < 250) return; // a held Enter key shouldn't skip the reveal
-  if (game.idx >= game.ids.length) renderSummary();
+  if (game.idx >= game.ids.length) renderSummary(true);
   else renderPlay();
   window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
@@ -549,36 +636,83 @@ function next() {
 
 function shareText() {
   const total = sum(game.results.map((r) => r.points));
-  const squares = game.results.map((r) => tierFor(r.points).emoji).join('');
+  const km = total * KM_PER_POINT;
+  const squares = game.results.map((r) => tierOfResult(r).emoji).join('');
   const title = game.mode === 'daily' ? `Geolinn #${game.day}` : 'Geolinn free roam';
-  return `${title} 🧭 ${total}/${game.ids.length * 100}\n${squares}\n${siteUrl()}`;
+  return `${title} 🧭 ${total} pts · ${fmtKm(km)}\n${squares}\nReached ${regionAt(km).name}\n${siteUrl()}`;
 }
 
-function renderSummary() {
+const MAX_KM = 7000;
+
+function routeMapHtml(results) {
+  const total = sum(results.map((r) => r.points));
+  const bands = REGIONS.slice(0, -1).map((r, i) => {
+    const next = REGIONS[i + 1];
+    return `<span style="left:${(r.km / MAX_KM) * 100}%;width:${((next.km - r.km) / MAX_KM) * 100}%;background:${r.ground}"></span>`;
+  }).join('');
+  let acc = 0;
+  const stops = results.map((r, i) => {
+    acc += r.points * KM_PER_POINT;
+    return `<i class="stop" data-tier="${tierOfResult(r).id}" style="left:${(acc / MAX_KM) * 100}%;--d:${i}"></i>`;
+  }).join('');
+  const pct = Math.min(100, ((total * KM_PER_POINT) / MAX_KM) * 100);
+  return `
+    <div class="route-map" style="--p:${pct.toFixed(2)}%">
+      <div class="bands" aria-hidden="true">${bands}</div>
+      <div class="walked"></div>
+      ${stops}
+      <div class="you"><span>You · ${fmtKm(total * KM_PER_POINT)}</span></div>
+    </div>
+    <div class="route-ends"><span>Home</span><span>Edge of the world · 7,000 km</span></div>`;
+}
+
+function logChartHtml(results) {
+  const cols = results.map((r, i) => {
+    const t = tierOfResult(r);
+    return `
+      <div class="lol" data-tier="${t.id}" style="--h:${Math.max(2, r.points)}%;--d:${i}">
+        <div class="stem"><span class="head" title="${esc(t.name)}">${t.emoji}</span></div>
+        <span class="n">${i + 1}</span>
+      </div>`;
+  }).join('');
+  const grid = [100, 75, 50, 25].map((v) => `<span style="bottom:${v}%"><b>${v}</b></span>`).join('');
+  return `<div class="lolli"><div class="grid" aria-hidden="true">${grid}</div>${cols}</div>`;
+}
+
+function renderSummary(fromPlay = false) {
   stopTimer();
+  journey = null;
   const total = sum(game.results.map((r) => r.points));
+  const km = total * KM_PER_POINT;
   const max = game.ids.length * 100;
+  const rank = rankFor(total);
   const rows = game.results.map((r) => {
     const p = byId.get(r.id);
-    const tier = tierFor(r.points);
+    const tier = tierOfResult(r);
     return `
-      <li>
-        <span class="dot" data-tier="${tier.id}" aria-hidden="true"></span>
+      <li data-tier="${tier.id}">
+        <span class="dot" aria-hidden="true">${tier.emoji}</span>
         <div>
           <div class="q">${esc(p?.text || '')}</div>
-          <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'}</div>
+          <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
         </div>
         <span class="pts" aria-label="${r.points} points">${r.points}</span>
       </li>`;
   }).join('');
+  const ranks = RANKS.map((r) => `
+    <li class="${r === rank ? 'mine' : ''}"><span class="min">${r.min}+</span><b>${esc(r.name)}</b><span class="note">${esc(r.note)}</span></li>`).join('');
   const daily = game.mode === 'daily';
+  const animate = fromPlay && !reducedMotion();
   app.innerHTML = `
-    <section class="screen summary">
+    <section class="screen summary ${animate ? 'tallying' : ''}">
+      <div class="tally-cover" aria-hidden="true"><span class="spin-compass"></span>Tallying your expedition…</div>
       <article class="card summary-head">
         <span class="eyebrow">${daily ? `Daily expedition #${game.day}` : 'Free roam'}</span>
-        <div class="total"><span id="total">${reducedMotion() ? total : 0}</span><small> / ${max}</small></div>
-        <div class="rank">${esc(rankFor(total))}</div>
-        <div class="squares" aria-label="Your tiers">${game.results.map((r) => tierFor(r.points).emoji).join('')}</div>
+        <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
+        <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
+        <div class="rank">${esc(rank.name)}</div>
+        <p class="rank-note">${esc(rank.note)}</p>
+        <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierOfResult(r).emoji}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
           ${daily
@@ -587,12 +721,43 @@ function renderSummary() {
         </div>
         <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
       </article>
+      <article class="card route-card">
+        <h3>Today's route</h3>
+        ${routeMapHtml(game.results)}
+        <h3>Expedition log <small>higher = rarer</small></h3>
+        ${logChartHtml(game.results)}
+      </article>
       <article class="card" style="margin-top:14px"><ol class="log">${rows}</ol></article>
+      <article class="card ranks-card"><h3>Ranks</h3><ul class="ranks">${ranks}</ul></article>
       ${daily ? `<p class="next-up">Next expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
-  if (!reducedMotion()) countUp($('#total'), total);
   if (daily) startCountdown();
   $('[data-action="share"]').focus({ preventScroll: true });
+  if (!animate) return;
+  const screen = $('.summary');
+  setTimeout(() => {
+    if (!screen.isConnected) return;
+    screen.classList.remove('tallying');
+    screen.classList.add('tallied');
+    countUp($('#total'), total, 0, 1400);
+    const kmEl = $('#sum-km');
+    const start = performance.now();
+    const tick = (t) => {
+      if (!kmEl.isConnected) return;
+      const k = Math.min(1, (t - start) / 1400);
+      kmEl.textContent = fmtKm(Math.round((km * (1 - Math.pow(1 - k, 3))) / 10) * 10);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    game.results.forEach((r, i) => setTimeout(() => screen.isConnected && sfx.tally(i), 250 + i * 140));
+    setTimeout(() => {
+      if (!screen.isConnected) return;
+      if (total >= 400) {
+        sfx.fanfare();
+        if (total >= 500) confetti(total >= 580 ? 90 : 50);
+      }
+    }, 1450);
+  }, 950);
 }
 
 async function share() {
@@ -618,9 +783,9 @@ async function share() {
 function openHelp() {
   const legend = $('#tier-legend');
   if (!legend.children.length) {
-    const ranges = ['0', '5–29', '30–54', '55–79', '80–94', '95–100'];
-    legend.innerHTML = TIERS.map((t, i) => `
-      <li><span class="sw" style="background:var(--t${t.id})"></span><span><b>${t.name}</b> <span class="range">${ranges[i]} pts</span><br><span class="note">${t.note}</span></span></li>`).join('');
+    const order = ['uncharted', 'remote', 'scenic', 'trod', 'trap', 'path', 'lost'];
+    legend.innerHTML = order.map((id) => TIERS.find((t) => t.id === id)).map((t) => `
+      <li data-tier="${t.id}"><span class="sw">${t.emoji}</span><span><b>${t.name}</b> <span class="range">${t.points} pts · ${fmtKm(t.points * KM_PER_POINT)}</span><br><span class="note">${t.note}</span></span></li>`).join('');
   }
   $('#dlg-help').showModal();
 }
@@ -652,6 +817,27 @@ function openStats() {
   $('#dlg-stats').showModal();
 }
 
+function syncSoundButton() {
+  const btn = $('[data-action="sound"]');
+  if (!btn) return;
+  const on = store.sound !== false;
+  btn.setAttribute('aria-pressed', String(on));
+  btn.setAttribute('aria-label', on ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on');
+  btn.classList.toggle('muted', !on);
+}
+
+function toggleSound() {
+  store.sound = store.sound === false;
+  save();
+  setSoundEnabled(store.sound);
+  if (store.sound) {
+    unlockAudio();
+    sfx.countdown(0);
+  }
+  syncSoundButton();
+  toast(store.sound ? 'Sound on' : 'Sound off');
+}
+
 function toggleTheme() {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -677,7 +863,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme'].includes(action)) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound'].includes(action)) return;
   switch (action) {
     case 'home':
       if (game?.mode === 'daily') persist();
@@ -694,7 +880,10 @@ document.addEventListener('click', (ev) => {
       startFree(game?.cats || store.free.cats);
       break;
     case 'giveup':
-      if (timer) endRound(null, 'gaveup');
+      if (liveRound) endRound(null, 'gaveup');
+      break;
+    case 'sound':
+      toggleSound();
       break;
     case 'next':
       next();
@@ -715,6 +904,17 @@ document.addEventListener('click', (ev) => {
   }
 });
 
+// Audio may only start after a tap or key press.
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+document.addEventListener('keydown', (ev) => {
+  unlockAudio();
+  // Enter, Space or Escape skips ahead while an answer is travelling.
+  if (journey && !ev.repeat && ['Enter', ' ', 'Escape'].includes(ev.key) && !ev.target.closest?.('dialog')) {
+    ev.preventDefault();
+    journey.skip();
+  }
+}, { capture: true });
+
 // Light-dismiss for dialogs: clicking the backdrop closes them.
 for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', (ev) => {
@@ -725,6 +925,8 @@ for (const dlg of document.querySelectorAll('dialog')) {
 // ------------------------------------------------------------------ boot
 
 (async function boot() {
+  setSoundEnabled(store.sound !== false);
+  syncSoundButton();
   try {
     await loadData();
     $('#screen-loading')?.removeAttribute('aria-busy');

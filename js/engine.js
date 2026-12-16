@@ -3,6 +3,7 @@
 // game and the Node build/test scripts.
 
 import { key, looseKey, letters, normalize, editDistance, typoAllowance, rng, hash, shuffle } from './text.js';
+import { tierFor } from './tiers.js';
 
 export const CONTINENTS = {
   EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania', AN: 'Antarctica',
@@ -298,10 +299,11 @@ export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) 
     if (g.w > mine.w) above += g.w;
     else if (g.w === mine.w) tie += g.w;
   }
-  // The most common answer earns 5; an answer nobody else would give earns 100.
-  const beaten = (above + (tie - mine.w) / 2) / total;
-  const points = Math.max(5, Math.min(100, Math.round(5 + 95 * beaten)));
-  return { points, share: mine.w / total, count: groups.size };
+  // `beaten` is the share of answers more common than this one; it picks the tier.
+  const beaten = Math.max(0, Math.min(1, (above + (tie - mine.w) / 2) / total));
+  const share = mine.w / total;
+  const tier = tierFor(beaten, e, share);
+  return { points: tier.points, tier: tier.id, beaten, share, count: groups.size };
 }
 
 /** What other players would likely say, and some rare finds, for the reveal screen. */
