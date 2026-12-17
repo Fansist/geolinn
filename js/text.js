@@ -139,10 +139,13 @@ const RULER = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi|xvii|xvii
 /**
  * Surnames a person is called by alone: "Ludwig van Beethoven" gives
  * "beethoven" and "vanbeethoven". Rulers ("Henry VIII", "Louis XIV of France")
- * and epithets ("Alexander the Great") have none.
+ * and epithets ("Alexander the Great") have none; "William Pitt the Younger"
+ * and "Arthur Wellesley, 1st Duke of Wellington" are Pitt and Wellesley.
  */
 export function surnameKeys(name) {
-  const words = normalize(name).split(' ').filter(Boolean);
+  let words = normalize(String(name ?? '').split(',')[0]).split(' ').filter(Boolean);
+  const cut = words.findIndex((w, i) => i >= 2 && (w === 'the' || w === 'of'));
+  if (cut > 0) words = words.slice(0, cut);
   if (words.length < 2 || words.includes('of') || words.includes('the')) return [];
   let last = words.length - 1;
   while (last > 0 && SUFFIXES.test(words[last])) last--;
@@ -150,10 +153,38 @@ export function surnameKeys(name) {
   const surname = words[last];
   if (surname.length < 3) return [];
   const out = [surname];
+  // Macdonald and McDonald are the same name.
+  if (/^mac[a-z]{3}/.test(surname)) out.push(`mc${surname.slice(3)}`);
+  else if (/^mc[a-z]{3}/.test(surname)) out.push(`mac${surname.slice(2)}`);
   let first = last;
   while (first > 1 && PARTICLES.has(words[first - 1])) first--;
   if (first < last) out.push(words.slice(first, last + 1).join(''));
   return out;
+}
+
+// Words that say what kind of event something was rather than which one.
+const EVENT_WORDS = new Set([
+  'war', 'wars', 'of', 'the', 'a', 'an', 'and', 'in', 'on', 'at', 'for', 'to', 'battle', 'battles', 'siege', 'sack', 'fall',
+  'revolution', 'revolutionary', 'independence', 'civil', 'rebellion', 'revolt', 'uprising', 'rising', 'insurrection',
+  'treaty', 'peace', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth',
+  'campaign', 'conflict', 'crisis', 'mutiny', 'coup', 'detat', 'expedition', 'great', 'eruption', 'earthquake',
+  'fire', 'plague', 'epidemic', 'pandemic', 'national', 'liberation', 'offensive', 'operation', 'invasion', 'conquest',
+  'succession', 'world', 'wreck', 'sinking', 'assassination', 'massacre', 'gold', 'rush', 'restoration', 'reign', 'period',
+]);
+
+/**
+ * What a war or event is called by alone: "algerian" for the Algerian War,
+ * "american" for the American Revolutionary War, "spanishsuccession" and
+ * "spanish" for the War of the Spanish Succession.
+ */
+export function eventShortKeys(name) {
+  const words = normalize(String(name ?? '').replace(/ \([^)]*\)$/, '')).split(' ').filter(Boolean);
+  let rest = words.filter((w) => !EVENT_WORDS.has(w));
+  if (rest.some((w) => !/^\d+$/.test(w))) rest = rest.filter((w) => !/^\d+$/.test(w));
+  if (!rest.length || rest.length > 3 || rest.length === words.length) return [];
+  const out = [rest.join('')];
+  if (rest.length > 1 && rest[0].length >= 5) out.push(rest[0]);
+  return out.filter((k) => k.length >= 4);
 }
 
 /** Small deterministic PRNG (mulberry32). */

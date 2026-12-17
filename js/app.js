@@ -12,7 +12,7 @@ import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer } from './crowd.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '4';
+const DATA_VERSION = '5';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 

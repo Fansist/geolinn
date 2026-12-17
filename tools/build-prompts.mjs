@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, CONTINENTS } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dayNumber, dailyPrompts, CONTINENTS } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 
@@ -452,11 +452,16 @@ const before = !process.argv.includes('--unfreeze') && fs.existsSync(outFile) ? 
 const frozenCats = new Set(before.map((p) => p.cat));
 const fresh = new Map(kept.map((p) => [p.id, p]));
 const beforeIds = new Set(before.map((b) => b.id));
-const beforeFamilies = new Set(before.map((b) => b.family));
-// New prompts join a frozen category only as a new family with a start day.
-const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !beforeFamilies.has(p.family));
+// A family is in use once its start day has come. (Every daily already out,
+// and tomorrow's, is checked below to come out the same.)
+const familySince = new Map();
+for (const b of before) familySince.set(b.family, Math.min(familySince.get(b.family) ?? Infinity, b.since ?? 1));
+const inUse = (family) => familySince.has(family) && familySince.get(family) <= dayNumber();
+// New prompts join a frozen category only as a new family with a start day,
+// or in a family whose start day hasn't come yet.
+const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !inUse(p.family));
 for (const p of kept) {
-  if (p.since && !beforeIds.has(p.id) && beforeFamilies.has(p.family)) throw new Error(`${p.id}: a family already in use can't take new prompts (${p.family})`);
+  if (p.since && !beforeIds.has(p.id) && inUse(p.family)) throw new Error(`${p.id}: a family already in use can't take new prompts (${p.family})`);
 }
 const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && !joining.includes(p)).map((p) => p.id);
 const final = [
@@ -499,6 +504,14 @@ const ids = new Set();
 for (const p of kept) {
   if (ids.has(p.id)) throw new Error(`Duplicate prompt id ${p.id}`);
   ids.add(p.id);
+}
+// Every daily already out, and tomorrow's, must come out exactly as before.
+if (before.length) {
+  for (let d = 1; d <= dayNumber() + 1; d++) {
+    const was = dailyPrompts(before, d).map((p) => p.id).join(' ');
+    const now = dailyPrompts(kept, d).map((p) => p.id).join(' ');
+    if (was !== now) throw new Error(`daily #${d} would change:\n  ${was}\n  ${now}`);
+  }
 }
 fs.writeFileSync(outFile, JSON.stringify(kept, null, 0));
 const byCat = {};

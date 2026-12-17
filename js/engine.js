@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, looseKey, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, rng, hash, shuffle,
+  key, looseKey, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 
@@ -334,6 +334,10 @@ function answerKeys(atlas, rule) {
       }
       // Surnames count as main names: "Chopin" is what people call him.
       if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnameKeys(e.name)) put(s, e, s, true);
+      // So does what sets a war or event apart: "Algerian" for the Algerian War.
+      if (e.kind === 'war' || e.kind === 'event') {
+        for (const label of [e.name, ...e.aliases]) if (rule.spellOk(label)) for (const s of eventShortKeys(label)) put(s, e, e.name, true);
+      }
     }
   }
   const keys = [...map.keys()];
@@ -388,32 +392,20 @@ export function matchGuess(atlas, rule, guess) {
         if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
       }
     } else {
+      // Autocorrect only ever corrects towards the prompt's own answers.
       const near = nearest(ans, k, sk, allow);
-      if (near) {
-        // A well-known thing that doesn't fit but is closer to what was typed
-        // is the likelier intent: "swedan" is Sweden, not a stretch to Sudan.
-        if (near.d > 0.5) {
-          const all = atlasKeys(atlas);
-          const other = nearest(all, k, sk, near.d - 0.25, true);
-          const oh = other ? other.idx.flatMap((i) => atlas.index.get(all.keys[i])) : [];
-          const fh = oh.filter((h) => h.label === h.e.name && h.e.fame >= 40);
-          // Not when that name is also an answer's ("Waterloo", the town and the battle).
-          if (fh.length && !oh.some((h) => rule.test(h.e, h.label))) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
-        }
-        return { status: 'correct', ...pickBest(fuzzy(near.idx.flatMap((i) => ans.hits[i]))) };
-      }
+      if (near) return { status: 'correct', ...pickBest(fuzzy(near.idx.flatMap((i) => ans.hits[i]))) };
     }
   }
   if (wrong) return wrong;
 
-  // 2. Not an answer: say what it was taken for, if anything.
+  // 2. A slip on a lesser-known answer. A typo is never read as something
+  // that isn't an answer: that would be guessing what the player meant.
   const all = atlasKeys(atlas);
   const any = nearest(all, k, sk, typoAllowance(k.length));
-  if (any) {
-    const fh = any.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.e.fame >= FUZZY_MIN_FAME);
-    const valid = fh.filter((h) => rule.test(h.e, h.label) && rule.spellOk(guess));
+  if (any && rule.spellOk(guess)) {
+    const valid = any.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
-    if (fh.length) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
   }
   return { status: 'unknown' };
 }

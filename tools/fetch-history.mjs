@@ -152,6 +152,24 @@ SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${extraValues} }
   ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
 }`));
+// Offices Wikidata files some holders under instead: Bismarck as "Imperial
+// chancellor", the Weimar chancellors, the last Western emperors, the Kings of
+// Great Britain, Louis the Pious, Japan's empresses regnant.
+export const EXTRA_POSITIONS_3 = {
+  dechancellor: ['Q7618907', 'Q7050658', 'Q29034484', 'Q885840'],
+  roman: ['Q111841409', 'Q100740654'],
+  engmonarch: ['Q110324075'],
+  scotmonarch: ['Q110324075'],
+  hre: ['Q111841382'],
+  japanemp: ['Q5374675'],
+  pharaoh: ['Q110518305', 'Q110550681', 'Q110550696', 'Q110551384', 'Q110552024', 'Q110644534'],
+};
+const extraValues3 = Object.entries(EXTRA_POSITIONS_3).flatMap(([role, list]) => list.map((id) => `("${role}" wd:${id})`)).join(' ');
+roleRows.push(...fetchTo('people-positions-3', `
+SELECT DISTINCT ?p ?role WHERE {
+  VALUES (?role ?pos) { ${extraValues3} }
+  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+}`));
 fillMissing('people', roleRows.map((r) => r.p), personDetails, CHUNK);
 
 function personDetails(name, part) {

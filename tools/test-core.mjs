@@ -111,10 +111,12 @@ check('n-sea', 'Pacific', 'correct', 'Pacific Ocean');
 check('n-sea', 'Mediterranean', 'correct');
 check('n-waterfall', 'Niagara', 'correct', 'Niagara Falls');
 
-// Misspellings: the prompt's own answers forgive more, sound-alikes and doubled
-// letters count, famous people go by surname. Real things that don't fit stay wrong.
+// Misspellings: autocorrect only ever reads a typo as one of the prompt's own
+// answers; sound-alikes and doubled letters count, famous people go by surname,
+// wars by what sets them apart. Real things typed right that don't fit stay wrong.
 check('c-cont-AF', 'equatorial gueine', 'correct', 'Equatorial Guinea');
-check('c-equator', 'equatorial gueine', 'wrong');
+check('c-equator', 'equatorial gueine', 'unknown');
+check('c-equator', 'Equatorial Guinea', 'wrong');
 check('c-cont-AF', 'zimbabwae', 'correct', 'Zimbabwe');
 check('c-cont-EU', 'lichtenstein', 'correct', 'Liechtenstein');
 check('c-cont-AS', 'kirgistan', 'correct', 'Kyrgyzstan');
@@ -125,7 +127,10 @@ check('us-state-any', 'misisipi', 'correct', 'Mississippi');
 check('us-state-any', 'conneticut', 'correct', 'Connecticut');
 check('n-lake-any', 'titikaka', 'correct', 'Lake Titicaca');
 check('ci-in-FR', 'strassbourg', 'correct', 'Strasbourg');
-check('c-cont-AF', 'swedan', 'wrong');
+check('c-cont-AF', 'swedan', 'correct', 'Sudan');
+check('us-state-any', 'pariss', 'unknown');
+check('us-state-any', 'Paris', 'wrong');
+check('c-cont-SA', 'columbia', 'correct', 'Colombia');
 check('c-cont-OC', 'Austria', 'wrong');
 check('c-cont-AS', 'Chile', 'wrong');
 check('c-any', 'Bali', 'wrong');
@@ -137,6 +142,13 @@ if (hasHistory) {
   check('h-p-composer', 'beethovan', 'correct', 'Ludwig van Beethoven');
   check('h-p-composer', 'chopan', 'correct', 'Frédéric Chopin');
   check('h-p-ukpm', 'sunak', 'correct', 'Rishi Sunak');
+  check('h-p-ukpm', 'pitt', 'correct', 'William Pitt the Younger');
+  check('h-p-capm', 'mcdonald', 'correct', 'John A. Macdonald');
+  check('h-p-dechancellor', 'bismark', 'correct', 'Otto von Bismarck');
+  check('h-p-dechancellor', 'Bismarck', 'correct', 'Otto von Bismarck');
+  check('h-p-dechancellor', 'Stresemann', 'correct', 'Gustav Stresemann');
+  check('h-p-roman', 'Romulus Augustulus', 'correct', 'Romulus Augustus');
+  check('h-p-engmonarch', 'George III', 'correct', 'George III of Great Britain');
   check('h-p-uspres', 'eisenhauer', 'correct', 'Dwight D. Eisenhower');
   check('h-ancient-GR', 'Acropolis', 'correct', 'Acropolis of Athens');
   check('h-ancient-GR', 'parthenon', 'correct', 'Parthenon');
@@ -154,6 +166,16 @@ if (hasEvents && byId.has('h-bt-any')) {
   check('h-bt-ww2', 'pearl harbour', 'correct');
   check('h-bt-ww2', 'Midway', 'correct', 'Battle of Midway');
   check('h-bt-ww2', 'Waterloo', 'wrong', 'Battle of Waterloo');
+  // Wars named for what they are, and by what sets them apart.
+  check('h-war-civil', 'Inca Civil War', 'correct', 'Inca Civil War');
+  check('h-war-civil', 'spanish', 'correct', 'Spanish Civil War');
+  check('h-war-independence', 'algerian', 'correct', 'Algerian War');
+  check('h-war-independence', 'american', 'correct', 'American Revolutionary War');
+  check('h-war-independence', 'dutch', 'correct', "Eighty Years' War");
+  check('h-war-independence', 'greek', 'correct', 'Greek War of Independence');
+  check('h-war-any', 'Cristero War', 'correct', 'Cristero War');
+  check('h-ev-revolution', 'french', 'correct', 'French Revolution');
+  check('h-bt-napoleonic', 'Trafalgar', 'correct', 'Battle of Trafalgar');
   check('h-bt-ww1', 'Somme', 'correct');
   check('h-bt-ww1', 'verdun', 'correct');
   check('h-bt-ww1', 'Gallipoli', 'correct');

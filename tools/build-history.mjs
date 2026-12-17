@@ -95,6 +95,11 @@ const OCCUPATION_TEXT = {
 // Known for it, though their one-line description doesn't say so.
 const ROLE_ANYWAY = { 'Leonardo da Vinci': ['painter', 'inventor'] };
 // Famous for something else, so rarely given for this role.
+// Known for an office their one-line description leaves out.
+const OFFICE_KNOWN = {
+  'Adolf Hitler': ['dechancellor'], 'Gustav Stresemann': ['dechancellor'], 'Theobald von Bethmann Hollweg': ['dechancellor'],
+  'Hermann Müller': ['dechancellor'],
+};
 const ROLE_MINOR = {
   'Johann Wolfgang von Goethe': ['painter'], 'Jean-Jacques Rousseau': ['composer'], 'Yuri Gagarin': ['explorer'],
   'Albert Einstein': ['inventor'], 'Winston Churchill': ['nobellit', 'painter'],
@@ -120,6 +125,12 @@ for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details)/.test(
     roles.get(r.p).add(role);
   }
 }
+// Offices Wikidata doesn't record: Stresemann was chancellor in 1923.
+const MANUAL_ROLES = { Q103955: ['dechancellor'] };
+for (const [p, list] of Object.entries(MANUAL_ROLES)) {
+  if (!roles.has(p)) roles.set(p, new Set());
+  for (const role of list) roles.get(p).add(role);
+}
 const people = [];
 const seenPeople = new Set();
 for (const r of readRaw('people-details-')) {
@@ -131,7 +142,7 @@ for (const r of readRaw('people-details-')) {
   const tags = [...roles.get(r.p)].sort()
     .filter((t) => !OCCUPATION_TEXT[t] || !wikiDesc || OCCUPATION_TEXT[t].test(wikiDesc) || ROLE_ANYWAY[name]?.includes(t))
     // A trailing "-" marks a minor role: the person held it but isn't known for it.
-    .map((t) => ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc)) || ROLE_MINOR[name]?.includes(t) ? `${t}-` : t));
+    .map((t) => ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t)) || ROLE_MINOR[name]?.includes(t) ? `${t}-` : t));
   if (!tags.length) continue;
   const born = yearOf(r.born);
   const died = yearOf(r.died);

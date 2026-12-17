@@ -54,6 +54,58 @@ const RECENT = 2000;
 const DISASTER_CUTOFF = { fire: 1950, shipwreck: 1950 };
 
 const PART_OF_WAR = { pacificwar: 'ww2', northafrica: 'ww2', atlantic: 'ww2' };
+// What an event's own name (or, for some, its description) says it is, when
+// Wikidata's classes don't: the Inca Civil War is filed as a "war of
+// succession", the American Revolutionary War not as a war of independence.
+// [tag, test on the name and aliases, kinds it applies to, test on the description]
+const NAMED_TAGS = [
+  ['civilwar', /\bcivil war\b/i, ['war'], /^(?:\d{3,4}(?:[–-]\d{2,4})? )?civil war\b|\bcivil war (?:in|of|between|among|fought)\b/i],
+  // Descriptions only when they open by saying so: "…following the Irish War of
+  // Independence" is about a different war.
+  ['independence', /\b(?:wars? of (?:[\w'’-]+ ){0,2}independence|independence war|revolutionary war)\b/i, ['war'],
+    /^(?:[\w–-]+ ){0,4}(?:war|struggle|conflict|revolt|rebellion|uprising) (?:of|for) (?:\w+ )?independence\b|^(?:[\w–-]+ ){0,4}independence war\b/i],
+  ['revolution', null, null, null],
+  ['rebellion', null, null, null],
+  ['coup', null, ['event'], null],
+  ['mutiny', null, ['event', 'war'], null],
+];
+// Only the name itself, not every alias: "Syrian Revolution" is one name for a civil war.
+const NAME_ONLY_TAGS = {
+  independence: /\b(?:Liberation War|War of Liberation)\b/,
+  revolution: /\bRevolution\b/,
+  rebellion: /\b(?:Rebellion|Revolt|Uprising|Insurrection|Rising)\b/,
+  coup: /\b(?:[Cc]oup|[Pp]utsch)\b/,
+  mutiny: /\b[Mm]utiny\b/,
+};
+// Battles whose description names the war they were part of.
+const WAR_IN_DESC = [
+  [/\bWorld War II\b|\bSecond World War\b|\bWWII\b/, 'ww2'], [/\bWorld War I\b|\bFirst World War\b|\bWWI\b|\bGreat War\b/, 'ww1'],
+  [/\bAmerican Civil War\b/, 'acw'], [/\bNapoleonic Wars?\b/, 'napoleonic'], [/\bFrench Revolutionary Wars?\b|\bWar of the (?:First|Second|Third) Coalition\b/, 'frrevwars'],
+  [/\bAmerican Revolutionary War\b|\bAmerican War of Independence\b/, 'amrevwar'], [/\bHundred Years'? War\b/, 'hundredyears'],
+  [/\bThirty Years'? War\b/, 'thirtyyears'], [/\bSeven Years'? War\b/, 'sevenyears'], [/\bCrusades?\b/, 'crusades'],
+  [/\bWars of the Roses\b/, 'roses'], [/\bEnglish Civil Wars?\b|\bWars of the Three Kingdoms\b/, 'englishcivil'], [/\bWar of 1812\b/, 'war1812'],
+  [/\bPunic War\b/, 'punic'], [/\bPeloponnesian War\b/, 'peloponnesian'], [/\bGreco-Persian Wars?\b|\bPersian Wars\b(?! of)/, 'grecopersian'],
+  [/\bKorean War\b/, 'korean'], [/\bVietnam War\b/, 'vietnam'], [/\bFranco-Prussian War\b/, 'francoprussian'], [/\bSpanish Civil War\b/, 'spanishcivil'],
+  [/\bRusso-Japanese War\b/, 'russojapanese'], [/\bRussian Civil War\b/, 'russiancivil'], [/\bChinese Civil War\b/, 'chinesecivil'],
+  [/\bSecond Sino-Japanese War\b/, 'sinojapanese2'], [/\bSecond Boer War\b/, 'boer2'], [/\bAmerican Indian Wars\b/, 'indianwars'],
+  [/\bItalian Wars?\b/, 'italianwars'], [/\bEighty Years'? War\b/, 'eightyyears'], [/\bGreat Northern War\b/, 'greatnorthern'],
+  [/\bWar of the Spanish Succession\b/, 'spanishsuccession'], [/\bWar of the Austrian Succession\b/, 'austriansuccession'],
+  [/\bCrimean War\b/, 'crimean'], [/\bReconquista\b/, 'reconquista'], [/\bMongol (?:invasions?|conquests?)\b/, 'mongol'],
+  [/\bSengoku\b/, 'sengoku'], [/\bRoman[–-]Persian Wars?\b/, 'romanpersian'], [/\bByzantine[–-]Ottoman Wars?\b/i, 'byzantineottoman'],
+  [/\bBalkan Wars?\b/, 'balkanwars'], [/\bWinter War\b/, 'winterwar'], [/\bPacific War\b/, 'pacificwar'], [/\bAnglo-Dutch Wars?\b/, 'anglodutch'],
+  [/\bHussite Wars?\b/, 'hussite'], [/\bFrench Wars of Religion\b/, 'frenchreligion'], [/\bGreek War of Independence\b/, 'greekindependence'],
+  [/\bSpanish[–-]American War\b/, 'spanishamerican'], [/\bParaguayan War\b/, 'paraguayan'], [/\bWar of the Pacific\b/, 'warofthepacific'],
+  [/\bFalklands War\b/, 'falklands'], [/(?<!(?:First|Second|Third) )\bGulf War\b/, 'gulfwar'], [/\bIran[–-]Iraq War\b/, 'iraniraq'],
+  [/\bNorman [Cc]onquest of England\b/, 'normanconquest'], [/\bTaiping Rebellion\b/, 'taiping'], [/\bBoshin War\b/, 'boshin'], [/\bOpium Wars?\b/, 'opium'],
+  [/\bNorth African [Cc]ampaign\b/, 'northafrica'],
+];
+// A name that says it is a war ("German Peasants' War", "Wars of the Roses"),
+// but not one that is only set in a war ("Allied intervention in the Russian Civil War").
+// A war's name inside a longer one ("Ottoman–Persian Wars", "Russo-Crimean War")
+// is a different war.
+for (const row of WAR_IN_DESC) row[0] = new RegExp(`(?<![\\p{L}–-])(?:${row[0].source})`, 'u');
+const WAR_NAMED = /\b[Ww]ars?$|\b[Ww]ars? of\b/;
+const SET_IN_WAR = /\b(?:in|during|after|before|of|from|into|on) (?:the )?(?:[^ ]+ ){0,4}[Ww]ars?$|\b(?:in|during) (?:the )?World War|\bof the [^ ]+ (?:[^ ]+ )?Wars?\b/;
 // Labels damaged on Wikidata at download time.
 const LABEL_FIXES = { Q150995: 'Peace of Westphalia' };
 // Military units Wikidata files as "expeditionary forces" (the Afrika Korps).
@@ -141,8 +193,11 @@ for (const r of readRaw('events-details-')) {
   // "Battle of …" or "Sinking of …" is never a whole war, whatever it is filed under.
   const sinking = /^Sinking of /.test(name);
   const notWar = sinking || /^(Battle|Siege|Operation|Invasion|Raid|Attack|Capture|Fall|Sack)\b/.test(name);
-  const warLike = !notWar && (groups.has('war') || (!military && groups.has('operation') && /\bwar\b/i.test(r.desc || '')));
-  const kind = warLike ? 'war' : military ? 'battle' : 'event';
+  const bareName = name.replace(/ \([^)]*\)$/, '');
+  const warNamed = WAR_NAMED.test(bareName) && !SET_IN_WAR.test(bareName);
+  const warLike = !notWar && (groups.has('war') || warNamed || (!military && groups.has('operation') && /\bwar\b/i.test(r.desc || '')));
+  // "Battle of Athens" is a battle, whatever Wikidata files it under.
+  const kind = warLike ? 'war' : military || /^(?:Battle|Siege) of\b/.test(bareName) ? 'battle' : 'event';
   if (kind === 'event' && groups.has('expedition') && UNIT.test(name)) {
     skipped.name++;
     continue;
@@ -175,6 +230,13 @@ for (const r of readRaw('events-details-')) {
   if (/^Treaty of |^Peace of /.test(name)) tags.add('treaty');
   for (const a of String(r.anc || '').split(' ')) if (ANCESTORS[a]) tags.add(ANCESTORS[a]);
   // Theatres of a war are part of it, whether or not Wikidata links them.
+  const said = [name, ...String(r.alts || '').split('|')];
+  for (const [tag, nameTest, kinds, descTest] of NAMED_TAGS) {
+    if (kinds && !kinds.includes(kind)) continue;
+    if ((nameTest && said.some((a) => nameTest.test(a))) || (descTest && descTest.test(r.desc || ''))
+      || (NAME_ONLY_TAGS[tag] && NAME_ONLY_TAGS[tag].test(bareName) && kind !== 'battle')) tags.add(tag);
+  }
+  if (kind === 'battle') for (const [test, tag] of WAR_IN_DESC) if (test.test(r.desc || '')) tags.add(tag);
   for (const [part, whole] of Object.entries(PART_OF_WAR)) if (tags.has(part)) tags.add(whole);
   // Where it happened, by today's countries; a location's countries only when
   // it is in one or two (not "the Caribbean Sea", in twenty).
