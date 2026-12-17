@@ -2,7 +2,7 @@
 
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
-  dailyPrompts, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
+  dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -71,7 +71,9 @@ function defaultStore() {
     theme: null,
     sound: true,
     daily: {},
+    hdaily: {},
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
+    hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     free: { cats: [...ALL_CATS], recent: [] },
   };
 }
@@ -84,8 +86,10 @@ function loadStore() {
       ...base,
       ...saved,
       stats: { ...base.stats, ...saved.stats },
+      hstats: { ...base.hstats, ...saved.hstats },
       free: { ...base.free, ...saved.free },
       daily: saved.daily || {},
+      hdaily: saved.hdaily || {},
     };
   } catch {
     return base;
@@ -97,7 +101,9 @@ const store = loadStore();
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
   const today = dayNumber();
-  for (const d of Object.keys(store.daily)) if (Number(d) < today - 14) delete store.daily[d];
+  for (const k of ['daily', 'hdaily']) {
+    for (const d of Object.keys(store[k])) if (Number(d) < today - 14) delete store[k][d];
+  }
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
@@ -130,25 +136,104 @@ function liveGroups(p) {
 
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 
-async function loadData() {
-  const files = ['countries', 'states', 'physical', 'cities', 'history', 'events', 'prompts'];
-  const text = $('#loading-text');
-  let done = 0;
-  const data = await Promise.all(
-    files.map(async (f) => {
-      const res = await fetch(new URL(`../data/${f}.json?v=${DATA_VERSION}`, import.meta.url));
-      if (!res.ok) throw new Error(`${f}.json: HTTP ${res.status}`);
-      const json = await res.json();
-      done += 1;
-      if (text) text.textContent = done < files.length ? `Unfolding the map… ${done}/${files.length}` : 'Plotting 100,000 places and people…';
-      return json;
-    }),
-  );
+// The small core (countries, US states, nature, the prompts) loads first, so the
+// home screen is up at once. Cities, history and events follow in the
+// background, and a round builds the atlas from just the files its prompts need.
+const CORE_FILES = ['countries', 'states', 'physical', 'prompts'];
+const EXTRA_FILES = ['events', 'history', 'cities']; // smallest first
+const FILE_OF_KIND = { city: 'cities', person: 'history', pastcountry: 'history', site: 'history', battle: 'events', war: 'events', event: 'events' };
+const raw = {}; // file -> parsed JSON
+const fetching = {}; // file -> Promise
+let atlasParts = new Set(); // extra files in the current atlas
+
+function fetchData(file, background = false) {
+  if (!fetching[file]) {
+    const url = new URL(`../data/${file}.json?v=${DATA_VERSION}`, import.meta.url);
+    fetching[file] = fetch(url, background ? { priority: 'low' } : {})
+      .then((res) => {
+        if (!res.ok) throw new Error(`${file}.json: HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((json) => (raw[file] = json))
+      .catch((err) => {
+        delete fetching[file];
+        throw err;
+      });
+  }
+  return fetching[file];
+}
+
+/** The extra data files a set of prompts needs. */
+function filesFor(list) {
+  const need = new Set();
+  for (const p of list) {
+    if (!p) continue;
+    // History prompts lean on history tags of countries and cities too.
+    if (p.cat === 'history') need.add('history');
+    for (const k of p.rule.kinds) if (FILE_OF_KIND[k]) need.add(FILE_OF_KIND[k]);
+  }
+  return need;
+}
+
+function buildFrom(parts) {
+  atlas = buildAtlas({
+    countries: raw.countries, states: raw.states, physical: raw.physical,
+    cities: parts.has('cities') ? raw.cities : null,
+    history: parts.has('history') ? raw.history : null,
+    events: parts.has('events') ? raw.events : null,
+  });
+  atlasParts = parts;
+  ruleCache.clear();
+  groupCache = { id: null, groups: null };
+}
+
+function loadingHtml(text) {
+  return `
+    <section class="screen loading" aria-busy="true">
+      <svg class="loading-compass" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M32 9 L38 32 L32 55 L26 32 Z" class="spin-needle"/>
+      </svg>
+      <p class="loading-text">${esc(text)}</p>
+    </section>`;
+}
+
+/** Make sure the atlas holds everything these prompts need (ids or prompts). */
+async function ensureAtlas(list) {
+  const need = filesFor(list.map((x) => (typeof x === 'string' ? byId.get(x) : x)));
+  if ([...need].every((f) => atlasParts.has(f))) return;
+  const missing = [...need].filter((f) => !raw[f]);
+  app.innerHTML = loadingHtml(missing.length ? 'Unfolding the map…' : 'Plotting the route…');
+  await Promise.all([...need].map((f) => fetchData(f)));
+  app.innerHTML = loadingHtml('Plotting the route…');
   await nextFrame();
-  const [countries, states, physical, cities, history, events, promptList] = data;
-  atlas = buildAtlas({ countries, states, cities, physical, history, events });
+  buildFrom(new Set([...atlasParts, ...need]));
+}
+
+async function loadData() {
+  const [countries, states, physical, promptList] = await Promise.all(CORE_FILES.map((f) => fetchData(f)));
+  void countries; void states; void physical;
   prompts = promptList;
   byId = new Map(prompts.map((p) => [p.id, p]));
+  buildFrom(new Set());
+}
+
+/** Fetch the rest in the background, one file at a time, once the page is up. */
+function prefetchRest() {
+  // What today's daily needs comes first, so the likeliest next tap is ready.
+  const first = [...filesFor(dailyIds(dayNumber()).map((id) => byId.get(id)))];
+  const order = [...new Set([...EXTRA_FILES.filter((f) => first.includes(f)), ...EXTRA_FILES])];
+  const go = async () => {
+    for (const f of order) {
+      try {
+        await fetchData(f, true);
+      } catch {
+        /* fetched again when a round needs it */
+      }
+    }
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(() => go(), { timeout: 2500 });
+  else setTimeout(go, 1200);
 }
 
 // ----------------------------------------------------------------- games
@@ -161,37 +246,53 @@ let liveRound = false; // true while the current prompt accepts answers
 let countTimer = null; // the 3-2-1 before the clock starts
 let journey = null; // the running answer animation, if any
 
-function dailyIds(day) {
-  const saved = store.daily[day];
+// The two daily rounds: the main one, and seven history prompts a day.
+const DAILIES = {
+  daily: {
+    stats: 'stats', pick: (day) => dailyPrompts(prompts, day), num: (day) => day,
+    short: 'Daily', title: 'Daily expedition', share: 'Geolinn', board: 'daily',
+  },
+  hdaily: {
+    stats: 'hstats', pick: (day) => historyDailyPrompts(prompts, day), num: historyDayNumber,
+    short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history',
+  },
+};
+const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
+const dailyNum = (g = game) => DAILIES[g.mode].num(g.day);
+
+function dailyIds(day, mode = 'daily') {
+  const saved = store[mode][day];
   if (saved?.ids?.length && saved.ids.every((id) => byId.has(id))) return saved.ids;
-  return dailyPrompts(prompts, day).map((p) => p.id);
+  return DAILIES[mode].pick(day).map((p) => p.id);
 }
 
-function startDaily() {
+async function startDaily(mode = 'daily') {
   const day = dayNumber();
-  let saved = store.daily[day];
+  await ensureAtlas(dailyIds(day, mode));
+  let saved = store[mode][day];
   if (!saved || !saved.ids?.every((id) => byId.has(id))) {
-    saved = { ids: dailyIds(day), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
-    store.daily[day] = saved;
+    saved = { ids: dailyIds(day, mode), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
+    store[mode][day] = saved;
     save();
   }
-  game = { mode: 'daily', day, ...saved, state: saved };
+  game = { mode, day, ...saved, state: saved };
   if (game.idx >= game.ids.length) renderSummary();
   else renderPlay();
 }
 
-function startFree(cats) {
+async function startFree(cats) {
   const recent = new Set(store.free.recent);
   const picks = randomPrompts(prompts, cats, PROMPTS_PER_GAME, recent);
   store.free.recent = [...store.free.recent, ...picks.map((p) => p.id)].slice(-160);
   save();
+  await ensureAtlas(picks);
   game = { mode: 'free', cats, ids: picks.map((p) => p.id), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
   renderPlay();
 }
 
 /** Copy the live game fields back into the stored daily record. */
 function persist() {
-  if (game?.mode !== 'daily') return;
+  if (!isDaily(game?.mode)) return;
   Object.assign(game.state, { ids: game.ids, idx: game.idx, results: game.results, guesses: game.guesses, timeLeft: game.timeLeft });
   save();
 }
@@ -210,42 +311,74 @@ function stopCountdown() {
 
 // ------------------------------------------------------------------ home
 
+const THEME_LABEL = { people: 'People', lost: 'Lost lands', places: 'Historic places', battles: 'Battles', wars: 'Wars', events: 'Events' };
+
+const COLUMN_SVG = `
+  <svg class="hist-emblem" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M10 16 L32 6 L54 16 Z" />
+    <rect x="12" y="17" width="40" height="4" rx="1" />
+    <rect x="16" y="23" width="5" height="26" rx="1" /><rect x="26" y="23" width="5" height="26" rx="1" />
+    <rect x="35" y="23" width="5" height="26" rx="1" /><rect x="44" y="23" width="5" height="26" rx="1" />
+    <rect x="12" y="50" width="40" height="4" rx="1" /><rect x="8" y="55" width="48" height="4" rx="1" />
+  </svg>`;
+
+/** The card for one of the two daily rounds. */
+function dailyCardHtml(mode) {
+  const d = DAILIES[mode];
+  const day = dayNumber();
+  const saved = store[mode][day];
+  const ids = dailyIds(day, mode);
+  const done = saved && saved.idx >= saved.ids.length;
+  const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.timeLeft < ROUND_SECONDS);
+  const hist = mode === 'hdaily';
+  const stops = ids.map((id) => byId.get(id))
+    .map((p) => `<span class="stop">${esc(hist ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
+  const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const btn = hist ? 'btn-hist' : 'btn-primary';
+  let body;
+  if (done) {
+    const total = sum(saved.results.map((r) => r.points));
+    body = `
+      <div class="done-score">${total}<small> / ${saved.ids.length * 100}</small></div>
+      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
+      <div class="daily-actions">
+        <button class="btn ${btn}" data-action="${mode}">See your results</button>
+        <span class="meta" style="margin:0">Next one in <b data-countdown>${untilMidnight()}</b></span>
+      </div>`;
+  } else {
+    body = `
+      <p class="meta">${hist
+        ? 'Seven history prompts: famous people, lost lands, historic places, battles, wars and events.'
+        : 'Seven prompts, thirty seconds each. The same route for every explorer today.'}</p>
+      <div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>
+      <div class="daily-actions">
+        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : 'Set out'}</button>
+        ${hist && currentStreak(mode) ? `<span class="meta" style="margin:0">History streak <b>${currentStreak(mode)}</b></span>` : ''}
+      </div>`;
+  }
+  return `
+    <article class="card daily-card ${hist ? 'history-card' : ''}">
+      ${hist ? COLUMN_SVG : ''}
+      <div class="daily-top">
+        <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
+        <span class="eyebrow">${hist ? 'Every day' : esc(date)}</span>
+      </div>
+      <h2>${done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
+      ${body}
+    </article>`;
+}
+
 function renderHome() {
   stopTimer();
   stopCountdown();
   game = null;
   const day = dayNumber();
-  const saved = store.daily[day];
-  const ids = dailyIds(day);
-  const done = saved && saved.idx >= saved.ids.length;
-  const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.timeLeft < ROUND_SECONDS);
-  const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  const stops = ids.map((id) => byId.get(id)).map((p) => `<span class="stop">${esc(CATEGORIES[p.cat].label)}</span>`).join('');
   const streak = currentStreak();
-
-  let dailyBody;
-  if (done) {
-    const total = sum(saved.results.map((r) => r.points));
-    dailyBody = `
-      <div class="done-score">${total}<small> / ${saved.ids.length * 100}</small></div>
-      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
-      <div class="daily-actions">
-        <button class="btn btn-primary" data-action="daily">See your results</button>
-        <span class="meta" style="margin:0">Next expedition in <b data-countdown>${untilMidnight()}</b></span>
-      </div>`;
-  } else {
-    dailyBody = `
-      <p class="meta">Seven prompts, thirty seconds each. The same route for every explorer today.</p>
-      <div class="route-preview" aria-label="Today's categories">${stops}</div>
-      <div class="daily-actions">
-        <button class="btn btn-primary" data-action="daily">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : 'Set out'}</button>
-      </div>`;
-  }
-
   const chips = ALL_CATS.map((c) => `
     <button type="button" class="chip" data-cat="${c}" aria-pressed="${store.free.cats.includes(c)}">
       <span class="tick" aria-hidden="true"></span>${esc(CATEGORIES[c].label)}
     </button>`).join('');
+  const hasHistory = day >= HISTORY_DAILY_FROM && DAILIES.hdaily.pick(day).length;
 
   app.innerHTML = `
     <section class="screen home">
@@ -254,14 +387,8 @@ function renderHome() {
         <p>Name a place that fits the prompt. The fewer people who would think of it, the more points you score.</p>
       </div>
 
-      <article class="card daily-card">
-        <div class="daily-top">
-          <span class="eyebrow">Daily expedition #${day}</span>
-          <span class="eyebrow">${esc(date)}</span>
-        </div>
-        <h2>${done ? 'Expedition complete' : "Today's expedition"}</h2>
-        ${dailyBody}
-      </article>
+      ${dailyCardHtml('daily')}
+      ${hasHistory ? dailyCardHtml('hdaily') : ''}
 
       <div class="section-title"><h2>Free roam</h2><span class="eyebrow">Unlimited</span></div>
       <article class="card free-card">
@@ -276,13 +403,23 @@ function renderHome() {
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
 
-      <p class="footer-note">${fmt(atlas.entities.length)} places in the atlas · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
+      <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
-  if (done) startCountdown();
+  if (document.querySelector('[data-countdown]')) startCountdown();
 }
 
-function currentStreak() {
-  const { streak, lastDay } = store.stats;
+/** Everything in the atlas once loaded, counted from the files without building it. */
+function atlasSize() {
+  const rows = (f) => raw[f]?.rows?.length || 0;
+  const h = raw.history;
+  const known = (raw.countries?.length || 0) + (raw.states?.length || 0) + rows('physical') + rows('cities') + rows('events')
+    + (h ? h.people.rows.length + h.states.rows.length + h.sites.rows.length : 0);
+  // Before the rest has loaded, the count from the last full build.
+  return Math.max(known, 135000);
+}
+
+function currentStreak(mode = 'daily') {
+  const { streak, lastDay } = store[DAILIES[mode].stats];
   return lastDay >= dayNumber() - 1 ? streak : 0;
 }
 
@@ -334,7 +471,7 @@ function renderPlay() {
   stopTimer();
   journey = null;
   const p = byId.get(game.ids[game.idx]);
-  const label = `${game.mode === 'daily' ? `Daily #${game.day}` : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
+  const label = `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
   const score = pointsSoFar();
   app.innerHTML = `
     <section class="screen play">
@@ -517,13 +654,13 @@ function endRound(m, how, typed = '') {
   game.idx += 1;
   game.guesses = [];
   game.timeLeft = ROUND_SECONDS;
-  if (game.mode === 'daily' && game.idx >= game.ids.length) recordDaily();
+  if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
   persist();
   renderReveal(result, p, groups);
 }
 
 function recordDaily() {
-  const s = store.stats;
+  const s = store[DAILIES[game.mode].stats];
   if (s.scores[game.day] != null) return;
   const total = sum(game.results.map((r) => r.points));
   s.scores[game.day] = total;
@@ -686,7 +823,7 @@ function shareText() {
   const km = total * KM_PER_POINT;
   const route = game.results.map((r) => r.points).join(' · ');
   const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
-  const title = game.mode === 'daily' ? `Geolinn #${game.day}` : 'Geolinn free roam';
+  const title = isDaily(game.mode) ? `${DAILIES[game.mode].share} #${dailyNum()}` : 'Geolinn free roam';
   const found = gems ? `\nFound ${gems === 1 ? 'the buried treasure' : `${gems} buried treasures`}` : '';
   return `${title}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
 }
@@ -753,13 +890,17 @@ function renderSummary(fromPlay = false) {
   }).join('');
   const ranks = RANKS.map((r) => `
     <li class="${r === rank ? 'mine' : ''}"><span class="min">${r.min}+</span><b>${esc(r.name)}</b><span class="note">${esc(r.note)}</span></li>`).join('');
-  const daily = game.mode === 'daily';
+  const daily = isDaily(game.mode);
   const animate = fromPlay && !reducedMotion();
+  // After one daily, point to the other if it's still to play.
+  const other = game.mode === 'daily' ? 'hdaily' : 'daily';
+  const otherOpen = daily && DAILIES[other].pick(dayNumber()).length
+    && !(store[other][dayNumber()]?.idx >= DAILIES[other].pick(dayNumber()).length);
   app.innerHTML = `
     <section class="screen summary ${animate ? 'tallying' : ''}">
       <div class="tally-cover" aria-hidden="true"><span class="spin-compass"></span>Tallying your expedition…</div>
       <article class="card summary-head">
-        <span class="eyebrow">${daily ? `Daily expedition #${game.day}` : 'Free roam'}</span>
+        <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : 'Free roam'}</span>
         <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
         <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
@@ -767,9 +908,11 @@ function renderSummary(fromPlay = false) {
         <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
-          ${daily
-            ? '<button class="btn btn-ghost" data-action="free">Free roam</button>'
-            : '<button class="btn btn-accent" data-action="again">Play again</button>'}
+          ${!daily
+            ? '<button class="btn btn-accent" data-action="again">Play again</button>'
+            : otherOpen
+              ? `<button class="btn btn-ghost" data-action="${other}">${other === 'hdaily' ? 'History daily' : 'Main daily'}</button>`
+              : '<button class="btn btn-ghost" data-action="free">Free roam</button>'}
         </div>
         <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
       </article>
@@ -784,7 +927,7 @@ function renderSummary(fromPlay = false) {
         <ol class="log">${rows}</ol>
       </article>
       <article class="card ranks-card"><h3>Ranks</h3><ul class="ranks">${ranks}</ul></article>
-      ${daily ? `<p class="next-up">Next expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
+      ${daily ? `<p class="next-up">Next ${game.mode === 'hdaily' ? 'history ' : ''}expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
   if (daily) startCountdown();
   $('[data-action="share"]').focus({ preventScroll: true });
@@ -1090,8 +1233,11 @@ function openHelp() {
   $('#dlg-help').showModal();
 }
 
-function openStats() {
-  const s = store.stats;
+let statsMode = 'daily';
+
+function openStats(mode = statsMode) {
+  statsMode = mode;
+  const s = store[DAILIES[mode].stats];
   const scores = Object.entries(s.scores).map(([d, v]) => [Number(d), v]);
   const avg = scores.length ? Math.round(sum(scores.map(([, v]) => v)) / scores.length) : 0;
   const buckets = [[0, 199], [200, 299], [300, 399], [400, 499], [500, 599], [600, Infinity]];
@@ -1104,17 +1250,20 @@ function openStats() {
       <div><div class="bar" style="width:${(counts[i] / maxCount) * 100}%"></div></div>
       <span>${counts[i]}</span>
     </div>`).join('');
+  const tabs = Object.entries(DAILIES).map(([m, d]) => `
+    <button type="button" class="seg ${m === mode ? 'on' : ''}" data-action="stats-mode" data-mode="${m}" aria-pressed="${m === mode}">${d.short === 'Daily' ? 'Main daily' : 'History daily'}</button>`).join('');
   $('#stats-body').innerHTML = `
+    <div class="segmented" role="group" aria-label="Which daily">${tabs}</div>
     <div class="stats-grid">
       <div class="stat"><b>${s.played}</b><span>Played</span></div>
       <div class="stat"><b>${s.played ? avg : '–'}</b><span>Average</span></div>
-      <div class="stat"><b>${currentStreak()}</b><span>Streak</span></div>
+      <div class="stat"><b>${currentStreak(mode)}</b><span>Streak</span></div>
       <div class="stat"><b>${s.maxStreak}</b><span>Longest</span></div>
     </div>
-    <h3>Daily scores</h3>
-    ${s.played ? `<div class="histogram">${hist}</div>` : '<p class="small">Finish a daily expedition to start your logbook.</p>'}
+    <h3>${mode === 'hdaily' ? 'History daily' : 'Daily'} scores</h3>
+    ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'hdaily' ? 'History daily' : 'daily expedition'} to start this logbook.</p>`}
     <p class="small" style="margin-top:16px">Your logbook is stored in this browser only.</p>`;
-  $('#dlg-stats').showModal();
+  if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
 
 function syncSoundButton() {
@@ -1166,18 +1315,21 @@ document.addEventListener('click', (ev) => {
   if (!atlas && !['help', 'stats', 'theme', 'sound'].includes(action)) return;
   switch (action) {
     case 'home':
-      if (game?.mode === 'daily') persist();
+      persist();
       renderHome();
       break;
     case 'daily':
-      startDaily();
+      startDaily().catch(loadFailed);
+      break;
+    case 'hdaily':
+      startDaily('hdaily').catch(loadFailed);
       break;
     case 'free':
-      if (store.free.cats.length) startFree(store.free.cats);
+      if (store.free.cats.length) startFree(store.free.cats).catch(loadFailed);
       else renderHome();
       break;
     case 'again':
-      startFree(game?.cats || store.free.cats);
+      startFree(game?.cats || store.free.cats).catch(loadFailed);
       break;
     case 'giveup':
       if (liveRound) endRound(null, 'gaveup');
@@ -1196,6 +1348,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'stats':
       openStats();
+      break;
+    case 'stats-mode':
+      openStats(el.dataset.mode);
       break;
     case 'answers':
       if (game?.results[Number(el.dataset.i)]) openAllAnswers(game.results[Number(el.dataset.i)]);
@@ -1227,6 +1382,19 @@ for (const dlg of document.querySelectorAll('dialog')) {
 
 // ------------------------------------------------------------------ boot
 
+function loadFailed(err) {
+  console.error(err);
+  app.innerHTML = `
+    <section class="screen">
+      <article class="card error-box">
+        <h2>The map wouldn't unfold</h2>
+        <p>Geolinn couldn't load its atlas. Check your connection and try again.</p>
+        <p class="small" style="color:var(--ink-faint)">${esc(err.message)}</p>
+        <button class="btn btn-primary" data-action="home">Try again</button>
+      </article>
+    </section>`;
+}
+
 (async function boot() {
   setSoundEnabled(store.sound !== false);
   syncSoundButton();
@@ -1234,6 +1402,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
     await loadData();
     $('#screen-loading')?.removeAttribute('aria-busy');
     renderHome();
+    prefetchRest();
     if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
       try {
         localStorage.setItem('geolinn:seen-help', '1');
@@ -1243,15 +1412,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
       openHelp();
     }
   } catch (err) {
-    console.error(err);
-    app.innerHTML = `
-      <section class="screen">
-        <article class="card error-box">
-          <h2>The map wouldn't unfold</h2>
-          <p>Geolinn couldn't load its atlas. Check your connection and reload the page.</p>
-          <p class="small" style="color:var(--ink-faint)">${esc(err.message)}</p>
-          <button class="btn btn-primary" onclick="location.reload()">Reload</button>
-        </article>
-      </section>`;
+    loadFailed(err);
+    app.querySelector('[data-action="home"]')?.setAttribute('onclick', 'location.reload()');
   }
 })();

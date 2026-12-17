@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dayNumber, dailyPrompts, CONTINENTS } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dayNumber, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, CONTINENTS } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 
@@ -456,7 +456,10 @@ const beforeIds = new Set(before.map((b) => b.id));
 // and tomorrow's, is checked below to come out the same.)
 const familySince = new Map();
 for (const b of before) familySince.set(b.family, Math.min(familySince.get(b.family) ?? Infinity, b.since ?? 1));
-const inUse = (family) => familySince.has(family) && familySince.get(family) <= dayNumber();
+const historyFamilies = new Set(before.filter((b) => b.cat === 'history').map((b) => b.family));
+// The History daily uses every history family from its first day.
+const inUse = (family) => familySince.has(family)
+  && (familySince.get(family) <= dayNumber() || (historyFamilies.has(family) && dayNumber() >= HISTORY_DAILY_FROM));
 // New prompts join a frozen category only as a new family with a start day,
 // or in a family whose start day hasn't come yet.
 const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !inUse(p.family));
@@ -511,6 +514,12 @@ if (before.length) {
     const was = dailyPrompts(before, d).map((p) => p.id).join(' ');
     const now = dailyPrompts(kept, d).map((p) => p.id).join(' ');
     if (was !== now) throw new Error(`daily #${d} would change:\n  ${was}\n  ${now}`);
+  }
+  for (let d = HISTORY_DAILY_FROM; d <= dayNumber() + 1; d++) {
+    const was = historyDailyPrompts(before, d).map((p) => p.id).join(' ');
+    const now = historyDailyPrompts(kept, d).map((p) => p.id).join(' ');
+    // Before the History daily existed, there was nothing to keep the same.
+    if (was && was !== now) throw new Error(`History daily for day ${d} would change:\n  ${was}\n  ${now}`);
   }
 }
 fs.writeFileSync(outFile, JSON.stringify(kept, null, 0));

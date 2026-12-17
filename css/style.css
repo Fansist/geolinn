@@ -15,6 +15,9 @@
   --accent: #c4532f;
   --accent-deep: #a2401f;
   --gold: #c9962c;
+  --hist: #7d3a2c;
+  --hist-deep: #5c2a1f;
+  --hist-tint: #efdcc9;
   --contour: rgba(120, 96, 52, 0.11);
 
   --t0: #7a7264;
@@ -52,6 +55,9 @@
   --accent: #e0774f;
   --accent-deep: #f08c64;
   --gold: #e0b452;
+  --hist: #e0a27e;
+  --hist-deep: #f2bb98;
+  --hist-tint: #3a2a24;
   --contour: rgba(140, 190, 180, 0.07);
   --t0: #8d8577;
   --t1: #e98f3e;
@@ -357,6 +363,26 @@ main {
   box-shadow: 0 2px 0 var(--accent-deep), 0 8px 18px -10px var(--accent);
 }
 
+.btn-hist {
+  background: var(--hist);
+  color: #fdf6ee;
+  box-shadow: 0 2px 0 var(--hist-deep), 0 8px 18px -10px var(--hist);
+}
+
+.btn-hist:hover {
+  background: color-mix(in srgb, var(--hist) 88%, var(--ink));
+}
+
+:root[data-theme='dark'] .btn-hist {
+  color: #241612;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn-hist {
+    color: #241612;
+  }
+}
+
 .btn-ghost {
   background: transparent;
   border-color: var(--line);
@@ -483,6 +509,45 @@ main {
 .daily-card > * {
   position: relative;
   z-index: 1;
+}
+
+.daily-card + .daily-card {
+  margin-top: 16px;
+}
+
+.history-card {
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--hist-tint) 85%, transparent), transparent 60%),
+    var(--card);
+  border-color: color-mix(in srgb, var(--hist) 30%, var(--line));
+}
+
+.history-card::after {
+  /* Faint strata instead of a map grid: layers of the past. */
+  background-image: repeating-linear-gradient(176deg, transparent 0 17px, color-mix(in srgb, var(--hist) 12%, transparent) 17px 18px);
+  background-size: auto;
+}
+
+.history-card .eyebrow {
+  color: var(--hist);
+}
+
+.history-card .route-preview .stop {
+  background: color-mix(in srgb, var(--hist-tint) 70%, var(--card));
+  border-color: color-mix(in srgb, var(--hist) 22%, var(--line-soft));
+  color: color-mix(in srgb, var(--hist) 70%, var(--ink));
+}
+
+.hist-emblem {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  width: 92px;
+  height: 92px;
+  fill: var(--hist);
+  opacity: 0.11;
+  z-index: 0;
+  pointer-events: none;
 }
 
 .daily-top {
@@ -3649,4 +3714,39 @@ dialog.dlg-all {
   .dlg-all .dlg-head {
     padding-left: 14px;
   }
+}
+
+/* ------------------------------------------------- segmented control */
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 16px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--line-soft);
+}
+
+.segmented .seg {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: 600 0.9rem var(--font-ui);
+  color: var(--ink-soft);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease);
+}
+
+.segmented .seg.on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.12);
+}
+
+.segmented .seg:focus-visible {
+  outline: 2px solid var(--sea);
+  outline-offset: 2px;
 }

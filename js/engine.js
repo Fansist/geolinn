@@ -97,7 +97,7 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   }
   const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
   const cityTags = new Map((history?.cityTags || []).map(([name, cc, tags]) => [`${cc}:${name}`, tags.split(' ')]));
-  for (const [name, al, cc, admin1, pop, lat, lon, fame, flags] of cities.rows) {
+  for (const [name, al, cc, admin1, pop, lat, lon, fame, flags] of cities?.rows || []) {
     add({
       kind: 'city', name, aliases: al ? al.split('|') : [], cc, admin1, pop, lat, lon, fame, flags,
       ccs: [cc], conts: cityContinents(countryConts, cc, lat, lon), tags: cityTags.get(`${cc}:${name}`) || NO_TAGS,
@@ -749,6 +749,95 @@ export function dailyPrompts(prompts, day) {
     cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
   }
   return cache.days[day - 1];
+}
+
+/**
+ * The History daily: seven history prompts a day, one per slot below, each
+ * from a different family, and never the family of that day's history prompt
+ * in the main daily. It started on HISTORY_DAILY_FROM, and like the main daily
+ * it is replayed from its first day, so every explorer gets the same set.
+ */
+export const HISTORY_DAILY_FROM = 3;
+// Every family that existed when it began (start days up to 4) is in from day one.
+const HISTORY_DAILY_BASE = 4;
+const HISTORY_SLOTS = ['people', 'people', 'lost', 'places', 'battles', 'wars', 'events'];
+const HISTORY_THEME = {
+  'h-leaders': 'people', 'h-rulers': 'people', 'h-people': 'people',
+  'h-lost': 'lost', 'h-lost-era': 'lost', 'h-empire': 'lost', 'h-part': 'lost', 'h-formercap': 'lost',
+  'h-ancient': 'places', 'h-ancient-country': 'places', 'h-heritage': 'places', 'h-heritage-country': 'places', 'h-olympics': 'places',
+  'h-battle': 'battles', 'h-battle-era': 'battles', 'h-battle-place': 'battles', 'h-battle-war': 'battles',
+  'h-war': 'wars', 'h-war-era': 'wars', 'h-war-place': 'wars',
+};
+// Historic sites were too frequent in the main daily; keep them modest here too.
+const HISTORY_DAILY_BIAS = { 'h-heritage-country': 0.4, 'h-heritage': 0.6, 'h-ancient-country': 0.5 };
+const historyCache = new WeakMap();
+
+/** Which of the History daily's slots a history prompt fills. */
+export const historyTheme = (family) => HISTORY_THEME[family] || 'events';
+
+export function historyDayNumber(day = dayNumber()) {
+  return day - HISTORY_DAILY_FROM + 1;
+}
+
+export function historyDailyPrompts(prompts, day) {
+  if (day < HISTORY_DAILY_FROM) return [];
+  let cache = historyCache.get(prompts);
+  if (!cache) {
+    const themes = {};
+    const fams = new Map();
+    for (const p of prompts) {
+      if (p.cat !== 'history') continue;
+      if (!fams.has(p.family)) fams.set(p.family, []);
+      fams.get(p.family).push(p);
+    }
+    for (const [name, members] of [...fams.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      members.sort((a, b) => (a.id < b.id ? -1 : 1));
+      const weight = Math.pow(members.length, 0.5) * (HISTORY_DAILY_BIAS[name] ?? 1);
+      const random = rng(hash(`geolinn:hd:${name}`));
+      const tieBreak = rng(hash(`geolinn:hd:tie:${name}`))();
+      const byEase = members.slice().sort((a, b) => (b.top || 0) - (a.top || 0) || (a.id < b.id ? -1 : 1));
+      const half = Math.ceil(byEase.length / 2);
+      const order = [...shuffle(byEase.slice(0, half), random), ...shuffle(byEase.slice(half), random)];
+      // Families from before the History daily began are in from its first
+      // day; one added later joins on its own start day.
+      const since = Math.max(HISTORY_DAILY_FROM, ...members.map((p) => ((p.since || 1) <= HISTORY_DAILY_BASE ? 1 : p.since)));
+      const theme = HISTORY_THEME[name] || 'events';
+      (themes[theme] ||= []).push({ name, members: order, weight, pass: tieBreak / weight, since, uses: 0, joined: false });
+    }
+    cache = { themes, days: [] };
+    historyCache.set(prompts, cache);
+  }
+  while (cache.days.length < day - HISTORY_DAILY_FROM + 1) {
+    const n = HISTORY_DAILY_FROM + cache.days.length;
+    const avoid = new Set(dailyPrompts(prompts, n).filter((p) => p.cat === 'history').map((p) => p.family));
+    for (const fams of Object.values(cache.themes)) {
+      const joining = fams.filter((f) => f.since === n && !f.joined && n > HISTORY_DAILY_FROM);
+      if (!joining.length) continue;
+      const active = fams.filter((f) => f.since < n);
+      const low = active.length ? Math.min(...active.map((f) => f.pass)) : 0;
+      for (const f of joining) f.pass = low + f.pass;
+    }
+    const used = new Set();
+    const picks = [];
+    for (const theme of HISTORY_SLOTS) {
+      const fams = cache.themes[theme];
+      if (!fams?.length) continue;
+      let best = null;
+      for (const f of fams) {
+        if (used.has(f.name) || f.since > n) continue;
+        // The main daily's history family sits out today, unless it's the only one left.
+        const score = f.pass + (avoid.has(f.name) ? 1e6 : 0);
+        if (!best || score < best.score) best = { f, score };
+      }
+      if (!best) continue;
+      const f = best.f;
+      used.add(f.name);
+      f.pass += 1 / f.weight;
+      picks.push(f.members[f.uses++ % f.members.length]);
+    }
+    cache.days.push(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))));
+  }
+  return cache.days[day - HISTORY_DAILY_FROM];
 }
 
 /** Random prompts for free play, avoiding recently seen ones where possible. */

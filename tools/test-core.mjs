@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -450,6 +450,22 @@ if (prompts.some((p) => p.cat === 'history')) {
     const cats = dailyPrompts(prompts, d).map((p) => p.cat);
     assert.ok(cats.includes('history'), `day ${d} has no history prompt`);
     assert.equal(cats.filter((c) => c === 'cities').length, dailyPlan(d).filter((c) => c === 'cities').length);
+  }
+}
+
+// The History daily: seven prompts from seven families, never the family of
+// the main daily's history prompt, and the first one stays as released.
+if (prompts.some((p) => p.cat === 'history')) {
+  assert.deepEqual(historyDailyPrompts(prompts, HISTORY_DAILY_FROM).map((p) => p.id),
+    ['h-war-in-CN', 'h-bt-any', 'h-p-pope', 'h-empire-AF', 'h-p-usfirstlady', 'h-ev-expedition', 'h-ancient-GR']);
+  assert.equal(historyDailyPrompts(prompts, HISTORY_DAILY_FROM - 1).length, 0);
+  for (let d = HISTORY_DAILY_FROM; d <= 200; d++) {
+    const h = historyDailyPrompts(prompts, d);
+    assert.equal(h.length, 7, `History daily ${d} has ${h.length} prompts`);
+    assert.ok(h.every((p) => p.cat === 'history'));
+    assert.equal(new Set(h.map((p) => p.family)).size, 7, `History daily ${d} repeats a family`);
+    const main = new Set(dailyPrompts(prompts, d).filter((p) => p.cat === 'history').map((p) => p.family));
+    assert.ok(!h.some((p) => main.has(p.family)), `History daily ${d} shares a family with the main daily`);
   }
 }
 
