@@ -9,7 +9,8 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, sendReport } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
+import { randomName, validName } from './names.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
@@ -77,6 +78,8 @@ function defaultStore() {
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     free: { cats: [...ALL_CATS], recent: [] },
     challenge: null, // a friend's challenge waiting to be played
+    name: null, // explorer name on the leaderboards, made up on first use
+    boardSent: {}, // 'daily:3' -> true once that score is on the board
   };
 }
 
@@ -92,6 +95,7 @@ function loadStore() {
       free: { ...base.free, ...saved.free },
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
+      boardSent: saved.boardSent || {},
     };
   } catch {
     return base;
@@ -804,6 +808,8 @@ function recordDaily() {
   s.maxStreak = Math.max(s.maxStreak, s.streak);
   s.lastDay = game.day;
   s.best = Math.max(s.best, total);
+  save();
+  postScore(game.mode, game.day, total).catch(() => {});
 }
 
 function estPill(players) {
@@ -1058,6 +1064,7 @@ function renderSummary(fromPlay = false) {
         <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
       </article>
       ${vsCardHtml()}
+      ${boardCardHtml()}
       <article class="card route-card">
         <h3>Today's route</h3>
         ${routeMapHtml(game.results)}
@@ -1072,6 +1079,7 @@ function renderSummary(fromPlay = false) {
       ${daily ? `<p class="next-up">Next ${game.mode === 'hdaily' ? 'history ' : ''}expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
   if (daily) startCountdown();
+  loadBoard();
   $('[data-action="share"]').focus({ preventScroll: true });
   if (!animate) return;
   const screen = $('.summary');
@@ -1490,6 +1498,9 @@ document.addEventListener('click', (ev) => {
     case 'report-close':
       $('#dlg-report').close();
       break;
+    case 'rename':
+      rename();
+      break;
     case 'free':
       if (store.free.cats.length) startFree(store.free.cats).catch(loadFailed);
       else renderHome();
@@ -1540,6 +1551,118 @@ document.addEventListener('keydown', (ev) => {
 }, { capture: true });
 
 // Light-dismiss for dialogs: clicking the backdrop closes them.
+// --------------------------------------------------------- leaderboards
+
+function explorerName() {
+  if (!validName(store.name)) {
+    store.name = randomName();
+    save();
+  }
+  return store.name;
+}
+
+const boards = new Map(); // 'daily:3' -> the last board fetched
+const posting = new Map(); // 'daily:3' -> the request in flight
+
+/** Put a finished daily's score on its board (once), and return the board. */
+function postScore(mode, day, score) {
+  const id = `${DAILIES[mode].board}:${day}`;
+  if (!posting.has(id)) posting.set(id, postScoreNow(mode, day, score, id).finally(() => posting.delete(id)));
+  return posting.get(id);
+}
+
+async function postScoreNow(mode, day, score, id) {
+  const board = store.boardSent[id]
+    ? await fetchBoard(DAILIES[mode].board, day)
+    : await submitScore(DAILIES[mode].board, day, score, explorerName());
+  store.boardSent[id] = true;
+  for (const k of Object.keys(store.boardSent)) if (Number(k.split(':')[1]) < dayNumber() - 3) delete store.boardSent[k];
+  save();
+  boards.set(id, board);
+  return board;
+}
+
+/** Scores from today or yesterday that never reached the board (offline at the time). */
+function flushScores() {
+  const today = dayNumber();
+  for (const mode of Object.keys(DAILIES)) {
+    const scores = store[DAILIES[mode].stats].scores;
+    for (const day of [today - 1, today]) {
+      if (scores[day] != null && !store.boardSent[`${DAILIES[mode].board}:${day}`]) postScore(mode, day, scores[day]).catch(() => {});
+    }
+  }
+}
+
+function boardCardHtml() {
+  if (!isDaily(game.mode) || game.idx < game.ids.length) return '';
+  return `<article class="card board-card" id="board-card" aria-live="polite">${boardBodyHtml(null)}</article>`;
+}
+
+function boardBodyHtml(board, failed = false) {
+  const head = (extra = '') => `<div class="board-head"><h3>Today's ${game?.mode === 'hdaily' ? 'history ' : ''}leaderboard</h3>${extra}</div>`;
+  if (failed) {
+    return `${head()}<p class="board-note">The leaderboard couldn't load. Your score is saved and will be added when you're back online.</p>`;
+  }
+  if (!board) return `${head()}<p class="board-note"><span class="spin-compass small" aria-hidden="true"></span>Finding your place among today's explorers…</p>`;
+  const { players, top, mine } = board;
+  const others = players - 1;
+  const pct = mine && others > 0 ? Math.floor((mine.beaten / others) * 100) : null;
+  const line = !mine
+    ? 'Your score is on its way to the board.'
+    : others <= 0
+      ? "You're the first explorer on today's board. Check back later to see who follows."
+      : mine.rank === 1
+        ? `You're <b>top of the board</b>, ahead of ${plural(others, 'other explorer')}.`
+        : mine.beaten === 0
+          ? `You're <b>#${fmt(mine.rank)}</b> of ${fmt(players)} today. Plenty of road left tomorrow.`
+          : `You beat <b>${Math.max(1, pct)}%</b> of explorers today. You're <b>#${fmt(mine.rank)}</b> of ${fmt(players)}.`;
+  const row = (r, rank) => `
+    <li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${esc(r.name)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
+  let rank = 0;
+  let prev = null;
+  const rows = top.map((r, i) => {
+    if (r.score !== prev) rank = i + 1;
+    prev = r.score;
+    return row(r, rank);
+  }).join('');
+  const meRow = mine && !top.some((r) => r.me) ? `<li class="gap" aria-hidden="true">⋯</li>${row({ name: explorerName(), score: mine.score, me: true }, mine.rank)}` : '';
+  return `
+    ${head(`<span class="eyebrow">${plural(players, 'explorer')}</span>`)}
+    <p class="board-beat">${line}</p>
+    <ol class="board-list">${rows}${meRow}</ol>
+    <p class="board-name">You're on the board as <b>${esc(explorerName())}</b>. <button type="button" class="btn-link" data-action="rename">New name</button></p>`;
+}
+
+async function loadBoard() {
+  const g = game;
+  const el = () => (game === g ? $('#board-card') : null);
+  if (!el()) return;
+  try {
+    const board = await postScore(g.mode, g.day, sum(g.results.map((r) => r.points)));
+    if (el()) el().innerHTML = boardBodyHtml(board);
+  } catch {
+    if (el()) el().innerHTML = boardBodyHtml(null, true);
+  }
+}
+
+async function rename() {
+  const old = explorerName();
+  let name = randomName();
+  while (name === old) name = randomName();
+  try {
+    await renameExplorer(name);
+    store.name = name;
+    save();
+    if (game && $('#board-card')) {
+      const board = await fetchBoard(DAILIES[game.mode].board, game.day);
+      $('#board-card').innerHTML = boardBodyHtml(board);
+    }
+    toast(`You're now ${name}`);
+  } catch {
+    toast("Couldn't change your name just now. Try again in a moment.");
+  }
+}
+
 // ------------------------------------------------------------- reports
 
 let reportCtx = null;
@@ -1638,6 +1761,7 @@ function loadFailed(err) {
     $('#screen-loading')?.removeAttribute('aria-busy');
     renderHome();
     prefetchRest();
+    flushScores();
     if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
       try {
         localStorage.setItem('geolinn:seen-help', '1');

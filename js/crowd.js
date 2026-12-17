@@ -165,3 +165,20 @@ export async function sendReport({ prompt = null, promptText = null, answer = nu
   }, 10000);
   return ok === true;
 }
+
+// ------------------------------------------------------------ leaderboards
+
+/** Post today's score (the first one counts) and get the day's board back. */
+export function submitScore(board, day, score, name) {
+  return call('submit_score', { p_mode: board, p_day: day, p_device: deviceId(), p_score: score, p_name: name }, 8000);
+}
+
+/** A day's board: { players, top: [{ name, score, me }], mine: { score, rank, beaten } | null }. */
+export function fetchBoard(board, day) {
+  return call('day_board', { p_mode: board, p_day: day, p_device: deviceId() }, 6000);
+}
+
+/** Change this device's name on today's (and yesterday's) boards. */
+export function renameExplorer(name) {
+  return call('rename_explorer', { p_device: deviceId(), p_name: name }, 6000);
+}

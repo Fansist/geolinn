@@ -492,6 +492,18 @@ if (prompts.some((p) => p.cat === 'history')) {
   }
 }
 
+// Leaderboard names: always valid, and the lists match the database's.
+{
+  const { randomName, validName, ADJECTIVES, NOUNS } = await import('../js/names.js');
+  const r = rng(42);
+  for (let i = 0; i < 2000; i++) assert.ok(validName(randomName(r)));
+  for (const bad of ['', 'Rude Word', 'brave otter', 'Brave Otter 100', 'Brave  Otter', 'Brave Otter <b>']) assert.ok(!validName(bad), bad);
+  const sql = fs.readFileSync(path.join(root, 'supabase/schema.sql'), 'utf8');
+  const fn = sql.slice(sql.indexOf('valid_explorer_name(p_name text)'));
+  const lists = [...fn.matchAll(/array\[([^\]]*)\]/g)].slice(0, 2).map((m) => [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1]));
+  assert.deepEqual(lists, [ADJECTIVES, NOUNS]);
+}
+
 // Daily selection is deterministic and full.
 const d1 = dailyPrompts(prompts, 1).map((p) => p.id);
 assert.deepEqual(d1, dailyPrompts(prompts, 1).map((p) => p.id));
