@@ -29,7 +29,13 @@ Play at **https://fansist.github.io/geolinn/**
 - After each answer you see how many players have answered that prompt so far and how many gave the same answer as you.
 - **Every answer:** tap any of your answers on the summary (or the link under each result) to see every valid answer to that prompt, most common first, with how many players said it, its share and the tier and points it would score. You can jump to your own answer, filter by tier and search by name, including old or local names such as *Bombay*. Long lists (up to about 69,000 cities for *Name a city*) are drawn a page at a time as you scroll.
 - **Spelling doesn't have to be perfect.** Accents and capitals are optional, and the game reads close misspellings (*Phillipines*, *Misisipi*, *Kenia*), sound-alikes (*Strassbourg*, *Chekoslovakia*) and a person's surname on its own (*Beethoven*, *Curie*). It is more forgiving with the answers to the prompt in front of you than with other places, but it won't stretch a typo into an answer when a better-known place is closer (*Swedan* stays Sweden, not Sudan). When you type a real place that doesn't fit, it says what it read your answer as, so you can tell a wrong answer from a typo.
-- The **daily expedition** is the same for everyone and changes at midnight local time. **Free roam** deals random prompts from the topics you pick.
+- The **daily expedition** is the same for everyone and changes at midnight local time. The **History daily** (from day 3) is a second daily round of seven history prompts: two people, a lost country or empire, a historic place, a battle, a war and an event, each from a different family of prompts. Each daily has its own share text, streak and stats. **Free roam** deals random prompts from the topics you pick.
+- **Where and when:** after each answer, a small world map pins your answer (or shades its countries), marks the most common answers and puts an X on the buried treasure. Anything with dates (people, wars, battles, events, lost countries) also gets a timeline against the common answers and the treasure.
+- **Challenge a friend:** after any round, *Challenge a friend* copies a link with the same seven prompts and your answers. Your friend plays them and sees both routes side by side, and can challenge you back. The link carries everything; nothing is stored on a server.
+- **Leaderboards:** each daily has a board for the day. After you finish you see how many explorers you beat and the top 10. You get a made-up explorer name (*Daring Albatross 42*); only your first score of the day counts, and you can draw a new name if you don't like yours. Names are only ever made from fixed word lists, so nobody can put rude words on the board.
+- **Report a problem:** under every result and in the every-answer list. A report (the prompt, the answer, what's wrong and an optional note) is emailed to the maintainer. There's a limit of 10 reports an hour per device.
+- **Explorer's passport:** every right answer is stamped into a passport kept in your browser: a world map that fills in with the countries your answers reached, continents, collections (countries named, US states, cities, rivers, people, battles…), your latest stamps and twelve badges such as *Globetrotter*, *Time traveller*, *Fought on every continent* and *Fifty states*.
+- **Quick start:** the first visit downloads only countries, states, natural features and the prompts (about 130 KB compressed). Cities, history and events are fetched in the background, starting with whatever today's daily needs.
 - Prompts cover countries, cities, US states and cities, natural features (rivers, lakes, mountains, islands, seas, deserts and more) and history: leaders and rulers (US presidents, Roman emperors, popes, pharaohs…), famous explorers, composers, painters and Nobel winners, countries and empires that no longer exist, former colonies and Soviet republics, Olympic host cities and former capitals, ancient and World Heritage sites, and battles, wars and other events: battles of about 60 wars (World War II, the Napoleonic Wars, the Crusades, the Punic Wars…) and of each century, sieges and naval battles, wars by era and place, famous events of any kind and of each century (*Name a historical event of the 1800s*), revolutions, rebellions, coups, treaties, earthquakes, eruptions, epidemics, shipwrecks, great fires, expeditions and gold rushes, and events of the Cold War and the great revolutions. Most have hundreds or thousands of valid answers. Battles are also accepted by their place name alone (*Waterloo*, *Gettysburg*), and events by their everyday names (*D-Day*, *Spanish flu*, *Moon landing*). Countries with mostly recent battles get no "battle fought in…" prompt. Massacres, genocides, terrorist attacks and similar atrocities are never answers, and recent political events (coups, uprisings, assassinations since 2000) are left out. From day 3, every daily expedition has one history prompt. Ancient and World Heritage sites come up less often than people, lost countries and capitals, so the history slot stays varied.
 
 ## How rarity works
@@ -62,9 +68,14 @@ js/tiers.js                  tiers, tourist traps, regions, landmarks and ranks
 js/journey.js                the trail animation and landing effects
 js/art.js                    the SVG drawings: tier icons, hiker, scenery, dragon, chest
 js/sound.js                  synthesised sound effects and vibration
-js/crowd.js                  reads answer counts and sends answers (Supabase)
+js/crowd.js                  answer counts, reports and leaderboards (Supabase)
+js/challenge.js              encodes and checks challenge links
+js/names.js                  made-up explorer names for the leaderboards
+js/geo.js                    the Equal Earth map projection
+js/where.js                  the map and timeline shown after each answer
+js/passport.js               the explorer's passport: stamps, collections and badges
 supabase/schema.sql          the database tables and functions
-data/*.json                  generated atlas and prompt catalogue
+data/*.json                  generated atlas, prompt catalogue and world outlines
 tools/build-data.mjs         builds data/ from the raw open datasets
 tools/fetch-history.mjs      downloads the raw history data from Wikidata (English names, else Wikidata's language-neutral ones)
 tools/build-history.mjs      builds data/history.json from it
@@ -73,6 +84,7 @@ tools/fetch-events.mjs       downloads battles, wars and other events from Wikid
 tools/build-events.mjs       builds data/events.json from them
 tools/event-lists.mjs        which kinds of event to download, the wars battles are grouped under, and what is left out
 tools/wiki-helpers.mjs       shared clean-up of Wikidata names, dates and places
+tools/build-world.mjs        builds data/world.json (simplified country outlines for the maps)
 tools/build-prompts.mjs      generates the prompt catalogue, answer counts and treasures
 tools/supplement.mjs         hand-curated natural features
 tools/us-states.mjs          hand-curated US state facts
@@ -88,7 +100,13 @@ node tools/test-core.mjs      # engine checks (add --show for score distribution
 
 ## The answer database
 
-`js/crowd.js` holds the Supabase project URL and its publishable key. That key is meant to be public: the database only lets visitors read the counts and add one answer per device per prompt, through two functions (`submit_answer` and `answer_counts_for`). They can't change or delete counts or read who answered. To use your own project, run `supabase/schema.sql` in its SQL editor and change the two values in `js/crowd.js`.
+`js/crowd.js` holds the Supabase project URL and its publishable key. That key is meant to be public: visitors can only call these functions, and can't read or change the tables directly:
+
+- `submit_answer` and `answer_counts_for`: add one answer per device per prompt, and read the counts. Nobody can see who answered.
+- `submit_report`: stores a problem report and emails it through [Resend](https://resend.com/), at most 10 an hour per device. The Resend key is kept in Supabase Vault and the addresses in a private settings table, so neither is in this repository.
+- `submit_score`, `day_board` and `rename_explorer`: the daily leaderboards. Only the first score per device per day counts, scores must be possible (0 to 1,050) and for today, and names must be made from the word lists in `js/names.js`.
+
+To use your own project, run `supabase/schema.sql` in its SQL editor, follow the comments in it to add your Resend key and addresses, and change the two values in `js/crowd.js`.
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
 
@@ -108,6 +126,7 @@ node tools/fetch-history.mjs --out path/to/raw-history   # Wikidata, about 30 mi
 node tools/build-history.mjs --raw path/to/raw-history
 node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 minutes; rerun to resume
 node tools/build-events.mjs --raw path/to/raw-history
+node tools/build-world.mjs --ne path/to/natural-earth-folder
 node tools/build-prompts.mjs
 node tools/test-core.mjs
 ```
