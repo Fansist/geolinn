@@ -146,3 +146,22 @@ if (typeof window !== 'undefined') {
   setTimeout(flush, 1500);
   window.addEventListener('online', flush);
 }
+
+/**
+ * Report a problem with a prompt or answer. It is stored and emailed to the
+ * maintainer. Resolves true when sent, false when this device has sent too
+ * many this hour; rejects when the network or the server fails.
+ */
+export async function sendReport({ prompt = null, promptText = null, answer = null, reason, note = '', context = null }) {
+  const cut = (v, n) => (v == null || v === '' ? null : String(v).slice(0, n));
+  const ok = await call('submit_report', {
+    p_device: deviceId(),
+    p_prompt: prompt,
+    p_prompt_text: cut(promptText, 200),
+    p_answer: cut(answer, 120),
+    p_reason: reason,
+    p_note: cut(note, 1000) || '',
+    p_context: cut(context, 300),
+  }, 10000);
+  return ok === true;
+}

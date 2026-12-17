@@ -9,7 +9,7 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, sendReport } from './crowd.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
@@ -783,6 +783,8 @@ function endRound(m, how, typed = '') {
   } else {
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
   }
+  // The last few rejected guesses, so a report can name the one that should have counted.
+  if (game.guesses.length) result.tried = game.guesses.slice(-5);
   game.results.push(result);
   game.idx += 1;
   game.guesses = [];
@@ -879,7 +881,7 @@ function renderReveal(result, p, groups) {
           <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
           <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
         </div>
-        <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)}</p>
+        <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)} · <button type="button" class="btn-link" data-action="report" data-i="${game.results.length - 1}">Report a problem</button></p>
       </div>
     </div>`;
   const stage = $('#journey');
@@ -1301,6 +1303,7 @@ async function openAllAnswers(result) {
   allView = {
     rows, items: rows, mineIdx, usualDesc: usualCount >= Math.min(rows.length, 200) / 2 ? usualDesc : null, sections: true,
     tier: '', query: '', queryRaw: '', searchReady: false, start: 0, end: Math.min(rows.length, ALL_PAGE),
+    p, result,
   };
 
   const mine = rows[mineIdx];
@@ -1325,6 +1328,7 @@ async function openAllAnswers(result) {
       <button type="button" class="tchip all" data-all-tier="" aria-pressed="true">All <small>· ${fmt(rows.length)}</small></button>${chips}
     </div>
     ${rows.length > 12 ? `<input type="search" class="all-search" id="all-search" placeholder="${p.cat === 'history' ? 'Find an answer…' : 'Find a place…'}" aria-label="${p.cat === 'history' ? 'Find an answer' : 'Find a place'} in the list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">` : ''}
+    <p class="all-report"><button type="button" class="btn-link" data-action="report-all">Spot a mistake in this list? Report it</button></p>
     <div class="all-cols" aria-hidden="true"><span>#</span><span>Answer</span><span>Players</span><span>Points</span></div>`;
   allPaint();
   $('#all-scroll').scrollTop = 0;
@@ -1475,6 +1479,17 @@ document.addEventListener('click', (ev) => {
     case 'challenge-link':
       if (game) shareChallenge();
       break;
+    case 'report': {
+      const r = game?.results[Number(el.dataset.i)];
+      if (r) openReport({ p: byId.get(r.id), result: r, from: 'result screen' });
+      break;
+    }
+    case 'report-all':
+      if (allView) openReport({ p: allView.p, result: allView.result, from: `every-answer list${allView.queryRaw ? `, searching "${allView.queryRaw}"` : ''}` });
+      break;
+    case 'report-close':
+      $('#dlg-report').close();
+      break;
     case 'free':
       if (store.free.cats.length) startFree(store.free.cats).catch(loadFailed);
       else renderHome();
@@ -1525,6 +1540,74 @@ document.addEventListener('keydown', (ev) => {
 }, { capture: true });
 
 // Light-dismiss for dialogs: clicking the backdrop closes them.
+// ------------------------------------------------------------- reports
+
+let reportCtx = null;
+
+function openReport({ p, result = null, from }) {
+  reportCtx = { p, result, from };
+  const form = $('#report-form');
+  form.reset();
+  $('#report-prompt').innerHTML = p ? `<span class="eyebrow">Prompt</span> ${esc(p.text)}` : '';
+  // A rejected guess on a round with no answer is the likeliest complaint.
+  const tried = result?.tried?.at(-1);
+  if (result && !result.answer && tried) {
+    form.querySelector('input[value="right-rejected"]').checked = true;
+    $('#report-answer').value = tried;
+  } else {
+    $('#report-answer').value = result?.answer || tried || '';
+  }
+  $('#report-error').textContent = '';
+  const send = $('#report-send');
+  send.disabled = false;
+  send.textContent = 'Send report';
+  $('#dlg-report').showModal();
+}
+
+function reportContext() {
+  const { result: r, from } = reportCtx;
+  const where = game ? (isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'challenge' : 'free roam') : null;
+  const scored = r ? (r.answer ? `scored ${r.answer} as ${tierOfResult(r).name} (${r.points} pts)` : r.how === 'time' ? 'ran out of time' : 'gave up') : null;
+  const tried = r?.tried?.length ? `rejected: ${r.tried.join(', ')}` : null;
+  return [from, where, scored, tried].filter(Boolean).join(' · ');
+}
+
+$('#report-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (!reportCtx) return;
+  const form = ev.currentTarget;
+  const reason = new FormData(form).get('reason');
+  const error = $('#report-error');
+  if (!reason) {
+    error.textContent = "Pick what's wrong first.";
+    form.querySelector('input[name="reason"]').focus();
+    return;
+  }
+  const send = $('#report-send');
+  send.disabled = true;
+  send.textContent = 'Sending…';
+  error.textContent = '';
+  const { p } = reportCtx;
+  try {
+    const ok = await sendReport({
+      prompt: p?.id, promptText: p?.text, answer: $('#report-answer').value.trim(),
+      reason, note: $('#report-note').value.trim(), context: reportContext(),
+    });
+    if (!ok) {
+      error.textContent = "You've sent a lot of reports this hour. Please try again later.";
+      send.disabled = false;
+      send.textContent = 'Send report';
+      return;
+    }
+    $('#dlg-report').close();
+    toast('Thanks. Your report is on its way.');
+  } catch {
+    error.textContent = "Couldn't send it. Check your connection and try again.";
+    send.disabled = false;
+    send.textContent = 'Send report';
+  }
+});
+
 for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', (ev) => {
     if (ev.target === dlg) dlg.close();

@@ -127,6 +127,41 @@
     </div>
   </dialog>
 
+  <dialog id="dlg-report" aria-labelledby="report-title">
+    <form class="dlg" id="report-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="report-title">Report a problem</h2>
+        <button type="button" class="icon-btn" data-action="report-close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body report-body">
+        <p class="report-prompt" id="report-prompt"></p>
+        <fieldset class="report-reasons">
+          <legend>What's wrong?</legend>
+          <label><input type="radio" name="reason" value="right-rejected"> <span>My answer is right but was marked wrong</span></label>
+          <label><input type="radio" name="reason" value="wrong-accepted"> <span>A wrong answer was accepted</span></label>
+          <label><input type="radio" name="reason" value="wrong-info"> <span>Wrong information: a date, place, name or description</span></label>
+          <label><input type="radio" name="reason" value="other"> <span>Something else</span></label>
+        </fieldset>
+        <label class="report-field">
+          <span>The answer it's about <small>(optional)</small></span>
+          <input type="text" id="report-answer" maxlength="120" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="report-field">
+          <span>Anything else? <small>(optional)</small></span>
+          <textarea id="report-note" maxlength="1000" rows="3" placeholder="For example: Lake Tuz is in Türkiye, not Iran."></textarea>
+        </label>
+        <p class="report-error" id="report-error" role="alert"></p>
+        <div class="report-actions">
+          <button type="submit" class="btn btn-primary" id="report-send">Send report</button>
+          <button type="button" class="btn btn-ghost" data-action="report-close">Cancel</button>
+        </div>
+        <p class="small report-privacy">Reports go to the person who runs Geolinn. They include the prompt, the answer and your note, but no name or account.</p>
+      </div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
