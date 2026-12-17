@@ -469,6 +469,29 @@ if (prompts.some((p) => p.cat === 'history')) {
   }
 }
 
+// Challenge links round-trip, and anything malformed or tampered is rejected.
+{
+  const { encodeChallenge, decodeChallenge } = await import('../js/challenge.js');
+  const { TIER_BY_ID } = await import('../js/tiers.js');
+  const known = new Set(prompts.map((p) => p.id));
+  const tiers = new Set(Object.keys(TIER_BY_ID));
+  const ids = dailyPrompts(prompts, 3).map((p) => p.id);
+  const results = ids.map((id, i) => ({ id, points: [150, 10, 0, 75, 50, 25, 100][i], tier: i ? null : 'gem', answer: i === 2 ? null : `Zürich ${i}` }));
+  const token = encodeChallenge({ mode: 'daily', day: 3, name: 'Otter', ids, results });
+  const back = decodeChallenge(token, known, tiers);
+  assert.deepEqual(back.ids, ids);
+  assert.deepEqual(back.results.map((r) => r.points), results.map((r) => r.points));
+  assert.equal(back.results[0].answer, 'Zürich 0');
+  assert.equal(back.results[2].answer, null);
+  assert.equal(back.name, 'Otter');
+  assert.ok(token.length < 700);
+  for (const bad of ['', 'x', token.slice(0, 40), `${token}A`, encodeChallenge({ mode: 'daily', ids: ['nope'], results: [{ points: 1 }] }),
+    encodeChallenge({ mode: 'daily', ids, results: results.map((r) => ({ ...r, points: 151 })) }),
+    encodeChallenge({ mode: 'other', ids, results })]) {
+    assert.equal(decodeChallenge(bad, known, tiers), null, `accepted ${bad.slice(0, 20)}`);
+  }
+}
+
 // Daily selection is deterministic and full.
 const d1 = dailyPrompts(prompts, 1).map((p) => p.id);
 assert.deepEqual(d1, dailyPrompts(prompts, 1).map((p) => p.id));

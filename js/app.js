@@ -10,6 +10,7 @@ import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer } from './crowd.js';
+import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '5';
@@ -75,6 +76,7 @@ function defaultStore() {
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     free: { cats: [...ALL_CATS], recent: [] },
+    challenge: null, // a friend's challenge waiting to be played
   };
 }
 
@@ -266,7 +268,7 @@ function dailyIds(day, mode = 'daily') {
   return DAILIES[mode].pick(day).map((p) => p.id);
 }
 
-async function startDaily(mode = 'daily') {
+async function startDaily(mode = 'daily', challenge = null) {
   const day = dayNumber();
   await ensureAtlas(dailyIds(day, mode));
   let saved = store[mode][day];
@@ -275,9 +277,139 @@ async function startDaily(mode = 'daily') {
     store[mode][day] = saved;
     save();
   }
-  game = { mode, day, ...saved, state: saved };
+  if (challenge) {
+    saved.vs = challenge;
+    save();
+  }
+  game = { mode, day, ...saved, state: saved, challenge: saved.vs || null };
   if (game.idx >= game.ids.length) renderSummary();
   else renderPlay();
+}
+
+// ------------------------------------------------------------- challenges
+
+function readChallengeLink() {
+  const token = new URLSearchParams(location.search).get('c');
+  if (!token) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const c = decodeChallenge(token, new Set(byId.keys()), new Set(Object.keys(TIER_BY_ID)));
+  if (!c) {
+    toast("That challenge link doesn't work. It may be cut short or from a newer version.");
+    return;
+  }
+  store.challenge = c;
+  save();
+}
+
+/** A challenge on today's daily is played as the daily itself. */
+function challengeDaily(c) {
+  if (!isDaily(c.mode) || c.day !== dayNumber()) return null;
+  const ids = dailyIds(c.day, c.mode);
+  return ids.length === c.ids.length && ids.every((id, i) => id === c.ids[i]) ? c.mode : null;
+}
+
+async function startChallenge() {
+  const c = store.challenge;
+  if (!c) return renderHome();
+  const mode = challengeDaily(c);
+  if (mode) return startDaily(mode, c);
+  await ensureAtlas(c.ids);
+  game = { mode: 'challenge', ids: [...c.ids], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS, challenge: c };
+  renderPlay();
+}
+
+const friendName = (c) => c.name || 'Your friend';
+
+function challengeCardHtml() {
+  const c = store.challenge;
+  if (!c) return '';
+  const total = sum(c.results.map((r) => r.points));
+  const mode = challengeDaily(c);
+  const done = mode && store[mode][c.day]?.idx >= c.ids.length;
+  const what = mode ? `today's ${mode === 'hdaily' ? 'History daily' : 'daily expedition'}` : 'these seven prompts';
+  const labels = new Map();
+  for (const p of c.ids.map((id) => byId.get(id))) {
+    const l = p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label;
+    labels.set(l, (labels.get(l) || 0) + 1);
+  }
+  const stops = [...labels].map(([l, n]) => `<span class="stop">${esc(l)}${n > 1 ? ` ×${n}` : ''}</span>`).join('');
+  return `
+    <article class="card challenge-card">
+      <div class="daily-top"><span class="eyebrow">Challenge</span><button class="btn-link" data-action="challenge-dismiss">Dismiss</button></div>
+      <h2>${esc(friendName(c))} travelled ${fmtKm(total * KM_PER_POINT)}</h2>
+      <p class="meta">${done
+        ? `You've already played ${what}. See how your route compares.`
+        : `on ${what}. Same prompts, thirty seconds each. Can you go further? Their answers stay hidden until you finish.`}</p>
+      <div class="route-preview">${stops}</div>
+      <div class="daily-actions">
+        <button class="btn btn-accent" data-action="challenge">${done ? 'Compare routes' : 'Accept the challenge'}</button>
+        <span class="meta" style="margin:0">To beat: <b>${total}</b> points</span>
+      </div>
+    </article>`;
+}
+
+function vsCardHtml() {
+  const c = game.challenge;
+  if (!c || game.idx < game.ids.length) return '';
+  const mine = sum(game.results.map((r) => r.points));
+  const theirs = sum(c.results.map((r) => r.points));
+  const name = friendName(c);
+  const diff = Math.abs(mine - theirs);
+  const verdict = mine > theirs
+    ? `You win by ${diff} points (${fmtKm(diff * KM_PER_POINT)}).`
+    : mine < theirs
+      ? `${name} wins by ${diff} points (${fmtKm(diff * KM_PER_POINT)}).`
+      : 'Dead heat: the same distance, to the kilometre.';
+  const cell = (r, win) => {
+    const tier = tierOfResult(r);
+    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : 'No answer'}</span><b>${r.points}</b></span>`;
+  };
+  const rows = game.ids.map((id, i) => {
+    const a = game.results[i];
+    const b = c.results[i];
+    return `
+      <li>
+        <div class="q">${esc(byId.get(id)?.text || '')}</div>
+        <div class="vs-pair">${cell(a, a.points > b.points)}${cell(b, b.points > a.points)}</div>
+      </li>`;
+  }).join('');
+  return `
+    <article class="card vs-card ${mine > theirs ? 'won' : mine < theirs ? 'lost' : 'tie'}">
+      <h3>Head to head</h3>
+      <div class="vs-top">
+        <div class="side"><span>You</span><b>${mine}</b><small>${fmtKm(mine * KM_PER_POINT)}</small></div>
+        <div class="vs-mark" aria-hidden="true">vs</div>
+        <div class="side"><span>${esc(name)}</span><b>${theirs}</b><small>${fmtKm(theirs * KM_PER_POINT)}</small></div>
+      </div>
+      <p class="vs-verdict">${esc(verdict)}</p>
+      <div class="vs-heads"><span>You</span><span>${esc(name)}</span></div>
+      <ol class="vs-rows">${rows}</ol>
+    </article>`;
+}
+
+/** Share a link that lets a friend play the same prompts against this round. */
+async function shareChallenge() {
+  const c = game.challenge;
+  const mode = game.mode === 'challenge' ? c?.mode || 'free' : game.mode;
+  const day = isDaily(game.mode) ? game.day : c?.day || null;
+  const token = encodeChallenge({ mode, day, name: store.name, ids: game.ids, results: game.results });
+  const url = `${siteUrl()}?c=${token}`;
+  const total = sum(game.results.map((r) => r.points));
+  const text = `I travelled ${fmtKm(total * KM_PER_POINT)} on Geolinn. Same seven prompts: can you go further?`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ text, url });
+      return;
+    } catch {
+      /* fall back to the clipboard */
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    toast('Challenge link copied');
+  } catch {
+    window.prompt('Copy your challenge link:', url);
+  }
 }
 
 async function startFree(cats) {
@@ -387,6 +519,7 @@ function renderHome() {
         <p>Name a place that fits the prompt. The fewer people who would think of it, the more points you score.</p>
       </div>
 
+      ${challengeCardHtml()}
       ${dailyCardHtml('daily')}
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
 
@@ -471,7 +604,7 @@ function renderPlay() {
   stopTimer();
   journey = null;
   const p = byId.get(game.ids[game.idx]);
-  const label = `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
+  const label = `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
   const score = pointsSoFar();
   app.innerHTML = `
     <section class="screen play">
@@ -823,7 +956,7 @@ function shareText() {
   const km = total * KM_PER_POINT;
   const route = game.results.map((r) => r.points).join(' · ');
   const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
-  const title = isDaily(game.mode) ? `${DAILIES[game.mode].share} #${dailyNum()}` : 'Geolinn free roam';
+  const title = isDaily(game.mode) ? `${DAILIES[game.mode].share} #${dailyNum()}` : game.mode === 'challenge' ? 'Geolinn challenge' : 'Geolinn free roam';
   const found = gems ? `\nFound ${gems === 1 ? 'the buried treasure' : `${gems} buried treasures`}` : '';
   return `${title}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
 }
@@ -892,6 +1025,11 @@ function renderSummary(fromPlay = false) {
     <li class="${r === rank ? 'mine' : ''}"><span class="min">${r.min}+</span><b>${esc(r.name)}</b><span class="note">${esc(r.note)}</span></li>`).join('');
   const daily = isDaily(game.mode);
   const animate = fromPlay && !reducedMotion();
+  // A finished challenge leaves the home screen.
+  if (game.challenge && store.challenge && game.challenge.ids.join() === store.challenge.ids.join()) {
+    store.challenge = null;
+    save();
+  }
   // After one daily, point to the other if it's still to play.
   const other = game.mode === 'daily' ? 'hdaily' : 'daily';
   const otherOpen = daily && DAILIES[other].pick(dayNumber()).length
@@ -900,7 +1038,7 @@ function renderSummary(fromPlay = false) {
     <section class="screen summary ${animate ? 'tallying' : ''}">
       <div class="tally-cover" aria-hidden="true"><span class="spin-compass"></span>Tallying your expedition…</div>
       <article class="card summary-head">
-        <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : 'Free roam'}</span>
+        <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'}</span>
         <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
         <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
@@ -908,6 +1046,7 @@ function renderSummary(fromPlay = false) {
         <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
+          <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
           ${!daily
             ? '<button class="btn btn-accent" data-action="again">Play again</button>'
             : otherOpen
@@ -916,6 +1055,7 @@ function renderSummary(fromPlay = false) {
         </div>
         <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
       </article>
+      ${vsCardHtml()}
       <article class="card route-card">
         <h3>Today's route</h3>
         ${routeMapHtml(game.results)}
@@ -1324,6 +1464,17 @@ document.addEventListener('click', (ev) => {
     case 'hdaily':
       startDaily('hdaily').catch(loadFailed);
       break;
+    case 'challenge':
+      startChallenge().catch(loadFailed);
+      break;
+    case 'challenge-dismiss':
+      store.challenge = null;
+      save();
+      renderHome();
+      break;
+    case 'challenge-link':
+      if (game) shareChallenge();
+      break;
     case 'free':
       if (store.free.cats.length) startFree(store.free.cats).catch(loadFailed);
       else renderHome();
@@ -1400,6 +1551,7 @@ function loadFailed(err) {
   syncSoundButton();
   try {
     await loadData();
+    readChallengeLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
     renderHome();
     prefetchRest();

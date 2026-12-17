@@ -3750,3 +3750,182 @@ dialog.dlg-all {
   outline: 2px solid var(--sea);
   outline-offset: 2px;
 }
+
+/* --------------------------------------------------------- challenges */
+
+.challenge-card {
+  position: relative;
+  padding: 22px 24px;
+  margin-bottom: 16px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  background:
+    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
+    var(--card);
+}
+
+.challenge-card .eyebrow {
+  color: var(--accent-deep);
+}
+
+.challenge-card h2 {
+  font-size: 1.5rem;
+  margin-top: 4px;
+}
+
+.challenge-card .meta {
+  color: var(--ink-soft);
+  margin: 6px 0 14px;
+}
+
+.vs-card {
+  padding: 22px 20px;
+}
+
+.vs-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 6px;
+  text-align: center;
+}
+
+.vs-top .side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+  border: 1px solid var(--line-soft);
+  min-width: 0;
+}
+
+.vs-top .side span {
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-top .side b {
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  line-height: 1.05;
+}
+
+.vs-top .side small {
+  color: var(--ink-faint);
+}
+
+.vs-card.won .vs-top .side:first-child,
+.vs-card.lost .vs-top .side:last-child {
+  border-color: color-mix(in srgb, var(--gold) 70%, transparent);
+  background: color-mix(in srgb, var(--gold) 14%, var(--card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.vs-mark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.2rem;
+  color: var(--ink-faint);
+}
+
+.vs-verdict {
+  text-align: center;
+  font-weight: 600;
+  margin: 10px 0 16px;
+}
+
+.vs-card.won .vs-verdict {
+  color: var(--sea);
+}
+
+.vs-heads,
+.vs-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.vs-heads {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.vs-heads span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vs-rows li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.vs-rows li:last-child {
+  border-bottom: 0;
+}
+
+.vs-rows .q {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
+.vs-cell {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+
+.vs-cell .ticon {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.vs-cell .vs-a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.vs-cell .vs-a.none {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.vs-cell b {
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-cell.win {
+  background: color-mix(in srgb, var(--sea) 11%, var(--card));
+  border-color: color-mix(in srgb, var(--sea) 30%, transparent);
+}
+
+.summary-actions .btn {
+  white-space: nowrap;
+}
