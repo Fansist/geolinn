@@ -11,6 +11,7 @@ import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
 import { randomName, validName } from './names.js';
+import { loadWorld, worldReady, mapHtml, timelineHtml } from './where.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
@@ -237,6 +238,7 @@ function prefetchRest() {
         /* fetched again when a round needs it */
       }
     }
+    loadWorld(worldUrl()).catch(() => {});
   };
   if ('requestIdleCallback' in window) requestIdleCallback(() => go(), { timeout: 2500 });
   else setTimeout(go, 1200);
@@ -830,6 +832,34 @@ function rarerLine(result) {
   return `Rarer than <b>${Math.min(99, Math.floor(result.beaten * 100))}%</b> of answers.`;
 }
 
+const worldUrl = () => new URL(`../data/world.json?v=${DATA_VERSION}`, import.meta.url);
+
+/** The map and timeline under a result: your answer, the common ones, the treasure. */
+function fillWhere(result, p, groups, sm, tier) {
+  const ent = (name) => {
+    if (!name) return null;
+    const g = groups.get(key(name));
+    if (g) return g.e;
+    for (const x of groups.values()) if (x.name === name) return x.e;
+    return null;
+  };
+  const mineE = ent(result.answer);
+  const opts = {
+    mine: mineE ? { e: mineE, name: result.answer } : null,
+    common: sm.top.filter((t) => !t.mine).slice(0, 5).map((t) => ({ e: ent(t.name), name: t.name })),
+    treasure: p.rule.gem ? { e: ent(p.rule.gem), name: p.rule.gem } : null,
+    color: `var(--${tier.color})`,
+  };
+  const el = $('#where');
+  const draw = () => {
+    if (!el.isConnected) return;
+    el.innerHTML = mapHtml(opts) + timelineHtml(opts);
+    el.hidden = !el.innerHTML.trim();
+  };
+  draw();
+  if (!worldReady()) loadWorld(worldUrl()).then(draw).catch(() => {});
+}
+
 function renderReveal(result, p, groups) {
   const tier = tierOfResult(result);
   const sm = summarize(atlas, ruleFor(p), groups, result.answer ? key(result.answer) : null);
@@ -883,6 +913,7 @@ function renderReveal(result, p, groups) {
           <div class="result-text">${text}${treasure}</div>
           <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>
         </div>
+        <div class="where" id="where"></div>
         <div class="columns">
           <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
           <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
@@ -890,6 +921,7 @@ function renderReveal(result, p, groups) {
         <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)} · <button type="button" class="btn-link" data-action="report" data-i="${game.results.length - 1}">Report a problem</button></p>
       </div>
     </div>`;
+  fillWhere(result, p, groups, sm, tier);
   const stage = $('#journey');
   // Close the on-screen keyboard and bring the map into view.
   document.activeElement?.blur?.();

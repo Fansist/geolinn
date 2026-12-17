@@ -1,0 +1,245 @@
+// "Where and when": a small world map and a timeline shown with each result.
+// Your answer is pinned (or its countries shaded) in your tier's colour, the
+// most common answers are grey dots, and the buried treasure is an X.
+
+import { project } from './geo.js';
+
+let world = null;
+let loading = null;
+let landPath = null;
+let gridPath = null;
+
+export function loadWorld(url) {
+  if (!loading) {
+    loading = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`world.json: HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((w) => (world = w))
+      .catch((err) => {
+        loading = null;
+        throw err;
+      });
+  }
+  return loading;
+}
+
+export const worldReady = () => !!world;
+
+const DATED = new Set(['war', 'battle', 'event', 'pastcountry']);
+const THIS_YEAR = new Date().getFullYear();
+
+/** Where an answer sits: a point, and the countries to shade, or null. */
+export function placeOf(e) {
+  if (!e || !world) return null;
+  if (e.kind === 'city' && e.lat != null) return { pt: project(e.lon, e.lat), shade: [], boxes: [] };
+  if (e.kind === 'state') return world.states[e.code] ? { pt: world.states[e.code], shade: [], boxes: [] } : null;
+  if (e.kind === 'country' || e.kind === 'territory') {
+    const pt = world.centers[e.a2] || (e.lat != null ? project(e.lon, e.lat) : null);
+    if (!pt) return null;
+    return { pt, shade: world.countries[e.a2] ? [e.a2] : [], boxes: world.boxes[e.a2] ? [world.boxes[e.a2]] : [] };
+  }
+  const ccs = (e.ccs || []).filter((c) => world.centers[c]);
+  if (!ccs.length) return null;
+  return { pt: world.centers[ccs[0]], shade: ccs.filter((c) => world.countries[c]), boxes: ccs.map((c) => world.boxes[c]).filter(Boolean) };
+}
+
+/** [start, end] years for things that have them, or null. */
+export function yearsOf(e) {
+  if (!e) return null;
+  if (e.kind === 'person' && e.born != null) return [e.born, e.died ?? THIS_YEAR];
+  if (!DATED.has(e.kind) || e.start == null) return null;
+  // A state or war with no end year is left out rather than drawn as a dot.
+  if (e.end == null && (e.kind === 'pastcountry' || e.kind === 'war')) return null;
+  return [e.start, e.end ?? e.start];
+  return null;
+}
+
+export function fmtYear(y) {
+  return y < 0 ? `${-y} BC` : String(y);
+}
+
+function fmtSpan(e, [a, b]) {
+  if (e.kind === 'person') return e.died == null ? `born ${fmtYear(a)}` : `${fmtYear(a)}–${fmtYear(b)}`;
+  return a === b ? fmtYear(a) : `${fmtYear(a)}–${fmtYear(b)}`;
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function land() {
+  if (!landPath) landPath = Object.values(world.countries).join('');
+  return landPath;
+}
+
+function grid() {
+  if (gridPath) return gridPath;
+  const lines = [];
+  for (let lon = -180; lon <= 180; lon += 30) {
+    const pts = [];
+    for (let lat = -90; lat <= 90; lat += 5) pts.push(project(lon, lat));
+    lines.push(`M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}`);
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const pts = [];
+    for (let lon = -180; lon <= 180; lon += 10) pts.push(project(lon, lat));
+    lines.push(`M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}`);
+  }
+  gridPath = lines.join('');
+  return gridPath;
+}
+
+/** The view box that fits everything to show, 2:1, inside the world. */
+function fit(places) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const take = (x, y) => {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  };
+  for (const p of places) {
+    if (!p) continue;
+    if (p.pt) take(...p.pt);
+    for (const b of p.boxes || []) {
+      take(b[0], b[1]);
+      take(b[2], b[3]);
+    }
+  }
+  const W = world.w;
+  const H = world.h;
+  if (x0 === Infinity) return [0, 0, W, H];
+  let w = Math.max(x1 - x0, 90) * 1.25;
+  let h = Math.max(y1 - y0, 45) * 1.25;
+  if (w / h < 2) w = h * 2;
+  else h = w / 2;
+  if (w >= W || h >= H) {
+    w = W;
+    h = W / 2;
+  }
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const x = Math.min(Math.max(cx - w / 2, 0), W - w);
+  const y = Math.min(Math.max(cy - h / 2, 0), Math.max(0, H - h));
+  return [x, y, w, h];
+}
+
+/**
+ * The map: `mine`, `common` and `treasure` are { e, name } (any may be missing),
+ * `color` is your tier's CSS colour.
+ */
+export function mapHtml({ mine, common = [], treasure, color }) {
+  if (!world) return '';
+  const placed = (x) => (x?.e ? { ...x, place: placeOf(x.e) } : null);
+  const me = placed(mine);
+  const others = common.map(placed).filter((c) => c?.place);
+  const gem = placed(treasure);
+  if (!me?.place && !others.length && !gem?.place) return '';
+  // Zoom to your answer and the treasure; the common answers widen it only a little.
+  const focus = [me?.place, gem?.place].filter(Boolean);
+  const vb = fit(focus.length ? [...focus, ...others.slice(0, 3).map((o) => o.place)] : others.map((o) => o.place));
+  const u = vb[2] / 100; // one percent of the view's width
+  // Leave room above your pin for its label.
+  if (me?.place?.pt) {
+    const top = me.place.pt[1] - 17 * u;
+    if (top < vb[1]) vb[1] = Math.max(Math.min(top, vb[1]), Math.min(0, vb[1]));
+  }
+  const shade = (list, cls) => list.map((a2) => `<path class="${cls}" d="${world.countries[a2]}"/>`).join('');
+  const dot = ([x, y], cls, r, name) => `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * u).toFixed(2)}"><title>${esc(name)}</title></circle>`;
+  // Labels stay inside the view and out of each other's way: each tries its
+  // preferred side of the mark first, then the other.
+  const fs = 3.6 * u;
+  const taken = [];
+  const overlaps = (b) => taken.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const label = (x, ys, text, cls) => {
+    const w = text.length * fs * 0.56 + fs * 0.4;
+    const lo = vb[0] + 1.5 * u + w / 2;
+    const hi = vb[0] + vb[2] - 1.5 * u - w / 2;
+    const cx = lo > hi ? vb[0] + vb[2] / 2 : Math.min(Math.max(x, lo), hi);
+    const box = (y) => [cx - w / 2, y - fs * 0.9, cx + w / 2, y + fs * 0.3];
+    const inside = (y) => y - fs * 0.9 >= vb[1] + u && y + fs * 0.3 <= vb[1] + vb[3] - u;
+    const y = ys.find((c) => inside(c) && !overlaps(box(c))) ?? ys.find(inside) ?? ys[0];
+    taken.push(box(y));
+    return `<text class="${cls}" x="${cx.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs.toFixed(2)}">${esc(text)}</text>`;
+  };
+  const pin = ([x, y]) => {
+    const s = 1.1 * u;
+    return `<path class="m-pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s.toFixed(3)})" d="M0 0C-1.2-2.2-3.4-3.6-3.4-6.2a3.4 3.4 0 0 1 6.8 0C3.4-3.6 1.2-2.2 0 0z"/><circle class="m-pin-dot" cx="${x.toFixed(1)}" cy="${(y - 6.2 * s).toFixed(1)}" r="${(1.25 * s).toFixed(2)}"/>`;
+  };
+  const cross = ([x, y]) => {
+    const s = 1.6 * u;
+    return `<path class="m-x" d="M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}"/>`;
+  };
+  const mineShade = me?.place?.shade?.length && me.e.kind !== 'city' ? shade(me.place.shade, 'm-mine') : '';
+  const gemShade = gem?.place?.shade?.length && gem.e.kind !== 'city' && !mineShade.includes(gem.place.shade[0]) ? shade(gem.place.shade, 'm-gem') : '';
+  const isGemMine = me && gem && me.e === gem.e;
+  const commonDots = others.map((o) => dot(o.place.pt, 'm-common', 1.1, o.name)).join('');
+  // The pin and the X are obstacles for the labels.
+  const pinH = 10.6 * u;
+  if (me?.place) taken.push([me.place.pt[0] - 3.8 * u, me.place.pt[1] - pinH, me.place.pt[0] + 3.8 * u, me.place.pt[1]]);
+  if (gem?.place && !isGemMine) taken.push([gem.place.pt[0] - 1.8 * u, gem.place.pt[1] - 1.8 * u, gem.place.pt[0] + 1.8 * u, gem.place.pt[1] + 1.8 * u]);
+  const mineLabel = me?.place ? label(me.place.pt[0], [me.place.pt[1] - pinH - 1.2 * u, me.place.pt[1] + 1.4 * u + fs], me.name, 'm-label m-label-mine') : '';
+  const gemLabel = gem?.place && !isGemMine ? label(gem.place.pt[0], [gem.place.pt[1] + 2.2 * u + fs * 0.9, gem.place.pt[1] - 2.4 * u, gem.place.pt[1] + 2.2 * u + fs * 2.1], gem.name, 'm-label m-label-gem') : '';
+  const parts = [
+    `<path class="m-grid" d="${grid()}"/>`,
+    `<path class="m-land" d="${land()}"/>`,
+    gemShade,
+    mineShade,
+    commonDots,
+    gem?.place && !isGemMine ? cross(gem.place.pt) : '',
+    me?.place ? pin(me.place.pt) : '',
+    gemLabel,
+    mineLabel,
+  ];
+  const legend = [
+    me?.place ? `<span><i class="lg-mine"></i>${esc(me.name)}</span>` : '',
+    others.length ? '<span><i class="lg-common"></i>Most common answers</span>' : '',
+    gem?.place && !isGemMine ? '<span><i class="lg-gem"></i>Buried treasure</span>' : '',
+  ].join('');
+  const title = me?.place ? `${me.name} on the map` : 'Where explorers went';
+  return `
+    <figure class="where-map" style="--mc:${color}">
+      <svg viewBox="${vb.map((v) => v.toFixed(1)).join(' ')}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid slice">${parts.join('')}</svg>
+      <figcaption class="where-legend">${legend}</figcaption>
+    </figure>`;
+}
+
+/** The timeline: same inputs as the map; only things with years are drawn. */
+export function timelineHtml({ mine, common = [], treasure, color }) {
+  const items = [];
+  const seen = new Set();
+  const push = (x, cls) => {
+    if (!x?.e || seen.has(x.e)) return;
+    const ys = yearsOf(x.e);
+    if (!ys) return;
+    seen.add(x.e);
+    items.push({ name: x.name, e: x.e, ys, cls });
+  };
+  push(mine, 'tl-mine');
+  push(treasure, 'tl-gem');
+  for (const c of common) if (items.length < 6) push(c, 'tl-common');
+  if (!items.length || (!items.some((i) => i.cls === 'tl-mine') && items.length < 2)) return '';
+  let lo = Math.min(...items.map((i) => i.ys[0]));
+  let hi = Math.max(...items.map((i) => i.ys[1]));
+  const span = Math.max(hi - lo, 20);
+  lo -= span * 0.06;
+  hi = lo + span * 1.12;
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find((s) => (hi - lo) / s <= 5) || 5000;
+  const pct = (y) => ((y - lo) / (hi - lo)) * 100;
+  const ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(`<span style="left:${pct(t).toFixed(2)}%">${fmtYear(t)}</span>`);
+  const rows = items.map((i) => {
+    const a = pct(i.ys[0]);
+    const w = Math.max(pct(i.ys[1]) - a, 0);
+    return `
+      <li class="${i.cls}">
+        <div class="tl-label"><b>${esc(i.name)}</b> <span>${fmtSpan(i.e, i.ys)}</span></div>
+        <div class="tl-track"><span class="tl-bar ${w < 1.2 ? 'point' : ''}" style="left:${a.toFixed(2)}%;width:${w.toFixed(2)}%"></span></div>
+      </li>`;
+  }).join('');
+  return `
+    <figure class="where-time" style="--mc:${color}">
+      <ol class="tl-rows">${rows}</ol>
+      <div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>
+    </figure>`;
+}
