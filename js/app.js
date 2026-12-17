@@ -16,7 +16,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '5';
+const DATA_VERSION = '6';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -609,6 +609,15 @@ function hudHtml(km, score, label) {
     </div>`;
 }
 
+/** What the answer box asks for: a place, a person, or an event. */
+function placeholderFor(p) {
+  const kinds = p.rule.kinds;
+  if (kinds.every((k) => k === 'person')) return 'Type a name…';
+  if (kinds.every((k) => k === 'battle' || k === 'war' || k === 'event')) return 'Type an answer…';
+  if (p.cat === 'history' && kinds.every((k) => k === 'pastcountry')) return 'Type a country or empire…';
+  return 'Type a place…';
+}
+
 function renderPlay() {
   stopCountdown();
   stopTimer();
@@ -635,7 +644,7 @@ function renderPlay() {
           <div class="timer-row"><span id="timer-label">Time left</span><span class="secs" id="secs">${Math.ceil(game.timeLeft)} s</span></div>
           <form class="guess-form" id="guess-form" autocomplete="off">
             <label class="sr-only" for="guess">Your answer</label>
-            <input class="guess-input" id="guess" name="guess" type="text" placeholder="Type a place…"
+            <input class="guess-input" id="guess" name="guess" type="text" placeholder="${placeholderFor(p)}"
               autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60">
             <button class="btn btn-primary" type="submit">Go</button>
           </form>
@@ -760,6 +769,8 @@ function onGuess(raw) {
     else msg = `${name} is ${withArticle(desc)}. That doesn't fit.`;
     const note = WRONG_NOTES[p.id]?.[m.e.k];
     if (note) msg += ` ${note}`;
+  } else if (m.status === 'excluded') {
+    msg = `Geolinn leaves out massacres, genocides, famines and attacks on civilians, so “${guess}” isn't an answer here.`;
   } else {
     msg = `“${guess}” isn't in the atlas. Check the spelling, or it may be too small.`;
   }

@@ -95,3 +95,18 @@ export const FAMOUS_EVENTS = {
   Q726501: '', // Dust Bowl
   Q189508: 'revolution', // Glorious Revolution
 };
+
+// Never answers, but well known: typing one says the game leaves it out on
+// purpose, rather than that it has never heard of it. Names and common names.
+export const EXCLUDED_FAMOUS = [
+  'The Holocaust', 'Holocaust', 'Shoah', 'Armenian genocide', 'Rwandan genocide', 'Cambodian genocide', 'Bosnian genocide',
+  'Srebrenica massacre', 'Srebrenica', 'Nanjing Massacre', 'Nanking Massacre', 'Rape of Nanking', 'Holodomor',
+  'September 11 attacks', '9/11', 'September 11', '9-11', 'Twin Towers attack',
+  "St. Bartholomew's Day massacre", "Saint Bartholomew's Day massacre", 'Wounded Knee Massacre', 'Wounded Knee',
+  'Sand Creek massacre', 'Sand Creek', 'Great Famine', 'Irish Potato Famine', 'Potato Famine', 'Great Irish Famine',
+  'Atomic bombings of Hiroshima and Nagasaki', 'Bombing of Hiroshima', 'Hiroshima bombing', 'Atomic bombing of Hiroshima',
+  'Bombing of Nagasaki', 'Bombing of Dresden', 'Dresden bombing', 'Katyn massacre', 'My Lai massacre', 'Trail of Tears',
+  'Amritsar massacre', 'Jallianwala Bagh massacre', 'Massacre of Glencoe', 'Sack of Magdeburg', 'September Massacres',
+  'Tiananmen Square massacre', 'Tiananmen Square protests', 'Bombing of Darwin', 'The Blitz', 'Blitz', 'Kristallnacht',
+  'Night of the Long Knives', 'Great Purge', 'Red Terror', 'Killing Fields', 'Oklahoma City bombing',
+];

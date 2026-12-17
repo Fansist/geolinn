@@ -171,7 +171,9 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   for (const [k, list] of index) {
     if (k.length >= 4 && list.some((h) => h.e.fame >= FUZZY_MIN_FAME)) fuzzyKeys.push(k);
   }
-  return { entities, index, loose, surnames, byKind, fuzzyKeys, fuzzy: null, countryBy2, stateByCode };
+  // Left out on purpose (massacres, genocides, attacks on civilians), by name.
+  const excluded = new Set((events?.excluded || []).map(key));
+  return { entities, index, loose, surnames, byKind, fuzzyKeys, fuzzy: null, countryBy2, stateByCode, excluded };
 }
 
 // ------------------------------------------------------------------ rules
@@ -348,7 +350,8 @@ function answerKeys(atlas, rule) {
 
 /**
  * Match a typed guess against the atlas for a compiled rule.
- * Returns { status: 'correct' | 'wrong' | 'unknown' | 'empty', e, label, via }.
+ * Returns { status: 'correct' | 'wrong' | 'unknown' | 'excluded' | 'empty', e, label, via }.
+ * 'excluded': on a prompt about events, something the game leaves out on purpose.
  */
 export function matchGuess(atlas, rule, guess) {
   const k = key(guess);
@@ -369,6 +372,7 @@ export function matchGuess(atlas, rule, guess) {
     if (valid.length) return { status: 'correct', ...pickBest(valid) };
     wrong = { status: 'wrong', ...pickBest(hits) };
   }
+  if (atlas.excluded?.has(k) && rule.kinds.some((kind) => kind === 'battle' || kind === 'war' || kind === 'event')) return { status: 'excluded' };
   if (k.length < 4) return wrong || { status: 'unknown' };
   const sk = skeleton(k);
   const fuzzy = (list) => list.map((h) => ({ ...h, via: 'fuzzy' }));
@@ -681,6 +685,26 @@ const dailyCache = new WeakMap();
  * order, and the schedule is replayed from day 1 so every player gets the
  * same set.
  */
+/**
+ * A prompt with `retired: D` is no longer asked from day D on (it had no
+ * answer most players would know). Days before D are unchanged: a family's
+ * size, and so its share of days, only counts the prompts still asked.
+ */
+const isLive = (p, day) => !(p.retired && day >= p.retired);
+function liveSize(members, day) {
+  let n = 0;
+  for (const p of members) if (isLive(p, day)) n++;
+  return n;
+}
+/** A family's next prompt in its fixed order, skipping retired ones. */
+function nextLive(f, day) {
+  for (let i = 0; i < f.members.length; i++) {
+    const p = f.members[f.uses++ % f.members.length];
+    if (isLive(p, day)) return p;
+  }
+  return f.members[0];
+}
+
 export function dailyPrompts(prompts, day) {
   let cache = dailyCache.get(prompts);
   if (!cache) {
@@ -730,7 +754,7 @@ export function dailyPrompts(prompts, day) {
       if (!joining.length) continue;
       const active = fams.filter((f) => f.since < n);
       const low = active.length ? Math.min(...active.map((f) => f.pass)) : 0;
-      for (const f of joining) f.pass = low + f.tieBreak / (Math.pow(f.size, 0.6) * familyBias(f.name, n));
+      for (const f of joining) f.pass = low + f.tieBreak / (Math.pow(liveSize(f.members, n), 0.6) * familyBias(f.name, n));
     }
     for (const cat of dailyPlan(n)) {
       // A category with no prompts (data not built) falls back to cities.
@@ -738,13 +762,13 @@ export function dailyPrompts(prompts, day) {
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {
-        if (usedFams.has(f.name) || f.since > n) continue;
+        if (usedFams.has(f.name) || f.since > n || !liveSize(f.members, n)) continue;
         if (!best || f.pass < best.pass) best = f;
       }
       if (!best) continue;
       usedFams.add(best.name);
-      best.pass += 1 / (Math.pow(best.size, 0.6) * familyBias(best.name, n));
-      picks.push(best.members[best.uses++ % best.members.length]);
+      best.pass += 1 / (Math.pow(liveSize(best.members, n), 0.6) * familyBias(best.name, n));
+      picks.push(nextLive(best, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
   }
@@ -824,7 +848,7 @@ export function historyDailyPrompts(prompts, day) {
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {
-        if (used.has(f.name) || f.since > n) continue;
+        if (used.has(f.name) || f.since > n || !liveSize(f.members, n)) continue;
         // The main daily's history family sits out today, unless it's the only one left.
         const score = f.pass + (avoid.has(f.name) ? 1e6 : 0);
         if (!best || score < best.score) best = { f, score };
@@ -832,8 +856,8 @@ export function historyDailyPrompts(prompts, day) {
       if (!best) continue;
       const f = best.f;
       used.add(f.name);
-      f.pass += 1 / f.weight;
-      picks.push(f.members[f.uses++ % f.members.length]);
+      f.pass += 1 / (f.weight * Math.pow(liveSize(f.members, n) / f.members.length, 0.5));
+      picks.push(nextLive(f, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))));
   }
@@ -842,7 +866,7 @@ export function historyDailyPrompts(prompts, day) {
 
 /** Random prompts for free play, avoiding recently seen ones where possible. */
 export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
-  const pool = prompts.filter((p) => cats.includes(p.cat));
+  const pool = prompts.filter((p) => cats.includes(p.cat) && !p.retired);
   const fresh = pool.filter((p) => !recent.has(p.id));
   const source = fresh.length >= count ? fresh : pool;
   // Pick by family first so one family can't dominate.

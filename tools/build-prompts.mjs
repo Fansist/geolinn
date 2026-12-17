@@ -229,9 +229,9 @@ if (raw.history) {
     ['h-rulers', 'russia', 'Name a Russian tsar or empress', 'Rulers of Russia before 1917'],
     ['h-rulers', 'inca', 'Name an Inca emperor', ''],
     ['h-people', 'explorer', 'Name a famous explorer', ''],
-    ['h-people', 'composer', 'Name a classical composer', 'Born before 1900'],
-    ['h-people', 'painter', 'Name a painter born before 1900', ''],
-    ['h-people', 'philosopher', 'Name a philosopher born before 1800', ''],
+    ['h-people', 'composer', 'Name a classical composer', ''],
+    ['h-people', 'painter', 'Name a famous painter', ''],
+    ['h-people', 'philosopher', 'Name a philosopher', ''],
     ['h-people', 'inventor', 'Name an inventor', ''],
     ['h-people', 'nobelpeace', 'Name a Nobel Peace Prize winner', 'People, not organisations'],
     ['h-people', 'nobelphysics', 'Name a Nobel Prize winner in physics', ''],
@@ -249,8 +249,8 @@ if (raw.history) {
   for (const ct of CONT_LIST) add('history', 'h-lost', `h-lost-${ct}`, `Name a former country in ${CONTINENTS[ct]}`, { kinds: PC, where: { continent: ct } }, { hint: LOST_HINT });
   add('history', 'h-lost-era', 'h-lost-1900s', 'Name a country that ceased to exist in the 1900s', { kinds: PC, where: { endFrom: 1900, endTo: 1999 } }, { hint: 'Ended between 1900 and 1999' });
   add('history', 'h-lost-era', 'h-lost-1800s', 'Name a country that ceased to exist in the 1800s', { kinds: PC, where: { endFrom: 1800, endTo: 1899 } }, { hint: 'Ended between 1800 and 1899' });
-  add('history', 'h-lost-era', 'h-lost-medieval', 'Name a medieval kingdom or state', { kinds: PC, where: { endFrom: 500, endTo: 1500 } }, { hint: 'Ended between 500 and 1500' });
-  add('history', 'h-lost-era', 'h-lost-ancient', 'Name an ancient kingdom or state', { kinds: PC, where: { endTo: 499 } }, { hint: 'Ended before 500 AD' });
+  add('history', 'h-lost-era', 'h-lost-medieval', 'Name a medieval kingdom or state', { kinds: PC, where: { yearFrom: 300, yearTo: 1499, endFrom: 500 } }, { hint: 'Founded before 1500 and still there after 500' });
+  add('history', 'h-lost-era', 'h-lost-ancient', 'Name an ancient kingdom or state', { kinds: PC, where: { yearTo: 499 } }, { hint: 'Founded before 500 AD' });
   add('history', 'h-empire', 'h-empire-any', 'Name an empire that no longer exists', { kinds: PC, where: { tag: 'empire' } });
   for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-empire', `h-empire-${ct}`, `Name an empire of ${CONTINENTS[ct]}`, { kinds: PC, where: { tag: 'empire', continent: ct } }, { hint: 'Empires that no longer exist', min: 5 });
 
@@ -263,11 +263,13 @@ if (raw.history) {
     ['british', 'Name a former British colony', 'Including protectorates and mandates'],
     ['spanish', 'Name a former Spanish colony', ''],
     ['french', 'Name a former French colony', 'Including protectorates and mandates'],
-    ['portuguese', 'Name a former Portuguese colony', 'Independent countries today'],
+    ['portuguese', 'Name a former Portuguese colony', ''],
     ['austrohungary', 'Name a country that was part of Austria-Hungary', 'In whole or in part'],
     ['renamed', 'Name a country that has changed its name', 'Since 1900'],
   ];
-  for (const [tag, text, hint] of CT) add('history', 'h-part', `h-part-${tag}`, text, { kinds: C, where: { tag } }, { hint, min: 5 });
+  // Colonies include today's territories: Hong Kong was British, Macau Portuguese.
+  const COLONY = new Set(['british', 'spanish', 'french', 'portuguese']);
+  for (const [tag, text, hint] of CT) add('history', 'h-part', `h-part-${tag}`, text, { kinds: COLONY.has(tag) ? ['country', 'territory'] : C, where: { tag } }, { hint, min: 5 });
 
   // Cities.
   add('history', 'h-olympics', 'h-oly-summer', 'Name a city that has hosted the Summer Olympics', { kinds: CITY, where: { tag: 'olysummer' } }, { hint: 'Past and planned hosts', min: 5 });
@@ -391,7 +393,8 @@ if (raw.events) {
   for (const ct of CONT_LIST) add('history', 'h-war-place', `h-war-cont-${ct}`, `Name a war fought in ${CONTINENTS[ct]}`, { kinds: W, where: { continent: ct } }, ev());
   // Any historical event: wars and battles count too.
   add('history', 'h-event-any', 'h-ev-any', 'Name a famous event in history', { kinds: ANY }, ev({ hint: 'Wars, revolutions, treaties, disasters and more' }));
-  add('history', 'h-event-any', 'h-ev-nonmil', 'Name a historical event that was not a war or battle', { kinds: EV }, ev({ hint: 'Revolutions, treaties, disasters, expeditions and more' }));
+  // Never "not a war or battle": a prompt says what counts, not what doesn't.
+  add('history', 'h-event-any', 'h-ev-nonmil', 'Name a moment that changed history', { kinds: ANY }, ev({ hint: 'Revolutions, treaties, discoveries, wars and more' }));
   const EVENT_ERAS = [
     ['ancient', 'Name an event of ancient history', null, 499, 'Before 500 AD'],
     ['medieval', 'Name an event of the Middle Ages', 500, 1499, 'Between 500 and 1499'],
@@ -436,6 +439,10 @@ const dropped = [];
 // A prompt needs enough answers, and at least one that players would know:
 // otherwise "most common answers" is just a list of equally obscure names.
 const MIN_TOP_FAME = 20;
+// History prompts need an answer most players would know (a famous battle,
+// not a skirmish in a war few have heard of). Below this they're retired.
+const EASY_FAME = { history: 61 };
+const easyEnough = (p, top) => top >= (EASY_FAME[p.cat] ?? MIN_TOP_FAME);
 const obscure = [];
 for (const p of prompts) {
   const groups = answerGroups(atlas, compileRule(p.rule));
@@ -443,7 +450,7 @@ for (const p of prompts) {
   let topFame = 0;
   for (const g of groups.values()) topFame = Math.max(topFame, g.e.fame);
   if (n < p.min) dropped.push(`${p.id}(${n})`);
-  else if (topFame < MIN_TOP_FAME) obscure.push(`${p.id}(${topFame})`);
+  else if (!easyEnough(p, topFame)) obscure.push(`${p.id}(${topFame})`);
   else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined });
 }
 // Freeze the categories that are already live (see the note at the top).
@@ -461,12 +468,34 @@ const historyFamilies = new Set(before.filter((b) => b.cat === 'history').map((b
 const inUse = (family) => familySince.has(family)
   && (familySince.get(family) <= dayNumber() || (historyFamilies.has(family) && dayNumber() >= HISTORY_DAILY_FROM));
 // New prompts join a frozen category only as a new family with a start day,
-// or in a family whose start day hasn't come yet.
+// or in a family whose start day hasn't come yet. Others are held back: a new
+// member would change its family's share of days, and so dailies already out.
 const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !inUse(p.family));
-for (const p of kept) {
-  if (p.since && !beforeIds.has(p.id) && inUse(p.family)) throw new Error(`${p.id}: a family already in use can't take new prompts (${p.family})`);
-}
 const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && !joining.includes(p)).map((p) => p.id);
+
+// The days already out (and tomorrow's) can't change. From the day after,
+// prompts can be reworded or retired.
+const lastOut = dayNumber() + 1;
+const released = new Set();
+if (before.length) {
+  for (let d = 1; d <= lastOut; d++) for (const p of dailyPrompts(before, d)) released.add(p.id);
+  for (let d = HISTORY_DAILY_FROM; d <= lastOut; d++) for (const p of historyDailyPrompts(before, d)) released.add(p.id);
+}
+// Prompts whose wording was a trap or too narrow, fixed before any daily used
+// them. Id, category and family stay the same, so the schedule does too.
+const REWORDED = new Set([
+  'h-p-painter', 'h-p-philosopher', 'h-p-composer', 'h-ev-nonmil', 'h-lost-ancient', 'h-lost-medieval',
+  'h-part-british', 'h-part-spanish', 'h-part-french', 'h-part-portuguese',
+]);
+// Every prompt, fresh or frozen, with how famous its best-known answer is now.
+const bestNow = new Map();
+for (const p of prompts) {
+  let top = 0;
+  for (const g of answerGroups(atlas, compileRule(p.rule)).values()) top = Math.max(top, g.e.fame);
+  bestNow.set(p.id, top);
+}
+const defined = new Map(prompts.map((p) => [p.id, p]));
+const retiredNow = [];
 const final = [
   ...before.map((b) => {
     const now = fresh.get(b.id);
@@ -474,14 +503,29 @@ const final = [
     // A released treasure stays put while it is still a valid answer.
     out.oldGem = out.rule.gem;
     delete out.rule.gem;
-    if (now) {
-      out.n = now.n;
-      out.top = now.top;
+    if (REWORDED.has(b.id) && (b.text !== defined.get(b.id)?.text || JSON.stringify(b.rule.kinds) !== JSON.stringify(defined.get(b.id)?.rule.kinds) || JSON.stringify(b.rule.where) !== JSON.stringify(defined.get(b.id)?.rule.where))) {
+      const d = defined.get(b.id);
+      if (!d) throw new Error(`${b.id}: reworded but no longer defined`);
+      if (released.has(b.id)) throw new Error(`${b.id}: already in a daily, so it can't be reworded`);
+      if (d.cat !== b.cat || d.family !== b.family) throw new Error(`${b.id}: rewording can't move it to another family`);
+      out.text = d.text;
+      out.hint = d.hint || undefined;
+      out.rule = { ...d.rule };
+      delete out.oldGem;
+    }
+    // `top` set the order a family's prompts are served in: it stays as it
+    // was. `best` is how famous the best-known answer is today.
+    out.best = bestNow.get(b.id) ?? out.top;
+    if (now) out.n = now.n;
+    // No obvious answer: not asked any more from the day after tomorrow.
+    if (!out.retired && !easyEnough(out, out.best)) {
+      out.retired = lastOut + 1;
+      retiredNow.push(`${b.id}(${out.best})`);
     }
     return out;
   }),
-  ...kept.filter((p) => !frozenCats.has(p.cat)),
-  ...joining,
+  ...kept.filter((p) => !frozenCats.has(p.cat)).map((p) => ({ ...p, best: p.top })),
+  ...joining.map((p) => ({ ...p, best: p.top })),
 ];
 kept.length = 0;
 kept.push(...final);
@@ -501,6 +545,13 @@ for (const p of kept) {
   const settled = (g) => !['battle', 'war', 'event'].includes(g.e.kind) || (g.e.start ?? g.e.end ?? 0) < 2000;
   const gem = old && reachable(old) ? old.name : pickGem(p.id, groups, (g) => settled(g) && reachable(g));
   if (gem) p.rule.gem = gem;
+}
+
+// A treasure in a daily already out (or tomorrow's) can't move.
+const beforeById = new Map(before.map((b) => [b.id, b]));
+for (const p of kept) {
+  const was = released.has(p.id) && beforeById.get(p.id)?.rule.gem;
+  if (was && p.rule.gem !== was) throw new Error(`${p.id}: released treasure would change from ${was} to ${p.rule.gem}`);
 }
 
 const ids = new Set();
@@ -530,6 +581,7 @@ console.log(`prompts: ${kept.length} kept in ${fams.size} families`, byCat);
 console.log(`dropped (too few answers): ${dropped.length}`);
 console.log(`dropped (no well-known answer): ${obscure.join(' ') || 'none'}`);
 if (frozenCats.size) console.log(`frozen categories: ${[...frozenCats].join(', ')}; held back: ${heldBack.join(' ') || 'none'}`);
+if (retiredNow.length) console.log(`retired (no obvious answer) from day ${lastOut + 1}: ${retiredNow.join(' ')}`);
 if (joining.length) console.log(`joining from a later day: ${joining.length} prompts in ${new Set(joining.map((p) => p.family)).size} new families`);
 if (process.argv.includes('--verbose')) {
   console.log(dropped.join(' '));

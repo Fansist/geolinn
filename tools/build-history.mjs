@@ -11,7 +11,8 @@ import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
-import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES } from './history-lists.mjs';
+import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
+import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, CLIO_STATES } from './history-extras.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -116,13 +117,27 @@ const OFFICE_TEXT = {
   japanemp: /emperor/i, mughal: /mughal|emperor/i, ottoman: /sultan|ottoman/i, russia: /tsar|czar|emperor|empress|russia/i,
   inca: /inca|sapa/i, caliph: /caliph/i,
 };
+const MODERN = 1900;
+const MODERN_MIN_LINKS = 20;
+const MODERN_TEXT = { composer: /\bcompos/i, painter: /\bpainter|\bartist\b/i, philosopher: /philosoph/i, inventor: /\binvent/i };
 const roles = new Map();
-for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details)/.test(f))) {
+for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details|extra)/.test(f))) {
   const group = f.replace(/^people-|\.json$/g, '');
   for (const r of JSON.parse(fs.readFileSync(path.join(rawDir, f), 'utf8'))) {
     const role = r.role || group;
     if (!roles.has(r.p)) roles.set(r.p, new Set());
     roles.get(r.p).add(role);
+  }
+}
+// Famous people the lists miss, with roles given by hand: kept in those roles
+// whatever their one-line description says.
+const curated = new Map();
+for (const r of readRaw('people-extra-')) {
+  for (const role of EXTRA_PEOPLE[r.title].split(' ')) {
+    if (!roles.has(r.s)) roles.set(r.s, new Set());
+    roles.get(r.s).add(role);
+    if (!curated.has(r.s)) curated.set(r.s, new Set());
+    curated.get(r.s).add(role);
   }
 }
 // Offices Wikidata doesn't record: Stresemann was chancellor in 1923.
@@ -139,13 +154,18 @@ for (const r of readRaw('people-details-')) {
   const name = tidy(r.label);
   if (!isLatin(name) || name.length > 48 || /^Q\d+$/.test(name)) continue;
   const wikiDesc = tidy(r.desc);
-  const tags = [...roles.get(r.p)].sort()
-    .filter((t) => !OCCUPATION_TEXT[t] || !wikiDesc || OCCUPATION_TEXT[t].test(wikiDesc) || ROLE_ANYWAY[name]?.includes(t))
-    // A trailing "-" marks a minor role: the person held it but isn't known for it.
-    .map((t) => ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t)) || ROLE_MINOR[name]?.includes(t) ? `${t}-` : t));
-  if (!tags.length) continue;
   const born = yearOf(r.born);
   const died = yearOf(r.died);
+  const handPicked = curated.get(r.p) || new Set();
+  const tags = [...roles.get(r.p)].sort()
+    .filter((t) => handPicked.has(t) || !OCCUPATION_TEXT[t] || !wikiDesc || OCCUPATION_TEXT[t].test(wikiDesc) || ROLE_ANYWAY[name]?.includes(t))
+    // Born since 1900: only when their own description names the occupation
+    // and they are well known (Dalí the painter, not a singer who also paints).
+    .filter((t) => handPicked.has(t) || !MODERN_TEXT[t] || born == null || born < MODERN
+      || (+r.sl >= MODERN_MIN_LINKS && MODERN_TEXT[t].test(wikiDesc)))
+    // A trailing "-" marks a minor role: the person held it but isn't known for it.
+    .map((t) => (!handPicked.has(t) && ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t)) || ROLE_MINOR[name]?.includes(t)) ? `${t}-` : t));
+  if (!tags.length) continue;
   const years = span(born, died);
   let desc = r.desc ? shortDesc(r.desc) : ROLE_TEXT[tags[0].replace(/-$/, '')] || 'historical figure';
   if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
@@ -181,35 +201,143 @@ const empireClasses = new Set(readRaw('empire-classes').map((r) => r.t));
 // Names of countries that exist today: "Russia" must not count as a lost country.
 const todayKeys = new Set(countries.flatMap((c) => [c.name, ...(c.aliases || [])]).map(key));
 const CITYLIKE = /\b(city|commune|town|capital|municipality|region|province|district|period|village|county)\b/i;
+// Seshat's Cliopatria (CC BY 4.0) maps the world's states from 3400 BCE to
+// 2024: tools/cliopatria.mjs writes the first and last year each is on its
+// maps, and the countries of today it covered. It gives dates to states
+// Wikidata has none for, and adds the states Wikidata's lists miss (the
+// Hittites, the Etruscans, the Olmecs). A date Wikidata has stays: Cliopatria
+// ends a state when it stops being independent on its maps (Scotland in 1608,
+// Prussia in 1863), which isn't when it ceased to exist.
+const clioFile = path.join(rawDir, 'cliopatria.json');
+const clio = fs.existsSync(clioFile) ? new Map(JSON.parse(fs.readFileSync(clioFile, 'utf8')).polities.map((p) => [p.q, p])) : new Map();
+const clioEnd = (c) => (c && c.to < 2024 ? c.to : null);
+// Wikidata's year, unless it has lost its BC (an Egyptian dynasty "ending" in
+// AD 715 that Cliopatria ends in 701 BC): then Cliopatria's.
+const lostBC = (wd, cl) => Math.sign(wd) !== Math.sign(cl) && Math.abs(wd) > 100 && Math.abs(wd + cl) < Math.abs(wd) / 10 + 30;
+const wdOrClio = (wd, cl) => (wd == null ? cl ?? null : cl != null && lostBC(wd, cl) ? cl : wd);
+let clioDated = 0;
 const states = [];
 const seenStates = new Set();
+// Added by hand (Sparta, Zaire): kept without the checks below.
+const extraStates = new Set(readRaw('states-extra-').map((r) => r.s));
 for (const r of readRaw('states-details-')) {
   if (seenStates.has(r.s)) continue;
   seenStates.add(r.s);
   const name = tidy(r.label);
-  if (!isLatin(name) || name.length > 60 || /^Q\d+$/.test(name) || todayKeys.has(key(name))) continue;
+  // A today's country's former name (Zaire, Siam) is allowed; its name today is not.
+  if (!isLatin(name) || name.length > 60 || /^Q\d+$/.test(name) || (todayKeys.has(key(name)) && !FORMER_NAMES[name])) continue;
   // Wikidata calls Hamburg and Venice "historical countries" too. Without an end
   // date, keep only entries whose description says they are gone.
-  if (!r.end && (!/\b(former|historical|historic|ancient|defunct|medieval)\b/i.test(r.desc || '') || CITYLIKE.test(r.desc || ''))) continue;
+  if (!extraStates.has(r.s) && !r.end && (!/\b(former|historical|historic|ancient|defunct|medieval)\b/i.test(r.desc || '') || CITYLIKE.test(r.desc || ''))) continue;
   const today = uniq(String(r.today || '').split(' ').filter((cc) => countryBy2.has(cc)));
-  const ccs = today.length ? today : r.capcc && countryBy2.has(r.capcc) ? [r.capcc] : [];
+  const c = clio.get(r.s);
+  // Cliopatria's countries of today (core first) for a state Wikidata places
+  // nowhere.
+  const clioCcs = (c?.ccs || []).filter((cc) => countryBy2.has(cc));
+  const wdCcs = today.length ? today : r.capcc && countryBy2.has(r.capcc) ? [r.capcc] : [];
+  const ccs = wdCcs.length ? wdCcs : clioCcs;
   const at = pointOf(r.coord);
-  let conts = uniq([...String(r.conts || '').split(' ').flatMap((q) => CONTINENT_QS[q] || []), ...contsOfCountries(ccs)]);
+  let conts = uniq([...String(r.conts || '').split(' ').flatMap((q) => CONTINENT_QS[q] || []), ...contsOfCountries(wdCcs)]);
   // Wikidata files some Asian states under "Insular Oceania" (Taiwan under the Qing):
   // keep Oceania only where the place or its country today really is there.
   if (at && conts.includes('OC') && !contsOfCountries(ccs).includes('OC') && !contsOfPoint(at).includes('OC')) conts = conts.filter((c) => c !== 'OC');
   if (!conts.length) conts = contsOfPoint(at);
-  const start = yearOf(r.start);
-  const end = yearOf(r.end);
+  if (!conts.length) conts = contsOfCountries(clioCcs);
+  if (STATE_CONTINENTS[name]) conts = uniq([...conts, ...STATE_CONTINENTS[name].split(' ')]);
+  const start = wdOrClio(yearOf(r.start), c?.from);
+  const end = wdOrClio(yearOf(r.end), clioEnd(c));
+  if (c && (yearOf(r.start) == null || yearOf(r.end) == null)) clioDated++;
   const years = span(start, end);
   let desc = r.desc ? shortDesc(r.desc) : 'former country';
   if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
   const tags = [];
-  if (String(r.types || '').split(' ').some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name)) tags.push('empire');
+  if (String(r.types || '').split(' ').some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
   const aliases = uniq([...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)]
-    .filter((a) => okAlias(a, name) && !todayKeys.has(key(a)))).slice(0, 12);
+    .filter((a) => okAlias(a, name) && !todayKeys.has(key(a))).slice(0, 12)
+    .concat((FORMER_NAMES[name] || []).filter((a) => key(a) !== key(name))));
   states.push([name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc]);
 }
+
+// States only Cliopatria has. Its Wikidata links also name peoples, cities,
+// parties and periods for some shapes, so only these kinds of item count:
+// civilizations, archaeological cultures, peoples of the past (the Huns),
+// kingdoms, Egyptian dynasties, leagues, confederations, colonies,
+// federations, empires, principalities, military orders and dynasties.
+const CLIO_TYPES = new Set(['Q8432', 'Q465299', 'Q4204501', 'Q417175', 'Q11876947', 'Q1778834', 'Q170156', 'Q133156',
+  'Q43702', 'Q48349', 'Q208500', 'Q474717', 'Q164950', 'Q3024240', 'Q1250464']);
+const stateKeys = new Map();
+const addStateKeys = (row, i) => {
+  for (const n of [row[0], ...(row[1] ? row[1].split('|') : [])]) if (!stateKeys.has(key(n))) stateKeys.set(key(n), i);
+};
+states.forEach(addStateKeys);
+let clioAdded = 0;
+let clioMerged = 0;
+for (const r of readRaw('clio-details-')) {
+  const c = clio.get(r.s);
+  if (!c || seenStates.has(r.s) || c.to >= 2024) continue;
+  seenStates.add(r.s);
+  const label = tidy(r.label);
+  const types = String(r.types || '').match(/Q\d+/g) || [];
+  const extra = CLIO_STATES[label];
+  if (extra?.skip) continue;
+  if (!extra && (!types.some((t) => CLIO_TYPES.has(t)) || /^House of /.test(label) || types.includes('Q5'))) continue;
+  // Listed under Wikidata's name; Cliopatria's are aliases ("Khazaria" for the
+  // Khazars). Its names in brackets are groups of states.
+  const own = c.names.filter((n) => !/[()]/.test(n) && !/^House of /.test(n));
+  const name = extra?.name || label;
+  if (!isLatin(name) || todayKeys.has(key(name))) continue;
+  const names = uniq([name, label, ...own, ...(extra?.aliases || [])]);
+  // A state the lists already have under one of these names in the same
+  // centuries, or that a hand entry names: these names become its aliases.
+  // (The Etruscans are not the Kingdom of Etruria of 1801.)
+  const overlaps = (i) => {
+    const [, , , s0, e0] = states[i];
+    return (s0 == null || s0 <= c.to + 100) && (e0 == null || e0 >= c.from - 100);
+  };
+  const same = extra?.same ?? names.map((n) => stateKeys.get(key(n))).find((i) => i != null && overlaps(i));
+  const sameIndex = typeof same === 'string' ? stateKeys.get(key(same)) : same;
+  if (extra?.same && sameIndex == null) throw new Error(`CLIO_STATES: no state named ${extra.same}`);
+  if (sameIndex != null) {
+    const row = states[sameIndex];
+    const have = new Set([row[0], ...(row[1] ? row[1].split('|') : [])].map(key));
+    const add = names.filter((n) => okAlias(n, row[0]) && !have.has(key(n)) && !todayKeys.has(key(n)));
+    if (add.length) row[1] = [...(row[1] ? row[1].split('|') : []), ...add].join('|');
+    // As well known as the better known of the two (the Hittites, filed by
+    // Wikidata as a people, have more articles than Hatti).
+    row[7] = Math.max(row[7], fameOf(r.sl));
+    // A state Wikidata places nowhere takes Cliopatria's countries.
+    const clioCcs = c.ccs.filter((cc) => countryBy2.has(cc));
+    if (!row[5]) row[5] = clioCcs.join(' ');
+    if (!row[6]) row[6] = contsOfCountries(clioCcs).join(' ');
+    addStateKeys(row, sameIndex);
+    clioMerged++;
+    continue;
+  }
+  const today = uniq(String(r.today || '').split(' ').filter((cc) => countryBy2.has(cc)));
+  const ccs = today.length ? today : c.ccs.filter((cc) => countryBy2.has(cc));
+  let conts = uniq([...String(r.conts || '').split(' ').flatMap((q) => CONTINENT_QS[q] || []), ...contsOfCountries(ccs)]);
+  if (!conts.length) conts = contsOfPoint({ lat: c.lat, lon: c.lon });
+  if (STATE_CONTINENTS[name]) conts = uniq([...conts, ...STATE_CONTINENTS[name].split(' ')]);
+  const start = wdOrClio(yearOf(r.start), c.from);
+  const end = wdOrClio(yearOf(r.end), c.to);
+  const years = span(start, end);
+  let desc = extra?.desc || (r.desc ? shortDesc(r.desc) : 'former state');
+  if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
+  const tags = [];
+  if (types.some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
+  // "Minoan civilization" is also typed "Minoans" and "Minoan".
+  const stems = names.flatMap((n) => {
+    const m = /^(\p{L}+) (?:civili[sz]ation|culture)$/iu.exec(n);
+    return m ? [m[1], /s$/.test(m[1]) ? m[1] : `${m[1]}s`] : [];
+  });
+  const aliases = uniq([...names, ...stems, ...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)])
+    .filter((a) => okAlias(a, name) && !/[()]/.test(a) && !todayKeys.has(key(a))).slice(0, 12);
+  const row = [name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc];
+  addStateKeys(row, states.length);
+  states.push(row);
+  clioAdded++;
+}
+console.log(`Cliopatria: ${clioDated} states dated, ${clioAdded} states added, ${clioMerged} merged as aliases`);
 
 // ------------------------------------------------------- ancient and heritage
 // Living cities that Wikidata also files as ancient sites (Cairo, Calais): still
@@ -224,43 +352,177 @@ for (const row of cities.rows) {
     if (row[4] >= 100000) bigCity.add(`*:${key(label)}`);
   }
 }
+// Every name of a town of 10,000+, by country and name.
+const cityLabels = new Map();
+for (const row of cities.rows) {
+  if (row[4] < 10000 && !(row[8] & 1)) continue;
+  const labels = [row[0], ...(row[1] ? row[1].split('|') : [])];
+  const names = labels.filter((l) => isLatin(l) && /^\p{Lu}/u.test(l)).slice(0, 6);
+  for (const label of labels) if (!cityLabels.has(`${row[2]}:${key(label)}`)) cityLabels.set(`${row[2]}:${key(label)}`, names);
+}
 const ADMIN_AREA = /\b(Prefecture|Oblast|Governorate|Voivodeship|Okrug)\b|\b(Region|Province|District|Department|County|Municipality)$/;
 const pacific = (p) => p && (p.lon < -125 || p.lon > 165) && p.lat < 50 && p.lat > -60;
 // A World Heritage Site that Wikidata doesn't file as archaeological but
 // describes as ancient (the Acropolis, the Parthenon, the Pantheon) is one.
 const NOT_ANCIENT_TEXT = /\b(national park|memorial)\b/i;
-const ANCIENT_TEXT = /\b(ancient|archaeological|ruins?|prehistoric|neolithic|bronze age|iron age|hellenistic|etruscan|acropolis|BCE)\b|\bRoman\b(?![- ]Catholic)/i;
+const ANCIENT_TEXT = /\b(ancient|archaeological|ruins?|prehistoric|neolithic|paleolithic|palaeolithic|mesolithic|bronze age|iron age|hellenistic|etruscan|acropolis|megalith(?:ic)?|petroglyphs?|cave paintings?|rock art|BCE)\b|\bRoman\b(?![- ]Catholic)/i;
+// The everyday short name inside a listing's official one: "Archaeological Site
+// of Delphi" is Delphi, "Yosemite National Park" Yosemite, "Historic Centre of
+// Florence" Florence, "Rock-Hewn Churches, Lalibela" Lalibela.
+const SITE_PREFIX = /^(?:the )?(?:Archaeological (?:Sites?|Zone|Ensemble|Area|Park|Complex) of|Ancient (?:City|Town) of|Historic (?:Centre|Center|City|Town|Area|Quarter|District|Monuments|Ensemble|Inner City) of|Historic Monuments of Ancient|Old (?:City|Town) of|Old and New Towns of|Medieval (?:City|Town) of|(?:Historic )?Fortified City of|Walled City of|Medina of|Cultural Landscape of|Historic Town of|(?:Maya |Mayan |Roman |Greek |Inca )?Ruins of|Pre-Hispanic (?:City|Town) of|Caves? of|Site of) (?:the )?/i;
+const SITE_SUFFIX = / (?:National Park|National Historical Park|Historical Park|National Monument|Archaeological (?:Site|Zone|Park|Complex)|Historic (?:Centre|Center|District|Site)|Old Town|Group of Monuments|World Heritage Site)$/i;
+// The town in "Rock-Hewn Churches, Lalibela" or "Monolithic churches in
+// Lalibela": not the region in "Eumeneia, Phrygia", "Olympus in Lycia" or
+// "Mint of Aphrodisias, Caria" (one name before it, or a coin mint's label),
+// nor a past state's name.
+function placeAfter(m) {
+  if (!m) return null;
+  const [, front, place] = m;
+  if (!/ /.test(front) || /^Mint of /i.test(front) || stateKeys.has(key(place))) return null;
+  return place;
+}
+function siteShortNames(name) {
+  const out = [];
+  let cur = [name];
+  for (let pass = 0; pass < 3 && cur.length; pass++) {
+    const next = [];
+    for (const n of cur) {
+      const forms = [
+        n.replace(/ \([^)]*\)$/, ''),
+        n.replace(SITE_PREFIX, ''),
+        n.replace(SITE_SUFFIX, ''),
+        n.replace(/ (?:and|with) (?:the |its )?(?:[A-Z]|rock|nec|ass|sur|rel).+$/i, ''),
+        n.replace(/^Ancient /, ''),
+        n.replace(/: .*$/, ''),
+        placeAfter(/^(.+), ((?:[A-Z][\p{L}'’.-]+)(?: [A-Z][\p{L}'’.-]+){0,2})$/u.exec(n)),
+      ];
+      for (const f of forms) {
+        if (f && f !== n && f.length >= 4 && !out.includes(f) && !todayKeys.has(key(f))) {
+          out.push(f);
+          next.push(f);
+        }
+      }
+    }
+    cur = next;
+  }
+  return out;
+}
+// The place a monument stands in, accepted when typed but never used to merge
+// entries: "Monolithic churches in Lalibela" is Lalibela, "Cathedral of
+// Santiago de Compostela" Santiago de Compostela (a town people know it by).
+const PLACE_IN = / in ((?:[A-Z][\p{L}'’.-]+)(?: (?:de |del |la |of )?[A-Z][\p{L}'’.-]+){0,3})$/u;
+const CITY_CATHEDRAL = /^(?:(?:Cathedral|Basilica|Old Cathedral) of (.+)|(.+?) (?:Cathedral|Minster|Basilica))$/;
+function placeNames(n, ccs) {
+  const out = [];
+  const isTown = (t) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(t)}`));
+  const m0 = PLACE_IN.exec(n);
+  const inPlace = m0 && (isTown(m0[1]) ? m0[1] : placeAfter([m0[0], n.slice(0, m0.index), m0[1]]));
+  if (inPlace) out.push(inPlace);
+  const m = CITY_CATHEDRAL.exec(n);
+  const city = m && (m[1] || m[2]);
+  if (city && isTown(city)) out.push(city);
+  return out;
+}
+// Wikidata files some listings by a part with a bare name ("Old Town"): the
+// entry takes its fuller name ("Old Town of Edinburgh").
+const GENERIC_SITE = /^(?:the )?(?:Old Town|New Town|Old City|Historic (?:Centre|Center)|Medina|Old Quarter|Upper Town|Lower Town)$/i;
+const extraSiteTags = new Map(readRaw('sites-extra-').map((r) => [r.s, EXTRA_SITES[r.title]]));
+const builtIn = new Map(readRaw('sites-inception-').map((r) => [r.s, yearOf(r.start)]));
 const sites = new Map();
-for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details-', 'whs'], ['heritagex-details-', 'whs']]) {
+for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details-', 'whs'], ['heritagex-details-', 'whs'], ['sitesx-details-', null]]) {
   for (const r of readRaw(prefix)) {
+    const given = tag ? [tag] : String(extraSiteTags.get(r.s) || '').split(' ').filter(Boolean);
     const cur = sites.get(r.s);
     if (cur) {
-      cur.tags.add(tag);
+      for (const t of given) cur.tags.add(t);
       continue;
     }
-    const name = tidy(r.label);
+    const alts = String(r.alts || '').split('|').map(tidy).filter(Boolean);
+    let name = tidy(r.label);
+    if (GENERIC_SITE.test(name)) {
+      name = alts.find((a) => !GENERIC_SITE.test(a) && /(?: of |, )[A-Z]/.test(a) && a.length <= 64 && isLatin(a));
+      if (!name) continue;
+    }
     if (!isLatin(name) || name.length > 64 || /^Q\d+$/.test(name) || ADMIN_AREA.test(name) || /^[a-z]/.test(name)) continue;
     // Not a country's own name ("Australia"), Vatican City aside.
     if (SITE_EXCLUDE.includes(name) || (todayKeys.has(key(name)) && name !== 'Vatican City')) continue;
-    const ccs = uniq(String(r.ccs || '').split(' ').filter((cc) => countryBy2.has(cc)));
+    let ccs = uniq(String(r.ccs || '').split(' ').filter((cc) => countryBy2.has(cc)));
+    // Corrections by hand (history-extras.mjs), by name or "name@country".
+    const fix = EXTRA_SITE_FIXES[`${name}@${ccs[0] || ''}`] || EXTRA_SITE_FIXES[name] || {};
+    if (fix.ccs) ccs = fix.ccs.split(' ');
     const p = pointOf(r.coord);
     let conts = uniq(ccs.flatMap((cc) => (p ? cityContinents(countryConts, cc, p.lat, p.lon) : countryBy2.get(cc)?.continents || [])));
     if (!conts.length) conts = contsOfPoint(p);
     // French Polynesia is not in Europe, whatever its country.
     if (pacific(p) && !conts.includes('OC')) conts = ['OC'];
-    const living = (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(name)}`)) || todayKeys.has(key(name));
-    const fame = Math.max(1, fameOf(r.sl) - (living ? 35 : 0));
-    const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...String(r.alts || '').split('|').map(tidy), name.replace(/ \([^)]*\)$/, '')]
-      .filter((a) => a && okAlias(a, name))).slice(0, 10);
-    const tags = new Set([tag]);
-    if (ANCIENT_TEXT.test(r.desc || '') && !NOT_ANCIENT_TEXT.test(r.desc || '')) tags.add('ancient');
-    sites.set(r.s, { name, aliases, tags, ccs, conts, fame, desc: r.desc ? shortDesc(r.desc) : '' });
+    const short = siteShortNames(name);
+    // Short names hidden in its other names ("Historic Fortified City of
+    // Carcassonne"), and the place it stands in: accepted, not merged on.
+    const typed = uniq([
+      ...alts.filter((a) => SITE_PREFIX.test(a) || /, [A-Z]/.test(a)).flatMap(siteShortNames),
+      ...[name, ...alts].flatMap((n) => placeNames(n, ccs)),
+    ]).filter((f) => f.length >= 4 && f !== name && !short.includes(f) && !todayKeys.has(key(f)));
+    // A listing named after its town is typed as the town is: "Historic
+    // Centre of Brugge" is Bruges, "Medina of Marrakech" Marrakesh.
+    for (const n of [...short, ...typed]) {
+      for (const cc of ccs) {
+        const town = cityLabels.get(`${cc}:${key(n)}`);
+        if (town) for (const t of town) if (t !== name && !typed.includes(t) && !short.includes(t)) typed.push(t);
+      }
+    }
+    // A town people live in today, under its own name or a listing of its old
+    // centre ("Historic Centre of Florence"). Not "Maya Ruins of Tulum".
+    const ruins = /\b(?:Ruins?|Archaeological|Ancient|Necropolis|Temple|Amphitheatre|Pyramids?)\b/i.test(name);
+    const living = [name, ...(ruins ? [] : short)].some((n) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(n)}`)));
+    const desc = r.desc || '';
+    const tags = new Set([...given, ...String(fix.tags || '').split(' ').filter(Boolean)]);
+    if (ANCIENT_TEXT.test(desc) && !NOT_ANCIENT_TEXT.test(desc)) tags.add('ancient');
+    // Built or founded before 500 AD (the Aqueduct of Segovia, the Great Wall):
+    // ancient, unless it is a living town.
+    const built = builtIn.get(r.s);
+    if (built != null && built < 500 && !living && !NOT_ANCIENT_TEXT.test(desc)) tags.add('ancient');
+    const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...(EXTRA_SITE_ALIASES[name] || []), ...(fix.aliases || []), ...short, ...typed,
+      ...alts].filter((a) => a && okAlias(a, name) && !GENERIC_SITE.test(a)));
+    sites.set(r.s, { name, aliases, short, tags, ccs, conts, sl: +r.sl, living, desc: desc ? shortDesc(desc) : '', ancientText: ANCIENT_TEXT.test(desc) || /\bancient\b/.test(fix.tags || '') });
   }
 }
-const siteRows = [...sites.values()].map((s) => {
+// One entry per place: a city's own entry and its World Heritage listing, or a
+// listing whose short name is another entry's name in the same country
+// ("Archaeological Site of Delphi" and Delphi), become one.
+const sameCountry = (a, b) => (!a.ccs.length && !b.ccs.length) || a.ccs.some((cc) => b.ccs.includes(cc));
+const byName = new Map();
+for (const site of sites.values()) {
+  const k = key(site.name);
+  if (!byName.has(k)) byName.set(k, []);
+  byName.get(k).push(site);
+}
+const gone = new Set();
+const ordered = [...sites.values()].sort((a, b) => b.sl - a.sl);
+for (const b of ordered) {
+  if (gone.has(b)) continue;
+  for (const k of [key(b.name), ...b.short.map(key)]) {
+    const a = (byName.get(k) || []).find((x) => x !== b && !gone.has(x) && sameCountry(x, b));
+    if (!a) continue;
+    // The entry under the short (or better-known) name stays.
+    const [keep, drop] = key(a.name) === k && key(b.name) !== k ? [a, b] : a.sl >= b.sl ? [a, b] : [b, a];
+    for (const t of drop.tags) keep.tags.add(t);
+    keep.aliases = uniq([...keep.aliases, drop.name, ...drop.aliases].filter((x) => key(x) !== key(keep.name)));
+    keep.sl = Math.max(keep.sl, drop.sl);
+    keep.ancientText ||= drop.ancientText;
+    if (!keep.desc) keep.desc = drop.desc;
+    gone.add(drop);
+    if (drop === b) break;
+  }
+}
+const siteRows = [...sites.values()].filter((s) => !gone.has(s)).map((s) => {
+  // Living cities that Wikidata also files as ancient sites (Cairo, Calais):
+  // still accepted, but ranked as if far less known, so ruins lead the lists.
+  // Less so when the entry itself is about the ancient city (Tyre, Byblos).
+  const penalty = s.living && s.tags.has('ancient') ? (s.ancientText ? 15 : 35) : 0;
+  const fame = Math.max(1, fameOf(s.sl) - penalty);
   const where = s.ccs.slice(0, 2).map((cc) => countryBy2.get(cc)?.name).filter(Boolean).join(', ');
   const fallback = s.tags.has('ancient') ? `ancient site${where ? ` in ${where}` : ''}` : `World Heritage Site${where ? ` in ${where}` : ''}`;
-  return [s.name, s.aliases.join('|'), [...s.tags].sort().join(' '), s.ccs.join(' '), s.conts.join(' '), s.fame, s.desc || fallback];
+  return [s.name, s.aliases.slice(0, 12).join('|'), [...s.tags].sort().join(' '), s.ccs.join(' '), s.conts.join(' '), fame, s.desc || fallback];
 });
 
 // ------------------------------------------------------------- country tags
@@ -302,7 +564,7 @@ if (missing.length) console.warn(`Olympic cities not found: ${missing.join(', ')
 
 // Former capitals: cities that used to be a country's capital and aren't one now.
 let formerCount = 0;
-for (const r of readRaw('former-capitals-')) {
+for (const r of [...readRaw('former-capitals-'), ...FORMER_CAPITALS_EXTRA.map(([label, cc]) => ({ label, cc }))]) {
   const row = findCity(r.label, r.cc);
   if (!row || row[8] & 1) continue; // gone, or still a national capital
   if (tagCity(row[0], row[2], 'formercap')) formerCount++;

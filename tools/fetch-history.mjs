@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { HERITAGE_LANDMARKS } from './history-lists.mjs';
+import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_STATES } from './history-extras.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const out = arg('--out');
@@ -85,14 +86,15 @@ export const POSITIONS = {
   inca: ['Q165948'],
   caliph: ['Q65997'],
 };
-// Occupations (P106) and awards (P166), with filters that keep the lists to
-// people with some fame and a historical bent.
+// Occupations (P106) and awards (P166), with a floor on fame. Any era: the
+// builder keeps a modern person in a role only when their own description
+// says so (Dalí the painter, not a pop star who also paints).
 export const GROUPS = {
   explorer: { prop: 'P106', item: 'Q11900058', minLinks: 4 },
-  composer: { prop: 'P106', item: 'Q36834', minLinks: 8, bornBefore: 1900 },
-  painter: { prop: 'P106', item: 'Q1028181', minLinks: 8, bornBefore: 1900 },
-  philosopher: { prop: 'P106', item: 'Q4964182', minLinks: 8, bornBefore: 1800 },
-  inventor: { prop: 'P106', item: 'Q205375', minLinks: 6, bornBefore: 1950 },
+  composer: { prop: 'P106', item: 'Q36834', minLinks: 8 },
+  painter: { prop: 'P106', item: 'Q1028181', minLinks: 8 },
+  philosopher: { prop: 'P106', item: 'Q4964182', minLinks: 8 },
+  inventor: { prop: 'P106', item: 'Q205375', minLinks: 6 },
   nobelpeace: { prop: 'P166', item: 'Q35637', minLinks: 1 },
   nobelphysics: { prop: 'P166', item: 'Q38104', minLinks: 1 },
   nobellit: { prop: 'P166', item: 'Q37922', minLinks: 1 },
@@ -103,13 +105,13 @@ const roleRows = [
   ...fetchTo('people-positions', `
 SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${positionValues} }
-  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+  ?p p:P39/ps:P39 ?pos ; wdt:P31 wd:Q5 .
 }`),
 ];
 for (const [role, g] of Object.entries(GROUPS)) {
   const rows = fetchTo(`people-${role}`, `
 SELECT DISTINCT ?p WHERE {
-  ?p wdt:${g.prop} wd:${g.item} ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?sl .
+  ?p p:${g.prop}/ps:${g.prop} wd:${g.item} ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?sl .
   FILTER(?sl >= ${g.minLinks})
   ${g.bornBefore ? `?p wdt:P569 ?born . FILTER(YEAR(?born) < ${g.bornBefore})` : ''}
 }`);
@@ -150,7 +152,7 @@ const extraValues = Object.entries(EXTRA_POSITIONS).flatMap(([role, list]) => li
 roleRows.push(...fetchTo('people-positions-2', `
 SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${extraValues} }
-  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+  ?p p:P39/ps:P39 ?pos ; wdt:P31 wd:Q5 .
 }`));
 // Offices Wikidata files some holders under instead: Bismarck as "Imperial
 // chancellor", the Weimar chancellors, the last Western emperors, the Kings of
@@ -168,8 +170,17 @@ const extraValues3 = Object.entries(EXTRA_POSITIONS_3).flatMap(([role, list]) =>
 roleRows.push(...fetchTo('people-positions-3', `
 SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${extraValues3} }
-  ?p wdt:P39 ?pos ; wdt:P31 wd:Q5 .
+  ?p p:P39/ps:P39 ?pos ; wdt:P31 wd:Q5 .
 }`));
+// Famous people the lists above miss (Julius Caesar, astronauts), by English
+// Wikipedia title.
+const byTitle = (name, titles) => fetchTo(name, `
+SELECT ?s ?title WHERE {
+  VALUES ?title { ${titles.map((t) => `"${t.replace(/"/g, '\\"')}"@en`).join(' ')} }
+  ?a schema:about ?s ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
+}`);
+const peopleExtra = byTitle(`people-extra-${Object.keys(EXTRA_PEOPLE).length}`, Object.keys(EXTRA_PEOPLE));
+for (const r of peopleExtra) for (const role of EXTRA_PEOPLE[r.title].split(' ')) roleRows.push({ p: r.s, role });
 fillMissing('people', roleRows.map((r) => r.p), personDetails, CHUNK);
 
 function personDetails(name, part) {
@@ -205,7 +216,17 @@ const STATE_CHUNK = 150;
 for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
   stateDetails(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, stateIds.slice(i, i + STATE_CHUNK));
 }
-fillMissing('states', stateIds, stateDetails, STATE_CHUNK);
+const statesExtra = byTitle(`states-extra-${Object.keys(EXTRA_STATES).length}`, Object.keys(EXTRA_STATES));
+fillMissing('states', [...stateIds, ...statesExtra.map((r) => r.s)], stateDetails, STATE_CHUNK);
+// States on Cliopatria's maps that the lists above miss (the Hittites, the
+// Etruscans). tools/cliopatria.mjs writes cliopatria.json into this folder;
+// tools/build-history.mjs gives these states Cliopatria's dates.
+const clioFile = path.join(out, 'cliopatria.json');
+if (fs.existsSync(clioFile)) {
+  const known = new Set([...stateIds, ...statesExtra.map((r) => r.s)]);
+  const wanted = JSON.parse(fs.readFileSync(clioFile, 'utf8')).polities.filter((p) => p.to < 2024 && !known.has(p.q)).map((p) => p.q);
+  fillMissing('clio', wanted, stateDetails, STATE_CHUNK);
+}
 function stateDetails(name, ids) {
   const part = ids.map((id) => `wd:${id}`).join(' ');
   return fetchTo(name, `
@@ -277,6 +298,21 @@ for (let i = 0; i < extraHeritage.length; i += CHUNK) {
   placeDetails(`heritagex-details-${String(i / CHUNK).padStart(3, '0')}`, extraHeritage.slice(i, i + CHUNK));
 }
 fillMissing('heritagex', extraHeritage, placeDetails, CHUNK);
+// Famous places the lists above miss (the Lighthouse of Alexandria), by title.
+const sitesExtra = byTitle(`sites-extra-${Object.keys(EXTRA_SITES).length}`, Object.keys(EXTRA_SITES));
+fillMissing('sitesx', sitesExtra.map((r) => r.s), placeDetails, CHUNK);
+// When each place was built or founded: anything from before 500 AD is ancient,
+// whatever its one-line description says (the Aqueduct of Segovia).
+const allSites = [...new Set([...ancient, ...heritage].map((r) => r.s).concat(extraHeritage, sitesExtra.map((r) => r.s)))].sort();
+const INCEPTION_CHUNK = 1500;
+for (let i = 0; i < allSites.length; i += INCEPTION_CHUNK) {
+  const part = allSites.slice(i, i + INCEPTION_CHUNK);
+  fetchTo(`sites-inception-${part[0]}-${part.length}`, `
+SELECT ?s (MIN(?i) AS ?start) WHERE {
+  VALUES ?s { ${part.map((id) => `wd:${id}`).join(' ')} }
+  ?s wdt:P571|wdt:P580 ?i .
+} GROUP BY ?s`);
+}
 
 // Cities that used to be the capital of a country (current or former). Split by
 // kind of country, and without labels for the countries, to stay under the

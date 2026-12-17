@@ -97,6 +97,17 @@ const MANUAL_COUNTRY_ALIASES = {
   VCT: ['Saint Vincent', 'Grenadines'],
   STP: ['Sao Tome'],
   CAF: ['CAR'],
+  // Names they had in the 1900s: "Rhodesia" is Zimbabwe today.
+  ZWE: ['Rhodesia', 'Southern Rhodesia'],
+  ZMB: ['Northern Rhodesia'],
+  MWI: ['Nyasaland'],
+  GHA: ['Gold Coast'],
+  BFA: ['Upper Volta'],
+  BEN: ['Dahomey'],
+  LSO: ['Basutoland'],
+  BWA: ['Bechuanaland'],
+  SWZ: ['Swaziland'],
+  ETH: ['Abyssinia'],
   PNG: ['PNG'],
   SLB: ['Solomons'],
   GMB: ['The Gambia'],
@@ -439,6 +450,7 @@ const MANUAL_CITY_ALIASES = {
   'BD:Dhaka': ['Dacca'],
   'MM:Nay Pyi Taw': ['Naypyidaw', 'Naypyitaw', 'Nay Pyi Daw'],
   'GB:London': ['London Town'],
+  'FR:Chamonix-Mont-Blanc': ['Chamonix'],
 };
 const capitalNames = new Map(); // cc -> Set of capital keys
 for (const c of countries) capitalNames.set(c.a2, new Set(c.capital.map(key)));
@@ -457,6 +469,11 @@ const capitalSeen = new Map();
 const stateCapitalSeen = new Map();
 for (const c of gnCities) {
   const cc = c.countrycode;
+  // GeoNames calls some Japanese cities "Nara-shi": the city is Nara.
+  if (cc === 'JP' && /-shi$/.test(c.name)) {
+    c.alternatenames = [...(c.alternatenames || []), c.name];
+    c.name = c.name.replace(/-shi$/, '');
+  }
   const pop = c.population || 0;
   const k = key(c.name);
   const nep = nePlaceByGn.get(c.geonameid);

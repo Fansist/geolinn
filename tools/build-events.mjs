@@ -11,7 +11,9 @@ import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
-import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS } from './event-lists.mjs';
+import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS } from './event-lists.mjs';
+import { EXTRA_EVENTS } from './history-extras.mjs';
+import { loadCountryAt } from './country-at.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -27,6 +29,7 @@ const countries = JSON.parse(fs.readFileSync(path.join(dataDir, 'countries.json'
 const countryBy2 = new Map(countries.map((c) => [c.a2, c]));
 const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
 const qid = (t) => t.replace(/^.*\//, '');
+const countryAt = loadCountryAt(arg('--ne') || path.join(rawDir, '..', 'ne', 'ne_10m_admin_0_countries.geojson'));
 
 // Which download lists each event is on.
 const groupsOf = new Map();
@@ -37,6 +40,8 @@ for (const g of [...EVENT_GROUPS.map(([group]) => group), 'partof', 'famous']) {
   }
 }
 const excludedClasses = new Set(readRaw('events-excluded-classes.json').map((r) => qid(r.t)));
+// Added or corrected by hand (tools/history-extras.mjs), by Wikidata item.
+const extras = new Map(readRaw('events-list-extra-').map((r) => [r.s, { title: r.title, ...EXTRA_EVENTS[r.title] }]));
 
 // Direct types that add a tag.
 const TYPE_TAGS = {
@@ -117,10 +122,13 @@ const EXTRA_ALIASES = {
   '1918–1920 flu pandemic': ['Spanish flu'],
   'United States Declaration of Independence': ['Declaration of Independence'],
   'Eruption of Mount Vesuvius in 79': ['Pompeii', 'Destruction of Pompeii'],
+  '2004 Indian Ocean earthquake': ['Boxing Day tsunami', '2004 tsunami', 'Indian Ocean tsunami'],
+  'October Revolution': ['Storming of the Winter Palace', 'Bolshevik Revolution'],
+  'Bay of Pigs invasion': ['Bay of Pigs', 'Bay of Pigs Invasion'],
 };
 
 const ORDINALS = /^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth|1st|2nd|3rd|\d+th) /;
-function eventAliases(name, kind) {
+function eventAliases(name, kind, tags) {
   const out = [];
   const bare = name.replace(/ \([^)]*\)$/, '');
   if (bare !== name) out.push(bare);
@@ -150,18 +158,54 @@ function eventAliases(name, kind) {
   // "Spanish flu pandemic" is the Spanish flu.
   const sick = /^(.*[A-Z].{3,}) (pandemic|epidemic|outbreak)$/.exec(bare);
   if (sick) out.push(sick[1]);
+  // "Eruption of Mount Vesuvius in 79" is also the eruption of Mount Vesuvius.
+  const inYear = /^(.+) in -?\d+(?: BCE?| AD)?$/.exec(core);
+  if (inYear && /^(Eruption|Siege|Battle|Sack|Fall|Burning) of /.test(inYear[1])) out.push(inYear[1]);
+  // "2010 eruptions of Eyjafjallajökull".
+  const erupts = /^(?:\d{3,4} )?eruptions of (.{4,})$/i.exec(bare);
+  if (erupts) out.push(erupts[1], `Eruption of ${erupts[1]}`);
+  // "2004 Indian Ocean earthquake", tagged a tsunami, is the 2004 Indian Ocean tsunami too.
+  if (/ earthquake$/i.test(bare) && tags?.has('tsunami')) out.push(bare.replace(/ earthquake$/i, ' tsunami'));
+  // "2004 Indian Ocean earthquake and tsunami" is the 2004 Indian Ocean tsunami too.
+  const quake = /^(.+) earthquake and tsunami$/i.exec(bare);
+  if (quake) {
+    out.push(`${quake[1]} tsunami`, `${quake[1]} earthquake`);
+    const undated = quake[1].replace(/^\d{3,4} /, '');
+    if (undated !== quake[1]) out.push(`${undated} tsunami`, `${undated} earthquake`);
+  }
+  // "Eighth Russo-Turkish War" is a Russo-Turkish War; "Social War of 91-87 BCE",
+  // "Russo-Turkish War of 1806-1812" the Social War, a Russo-Turkish War.
+  if (kind === 'war') {
+    const plain = bare.replace(ORDINALS, '');
+    if (plain !== bare && plain.length >= 6) out.push(plain, plain.replace(/\b([Ww])ar$/, '$1ars'));
+    const ofYears = /^(.{4,}?) of (?:\d{1,4}(?:\s?(?:BCE?|AD))?(?:\s?[–-]\s?\d{1,4})?(?:\s?(?:BCE?|AD))?)$/.exec(bare);
+    if (ofYears) out.push(ofYears[1]);
+  }
+  // "Battles of Lexington and Concord": the Battle of Lexington, of Concord.
+  const pair = /^Battles of (.+?) and (.+)$/.exec(bare);
+  if (pair) out.push(`Battle of ${pair[1]}`, `Battle of ${pair[2]}`, pair[1]);
+  // "Murder of John Lennon" is called his assassination too, and the reverse.
+  const killed = /^(?:Murder|Killing|Assassination|Death) of (.{4,})$/.exec(bare);
+  if (killed) out.push(`Assassination of ${killed[1]}`, `Murder of ${killed[1]}`, `Death of ${killed[1]}`);
+  // "1973 Chilean coup d'état" is the Chilean coup.
+  const coup = /^(?:\d{4} )?(.{3,}?) coup(?: d['’]état)?$/i.exec(bare);
+  if (coup) out.push(`${coup[1]} coup`, `${coup[1]} coup d'état`);
   out.push(...(EXTRA_ALIASES[name] || []));
   return out;
 }
 
 const rows = [];
 const seen = new Set();
+const leftOut = [];
+const warTagOf = new Map(); // row -> the tag its own battles carry (World War II: ww2)
 const skipped = { atrocity: 0, recent: 0, name: 0, nodetail: 0 };
 for (const r of readRaw('events-details-')) {
   if (seen.has(r.s)) continue;
   seen.add(r.s);
   const groups = groupsOf.get(r.s) || new Set();
-  let name = tidy(LABEL_FIXES[r.s] || r.label);
+  const extra = extras.get(r.s);
+  // A hand-picked item with a lowercase label ("space race") takes its Wikipedia title.
+  let name = tidy(extra?.name || (extra && /^[a-z]/.test(r.label || '') ? extra.title : null) || LABEL_FIXES[r.s] || r.label);
   // "fall of the Berlin Wall": a lowercase label that names something.
   if (/^[a-z]/.test(name) && /\s[A-Z]/.test(name)) name = name[0].toUpperCase() + name.slice(1);
   if (!isLatin(name) || name.length > 70 || /^Q\d+$/.test(name) || /^[a-z]/.test(name)) {
@@ -169,14 +213,17 @@ for (const r of readRaw('events-details-')) {
     continue;
   }
   const types = String(r.types || '').split(' ').filter(Boolean).map(qid);
-  if (types.some((t) => excludedClasses.has(t)) || ATROCITY.test(name) || ATROCITY.test(r.desc || '')) {
+  if (!extra && (types.some((t) => excludedClasses.has(t)) || ATROCITY.test(name) || ATROCITY.test(r.desc || ''))) {
     skipped.atrocity++;
+    // Kept by name, so the game can say why it doesn't count rather than
+    // that it has never heard of it.
+    if (+r.sl >= 15) leftOut.push(name);
     continue;
   }
   // Undated, but named with its year: "Fall of Mocha (2026)".
   const namedYear = /\((\d{4})\)$/.exec(name);
-  let start = yearOf(r.start) ?? yearOf(r.time) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : null);
-  const end = yearOf(r.end);
+  let start = extra?.start ?? yearOf(r.start) ?? yearOf(r.time) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : null);
+  const end = extra?.end ?? (extra?.start != null ? null : yearOf(r.end));
   if (start != null && end != null && end < start) start = end;
   // A wrecked ship's own dates run from its launch to its loss: the loss is the event.
   if (groups.has('shipwreck') && end != null) start = end;
@@ -197,38 +244,42 @@ for (const r of readRaw('events-details-')) {
   const warNamed = WAR_NAMED.test(bareName) && !SET_IN_WAR.test(bareName);
   const warLike = !notWar && (groups.has('war') || warNamed || (!military && groups.has('operation') && /\bwar\b/i.test(r.desc || '')));
   // "Battle of Athens" is a battle, whatever Wikidata files it under.
-  const kind = warLike ? 'war' : military || /^(?:Battle|Siege) of\b/.test(bareName) ? 'battle' : 'event';
-  if (kind === 'event' && groups.has('expedition') && UNIT.test(name)) {
+  const kind = extra?.kind || (warLike ? 'war' : military || /^(?:Battle|Siege) of\b/.test(bareName) ? 'battle' : 'event');
+  if (!extra && kind === 'event' && groups.has('expedition') && UNIT.test(name)) {
     skipped.name++;
     continue;
   }
-  if (kind === 'event' && groups.size === 1 && groups.has('operation') && !sinking) {
+  if (!extra && kind === 'event' && groups.size === 1 && groups.has('operation') && !sinking) {
     skipped.name++;
     continue;
   }
   // Recent political events and strikes stay out; recent wars and battles are kept.
-  if (kind !== 'war' && year != null && year >= RECENT && (political || groups.has('war') || (kind === 'battle' && !groups.has('battle') && !groups.has('invasion')))) {
+  if (!extra && kind !== 'war' && year != null && year >= RECENT && (political || groups.has('war') || (kind === 'battle' && !groups.has('battle') && !groups.has('invasion')))) {
     skipped.recent++;
     continue;
   }
-  if (Object.entries(DISASTER_CUTOFF).some(([g, y]) => groups.has(g) && !groups.has('war') && (year == null || year >= y))) {
+  if (!extra && Object.entries(DISASTER_CUTOFF).some(([g, y]) => groups.has(g) && !groups.has('war') && (year == null || year >= y))) {
     skipped.recent++;
     continue;
   }
   // A "part of the Cold War" item must at least have a date: that leaves out
   // organisations, places and people filed under it.
-  if (kind === 'event' && groups.size === 1 && groups.has('partof') && year == null) {
+  if (!extra && kind === 'event' && groups.size === 1 && groups.has('partof') && year == null) {
     skipped.nodetail++;
     continue;
   }
-  const tags = new Set([...groups].filter((g) => g !== 'partof' && g !== 'famous'));
+  const tags = new Set([...groups].filter((g) => g !== 'partof' && g !== 'famous' && g !== 'extra'));
+  for (const t of String(extra?.tags || '').split(' ')) if (t) tags.add(t);
   for (const t of String(FAMOUS_EVENTS[r.s] || '').split(' ')) if (t) tags.add(t);
   for (const t of types) if (TYPE_TAGS[t]) tags.add(TYPE_TAGS[t]);
   if (/^Siege of /.test(name)) tags.add('siege');
   if (sinking) tags.add('shipwreck');
   if (/\bnaval\b/i.test(r.desc || '') && kind === 'battle') tags.add('naval');
   if (/^Treaty of |^Peace of /.test(name)) tags.add('treaty');
-  for (const a of String(r.anc || '').split(' ')) if (ANCESTORS[a]) tags.add(ANCESTORS[a]);
+  // Every war it was part of (the query returns full addresses after the first).
+  for (const a of String(r.anc || '').split(' ').map(qid)) if (ANCESTORS[a]) tags.add(ANCESTORS[a]);
+  // A treaty that ended a war is a peace treaty.
+  if (tags.has('treaty') && /\b(peace|ended the|ending the|end(?:ed)? of the|armistice)\b/i.test(r.desc || '')) tags.add('peace');
   // Theatres of a war are part of it, whether or not Wikidata links them.
   const said = [name, ...String(r.alts || '').split('|')];
   for (const [tag, nameTest, kinds, descTest] of NAMED_TAGS) {
@@ -241,29 +292,66 @@ for (const r of readRaw('events-details-')) {
   // Where it happened, by today's countries; a location's countries only when
   // it is in one or two (not "the Caribbean Sea", in twenty).
   const located = String(r.locccs || '').split(' ').filter((cc) => countryBy2.has(cc));
-  let where = uniq(String(r.ccs || '').split(' ').filter((cc) => countryBy2.has(cc)).concat(located.length <= 2 ? located : []));
+  // A war is fought in every country it is located in; a battle in one or two.
+  let where = uniq(String(r.ccs || '').split(' ').filter((cc) => countryBy2.has(cc)).concat(located.length <= 2 || kind === 'war' ? located : []));
   // The US state of Georgia read as the country (Sherman's March to the Sea).
   if (where.includes('US') && where.includes('GE')) where = where.filter((cc) => cc !== 'GE');
   // A pandemic "in" 150 countries is just a pandemic.
   if (kind === 'event' && where.length > 12) where = [];
+  // Countries given by hand: Napoleon's invasion of Russia was fought in Russia.
+  if (extra?.ccs) where = uniq([...where, ...extra.ccs.split(' ')]);
   const p = pointOf(r.coord) || pointOf(r.loccoord);
-  let conts = uniq(where.flatMap((cc) => (p ? cityContinents(countryConts, cc, p.lat, p.lon) : countryConts.get(cc) || [])));
+  // No country on record, but a place on the map (Actium, Majuba Hill): the
+  // country there today, or the nearest coast within reach for a sea battle.
+  if (!where.length && p && kind !== 'war') {
+    const cc = countryAt(p.lon, p.lat);
+    if (cc && countryBy2.has(cc)) where = [cc];
+  }
+  let conts = uniq(where.flatMap((cc) => (p && kind !== 'war' ? cityContinents(countryConts, cc, p.lat, p.lon) : countryConts.get(cc) || [])));
   if (!conts.length) conts = contsOfPoint(p);
   // The short everyday forms first ("Waterloo", "Spanish flu"), then Wikidata's
   // own; an all-lowercase alias ("plague", "unification") is too vague to count.
-  const aliases = uniq([...eventAliases(name, kind), ...String(r.alts || '').split('|').map(tidy)])
+  const aliases = uniq([...(extra?.aliases || []), ...(extra && extra.title !== name ? [extra.title, tidy(r.label)] : []), ...eventAliases(name, kind, tags), ...String(r.alts || '').split('|').map(tidy)])
     .filter((a) => okAlias(a, name) && a.length >= 4 && /[A-Z0-9]/.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
   const when = span(start, end && end !== start ? end : null).replace(/–$/, '');
   let desc = r.desc ? shortDesc(r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
   if (when && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${when})`;
-  rows.push([name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc]);
+  const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc];
+  rows.push(row);
+  if (kind === 'war' && ANCESTORS[r.s]) warTagOf.set(row, ANCESTORS[r.s]);
+}
+
+// A war was fought wherever its battles were: World War I in France and
+// Belgium, though Wikidata only places it "in Europe".
+const battlesOf = new Map();
+for (const row of rows) {
+  if (row[2] !== 'battle') continue;
+  for (const t of row[3].split(' ')) {
+    if (!battlesOf.has(t)) battlesOf.set(t, new Set());
+    for (const cc of row[6].split(' ').filter(Boolean)) battlesOf.get(t).add(cc);
+  }
+}
+for (const [row, tag] of warTagOf) {
+  const ccs = uniq([...row[6].split(' ').filter(Boolean), ...(battlesOf.get(tag) || [])]);
+  row[6] = ccs.join(' ');
+  row[7] = uniq([...row[7].split(' ').filter(Boolean), ...ccs.flatMap((cc) => countryConts.get(cc) || [])]).join(' ');
+}
+// "Battle of Humaitá" for a siege that has no battle of that name.
+const known = new Set(rows.flatMap((r) => [r[0], ...r[1].split('|')]).map(key));
+for (const row of rows) {
+  const m = /^Siege of (.{3,})$/.exec(row[0].replace(/ \([^)]*\)$/, ''));
+  if (m && !known.has(key(`Battle of ${m[1]}`))) row[1] = [row[1], `Battle of ${m[1]}`].filter(Boolean).join('|');
 }
 rows.sort((a, b) => b[8] - a[8] || (a[0] < b[0] ? -1 : 1));
 
+// Left out on purpose (massacres, genocides, attacks on civilians): named so the
+// game can say so. Not where an answer of the same name exists.
+const excluded = uniq([...leftOut, ...EXCLUDED_FAMOUS].filter((n) => !known.has(key(n)))).sort();
 const out = {
   note: 'Generated by tools/build-events.mjs from Wikidata (CC0). Fame is from Wikipedia sitelink counts.',
   cols: ['name', 'aliases', 'kind', 'tags', 'start', 'end', 'ccs', 'conts', 'fame', 'desc'],
   rows,
+  excluded,
 };
 fs.writeFileSync(path.join(dataDir, 'events.json'), JSON.stringify(out));
 const size = fs.statSync(path.join(dataDir, 'events.json')).size;

@@ -36,7 +36,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Report a problem:** under every result and in the every-answer list. A report (the prompt, the answer, what's wrong and an optional note) is emailed to the maintainer. There's a limit of 10 reports an hour per device.
 - **Explorer's passport:** every right answer is stamped into a passport kept in your browser: a world map that fills in with the countries your answers reached, continents, collections (countries named, US states, cities, rivers, people, battles…), your latest stamps and twelve badges such as *Globetrotter*, *Time traveller*, *Fought on every continent* and *Fifty states*.
 - **Quick start:** the first visit downloads only countries, states, natural features and the prompts (about 130 KB compressed). Cities, history and events are fetched in the background, starting with whatever today's daily needs.
-- Prompts cover countries, cities, US states and cities, natural features (rivers, lakes, mountains, islands, seas, deserts and more) and history: leaders and rulers (US presidents, Roman emperors, popes, pharaohs…), famous explorers, composers, painters and Nobel winners, countries and empires that no longer exist, former colonies and Soviet republics, Olympic host cities and former capitals, ancient and World Heritage sites, and battles, wars and other events: battles of about 60 wars (World War II, the Napoleonic Wars, the Crusades, the Punic Wars…) and of each century, sieges and naval battles, wars by era and place, famous events of any kind and of each century (*Name a historical event of the 1800s*), revolutions, rebellions, coups, treaties, earthquakes, eruptions, epidemics, shipwrecks, great fires, expeditions and gold rushes, and events of the Cold War and the great revolutions. Most have hundreds or thousands of valid answers. Battles are also accepted by their place name alone (*Waterloo*, *Gettysburg*), and events by their everyday names (*D-Day*, *Spanish flu*, *Moon landing*). Countries with mostly recent battles get no "battle fought in…" prompt. Massacres, genocides, terrorist attacks and similar atrocities are never answers, and recent political events (coups, uprisings, assassinations since 2000) are left out. From day 3, every daily expedition has one history prompt. Ancient and World Heritage sites come up less often than people, lost countries and capitals, so the history slot stays varied.
+- Prompts cover countries, cities, US states and cities, natural features (rivers, lakes, mountains, islands, seas, deserts and more) and history: leaders and rulers (US presidents, Roman emperors, popes, pharaohs…), famous explorers, composers, painters and Nobel winners, countries and empires that no longer exist, former colonies and Soviet republics, Olympic host cities and former capitals, ancient and World Heritage sites, and battles, wars and other events: battles of about 60 wars (World War II, the Napoleonic Wars, the Crusades, the Punic Wars…) and of each century, sieges and naval battles, wars by era and place, famous events of any kind and of each century (*Name a historical event of the 1800s*), revolutions, rebellions, coups, treaties, earthquakes, eruptions, epidemics, shipwrecks, great fires, expeditions and gold rushes, and events of the Cold War and the great revolutions. Most have hundreds or thousands of valid answers. Battles are also accepted by their place name alone (*Waterloo*, *Gettysburg*), and events by their everyday names (*D-Day*, *Spanish flu*, *Moon landing*). Countries with mostly recent battles get no "battle fought in…" prompt. Massacres, genocides, terrorist attacks and similar atrocities are never answers, and recent political events (coups, uprisings, assassinations since 2000) are left out. From day 3, every daily expedition has one history prompt. Ancient and World Heritage sites come up less often than people, lost countries and capitals, so the history slot stays varied. Every history prompt has at least one answer most players know (its best-known answer is famous enough), and `tools/must-accept.mjs` lists famous answers each one must accept; prompts without one (*Name a battle fought in Paraguay*) are retired and never asked again. A left-out atrocity gets a message saying it's left out on purpose, not "not in the atlas".
 
 ## How rarity works
 
@@ -79,6 +79,10 @@ data/*.json                  generated atlas, prompt catalogue and world outline
 tools/build-data.mjs         builds data/ from the raw open datasets
 tools/fetch-history.mjs      downloads the raw history data from Wikidata (English names, else Wikidata's language-neutral ones)
 tools/build-history.mjs      builds data/history.json from it
+tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
+tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
+tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
+tools/country-at.mjs         which of today's countries a map point lies in
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
 tools/build-events.mjs       builds data/events.json from them
@@ -116,12 +120,15 @@ The raw datasets are not stored in the repository. To rebuild `data/`:
 
 1. Download the [geonamescache](https://pypi.org/project/geonamescache/) wheel and unzip it (it contains GeoNames `cities500.json` and friends).
 2. Download the [world-countries](https://www.npmjs.com/package/world-countries) npm package (`countries.json`).
-3. Download these GeoJSON files from [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson): `ne_10m_rivers_lake_centerlines`, `ne_10m_rivers_europe`, `ne_10m_rivers_north_america`, `ne_10m_lakes`, `ne_10m_lakes_europe`, `ne_10m_lakes_north_america`, `ne_10m_geography_regions_polys`, `ne_10m_geography_regions_points`, `ne_10m_geography_regions_elevation_points`, `ne_10m_geography_marine_polys`, `ne_10m_populated_places`, `ne_10m_admin_0_countries`, `ne_50m_admin_0_countries`.
-4. Run:
+3. Download `cliopatria.geojson.zip` from [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) and unzip it.
+4. Download these GeoJSON files from [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson): `ne_10m_rivers_lake_centerlines`, `ne_10m_rivers_europe`, `ne_10m_rivers_north_america`, `ne_10m_lakes`, `ne_10m_lakes_europe`, `ne_10m_lakes_north_america`, `ne_10m_geography_regions_polys`, `ne_10m_geography_regions_points`, `ne_10m_geography_regions_elevation_points`, `ne_10m_geography_marine_polys`, `ne_10m_populated_places`, `ne_10m_admin_0_countries`, `ne_50m_admin_0_countries`.
+5. Run:
 
 ```sh
 node --max-old-space-size=4096 tools/build-data.mjs \
   --gnc path/to/geonamescache/data --wc path/to/countries.json --ne path/to/natural-earth-folder
+node --max-old-space-size=6000 tools/cliopatria.mjs --in path/to/cliopatria.geojson \
+  --ne path/to/natural-earth-folder/ne_10m_admin_0_countries.geojson --out path/to/raw-history/cliopatria.json
 node tools/fetch-history.mjs --out path/to/raw-history   # Wikidata, about 30 minutes; rerun to resume
 node tools/build-history.mjs --raw path/to/raw-history
 node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 minutes; rerun to resume
@@ -139,6 +146,7 @@ The daily rotation is replayed from day 1, so changing a category's prompts woul
 - [Natural Earth](https://www.naturalearthdata.com/) physical and cultural data, public domain.
 - [mledoze/countries](https://github.com/mledoze/countries) country data, licensed [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 - [Wikidata](https://www.wikidata.org/) history data (people, former countries, ancient and heritage sites, former capitals, battles, wars and other events), [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) by the Seshat Global History Databank, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made: its state borders are reduced to each state's first and last year on its maps and the countries of today under them; these give dates and places to former states Wikidata has none for, and add about 140 states Wikidata's lists miss (the Hittites, the Etruscans, the Olmecs). Where Wikidata has a date it is kept, because Cliopatria ends a state when it stops being independent on its maps (Scotland in 1608, Prussia in 1863).
 - Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces) and [DM Sans](https://fonts.google.com/specimen/DM+Sans) via Google Fonts.
 
 Small places, very new names and disputed areas may be missing or simplified. Until many people have played a prompt, its rarity scores are mostly estimates.

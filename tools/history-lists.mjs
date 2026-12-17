@@ -18,14 +18,14 @@ export const COUNTRY_TAGS = {
   // Colonies, protectorates and mandates of the British Empire that are now independent.
   british: list(`USA CAN AUS NZL IND PAK BGD LKA MMR MYS SGP BRN KEN UGA TZA ZAF ZWE ZMB MWI BWA LSO SWZ NGA
     GHA SLE GMB SDN SSD EGY SOM IRL MLT CYP ISR JOR IRQ KWT BHR QAT ARE YEM MDV MUS SYC JAM TTO BHS BRB
-    BLZ GUY ATG DMA GRD KNA LCA VCT FJI PNG SLB TUV KIR TON NRU VUT`),
+    BLZ GUY ATG DMA GRD KNA LCA VCT FJI PNG SLB TUV KIR TON NRU VUT HKG`),
   // Former colonies of Spain.
-  spanish: list('MEX GTM HND SLV NIC CRI PAN CUB DOM COL VEN ECU PER BOL CHL ARG PRY URY PHL GNQ MAR TTO JAM'),
+  spanish: list('MEX GTM HND SLV NIC CRI PAN CUB DOM COL VEN ECU PER BOL CHL ARG PRY URY PHL GNQ MAR TTO JAM PRI GUM'),
   // Former colonies, protectorates and mandates of France.
   french: list(`DZA TUN MAR SEN MLI MRT NER BFA CIV GIN BEN TGO CMR TCD CAF GAB COG MDG COM DJI SYR LBN VNM
     LAO KHM HTI VUT MUS SYC`),
   // Former colonies of Portugal.
-  portuguese: list('BRA AGO MOZ GNB CPV STP TLS'),
+  portuguese: list('BRA AGO MOZ GNB CPV STP TLS MAC'),
   // Lands of Austria-Hungary (1867-1918).
   austrohungary: list('AUT HUN CZE SVK SVN HRV BIH POL UKR ROU SRB ITA MNE'),
   // Countries that have changed their name since 1900 (Burma, Ceylon, Siam, Persia, Zaire...).
@@ -88,7 +88,13 @@ export const NICKNAMES = {
   'Franklin Delano Roosevelt': ['FDR', 'Franklin D. Roosevelt', 'Franklin Roosevelt'], 'Theodore Roosevelt': ['Teddy Roosevelt'],
   'Napoleon': ['Napoleon Bonaparte', 'Napoleon I', 'Bonaparte'], 'Elizabeth I of England': ['Queen Elizabeth I'],
   'Elizabeth II': ['Queen Elizabeth II', 'Queen Elizabeth'], 'Victoria': ['Queen Victoria'], 'Louis XIV of France': ['Sun King'],
+  'Mehmed II': ['Mehmed the Conqueror', 'Mehmet the Conqueror'], 'Meriwether Lewis': ['Lewis and Clark'], 'William Clark': ['Lewis and Clark'],
+  'Orville Wright': ['Wright brothers', 'The Wright brothers'], 'Wilbur Wright': ['Wright brothers', 'The Wright brothers'],
+  'Manco Inca Yupanqui': ['Manco Inca', 'Manco II'], 'Julius Caesar': ['Caesar', 'Gaius Julius Caesar'],
 };
+
+// Former national capitals Wikidata doesn't record as such: [city, ISO alpha-2].
+export const FORMER_CAPITALS_EXTRA = [['Nara', 'JP'], ['Kamakura', 'JP']];
 
 // What people call a famous site when they don't use its full name.
 export const SITE_SHORT_NAMES = {

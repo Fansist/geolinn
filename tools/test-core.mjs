@@ -6,8 +6,9 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
+import { MUST_ACCEPT } from './must-accept.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -213,7 +214,8 @@ if (hasEvents && byId.has('h-bt-any')) {
     }
   }
   for (const e of [...atlas.byKind.get('battle'), ...atlas.byKind.get('war'), ...atlas.byKind.get('event')]) {
-    if (/massacre|genocide|holocaust|pogrom/i.test(e.name)) { failures++; console.log(`FAIL atrocity in the data: ${e.name}`); }
+    // The Boston Massacre (five killed in a street clash) is a key event of the American Revolution.
+    if (/massacre|genocide|holocaust|pogrom/i.test(e.name) && e.name !== 'Boston Massacre') { failures++; console.log(`FAIL atrocity in the data: ${e.name}`); }
   }
 }
 
@@ -542,6 +544,89 @@ assert.equal(dayNumber(new Date(2026, 11, 16, 0, 1)), 2);
   assert.deepEqual(newBadges(pp, s, 5), [], 'badges are only new once');
   assert.deepEqual(normalizePassport(JSON.parse(JSON.stringify(pp))), pp, 'passport survives a save');
   assert.deepEqual(normalizePassport({ v: 99 }), emptyPassport());
+}
+
+// Famous answers: every history prompt still asked takes the answers most
+// players would give (tools/must-accept.mjs). One rejected is a bug.
+if (hasHistory && hasEvents) {
+  let n = 0;
+  for (const p of prompts) {
+    if (p.cat !== 'history' || p.retired) continue;
+    if (!MUST_ACCEPT[p.id]) {
+      failures++;
+      console.log(`FAIL ${p.id}: no must-accept list (add its famous answers to tools/must-accept.mjs)`);
+      continue;
+    }
+    for (const a of MUST_ACCEPT[p.id]) {
+      n++;
+      check(p.id, a, 'correct');
+    }
+  }
+  for (const id of Object.keys(MUST_ACCEPT)) if (!byId.has(id)) { failures++; console.log(`FAIL must-accept list for unknown prompt ${id}`); }
+  console.log(`famous answers: ${n} checked`);
+}
+
+// No trap prompts: a prompt says what counts, never what doesn't ("an event
+// that was not a war"). Hints may clarify ("A peak, not a range").
+for (const p of prompts) {
+  if (/\b(?:not|except|other than|excluding|besides|apart from|non)\b|\bnon-/i.test(p.text.replace(/no longer exists/i, ''))) {
+    failures++;
+    console.log(`FAIL ${p.id}: says what doesn't count: "${p.text}"`);
+  }
+  // "An event" takes battles and wars too: they are events.
+  if (/\bevents?\b|\bmoment\b/i.test(p.text) && !['battle', 'war', 'event'].every((k) => p.rule.kinds.includes(k))) {
+    failures++;
+    console.log(`FAIL ${p.id}: asks for an event but leaves out battles or wars`);
+  }
+}
+
+// Every prompt still asked has an answer most players would know.
+for (const p of prompts) {
+  if (p.retired) continue;
+  const need = p.cat === 'history' ? 61 : 20;
+  if (!(p.best >= need)) {
+    failures++;
+    console.log(`FAIL ${p.id}: its best-known answer is too obscure (${p.best} < ${need}): "${p.text}"`);
+  }
+}
+// Retired prompts are never asked from their day on, and never in Free roam.
+{
+  const retired = prompts.filter((p) => p.retired);
+  for (let d = Math.min(...retired.map((p) => p.retired), Infinity); d <= dayNumber() + 60 && retired.length; d++) {
+    for (const p of [...dailyPrompts(prompts, d), ...historyDailyPrompts(prompts, d)]) {
+      if (p.retired && d >= p.retired) { failures++; console.log(`FAIL day ${d}: asks retired ${p.id}`); }
+    }
+  }
+  const random = rng(7);
+  for (let i = 0; i < 300; i++) {
+    for (const p of randomPrompts(prompts, ['history'], 7, new Set(), random)) if (p.retired) { failures++; console.log(`FAIL Free roam asks retired ${p.id}`); }
+  }
+  console.log(`retired prompts: ${retired.length}, never asked again`);
+}
+// Left out on purpose: say so, rather than "not in the atlas".
+if (hasEvents) {
+  check('h-ev-any', 'The Holocaust', 'excluded');
+  check('h-ev-era-1900s', '9/11', 'excluded');
+  check('h-ev-nonmil', 'War of the Bucket', 'correct');
+  check('h-ancient-AF', 'Lighthouse of Alexandria', 'correct');
+}
+
+// Dates of past states: Wikidata's, with Cliopatria's where Wikidata has none
+// (the Roman Empire's start) or has lost a BC; never an end before a start.
+if (hasHistory) {
+  const states = new Map();
+  for (const r of read('history.json').states.rows) if (!states.has(r[0])) states.set(r[0], r);
+  const years = (name) => states.get(name) && `${states.get(name)[3]}..${states.get(name)[4]}`;
+  for (const [name, want] of [['Roman Empire', '-31..395'], ['Kingdom of Prussia', '1701..1918'], ['Czechoslovakia', '1918..1992'],
+    ['Kingdom of Scotland', '843..1707'], ['Hittites', null], ['Hatti', '-1649..-1177'], ['Twenty-second Dynasty of Egypt', '-944..-701']]) {
+    if (want && years(name) !== want) { failures++; console.log(`FAIL ${name}: ${years(name)}, want ${want}`); }
+  }
+  const backwards = [...states.values()].filter((r) => r[3] != null && r[4] != null && r[4] < r[3]);
+  if (backwards.length) { failures++; console.log(`FAIL states ending before they start: ${backwards.slice(0, 5).map((r) => r[0]).join(', ')}`); }
+  check('h-lost-ancient', 'Hittites', 'correct', 'Hatti');
+  check('h-lost-ancient', 'Olmecs', 'correct', 'Olmec civilization');
+  // "Apamea in Phrygia" doesn't make Phrygia a site.
+  check('h-ancient-TR', 'Phrygia', 'wrong');
 }
 
 // Timing of a heavy prompt.

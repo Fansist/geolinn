@@ -7,9 +7,11 @@
 // skipped (delete them to refetch), so an interrupted run can be resumed.
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { EVENT_GROUPS, ANCESTORS, EXCLUDED_CLASSES, FAMOUS_EVENTS } from './event-lists.mjs';
+import { EXTRA_EVENTS } from './history-extras.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const out = arg('--out');
@@ -78,6 +80,15 @@ SELECT DISTINCT ?s ?sl WHERE {
 // The hand-picked famous events (the Boston Tea Party, Apollo 11).
 lists.famous = fetchTo('events-list-famous', `
 SELECT DISTINCT ?s ?sl WHERE { VALUES ?s { ${Object.keys(FAMOUS_EVENTS).map((q) => `wd:${q}`).join(' ')} } ?s wikibase:sitelinks ?sl }`);
+// Famous events the class lists miss or misfile (the 1905 Battle of Tsushima,
+// Chernobyl), by English Wikipedia title.
+const extraTitles = Object.keys(EXTRA_EVENTS);
+lists.extra = fetchTo(`events-list-extra-${extraTitles.length}`, `
+SELECT ?s ?sl ?title WHERE {
+  VALUES ?title { ${extraTitles.map((t) => `"${t.replace(/"/g, '\\"')}"@en`).join(' ')} }
+  ?a schema:about ?s ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
+  ?s wikibase:sitelinks ?sl .
+}`);
 fetchTo('events-excluded-classes', `
 SELECT DISTINCT ?t WHERE { VALUES ?c { ${EXCLUDED_CLASSES.map((q) => `wd:${q}`).join(' ')} } ?t wdt:P279* ?c }`);
 
@@ -89,7 +100,9 @@ const have = new Set(fs.readdirSync(out).filter((f) => f.startsWith('events-deta
 const missing = ids.filter((id) => !have.has(id));
 for (let i = 0; i < missing.length; i += CHUNK) {
   const part = missing.slice(i, i + CHUNK);
-  details(`events-details-${part[0]}-${part.length}`, part);
+  // Named by content: a batch must never be mistaken for an older cached one.
+  const tag = crypto.createHash('sha1').update(part.join(' ')).digest('hex').slice(0, 8);
+  details(`events-details-${tag}-${part.length}`, part);
 }
 
 function details(name, part) {
