@@ -11,7 +11,8 @@ import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
 import { randomName, validName } from './names.js';
-import { loadWorld, worldReady, mapHtml, timelineHtml } from './where.js';
+import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
+import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
@@ -81,6 +82,7 @@ function defaultStore() {
     challenge: null, // a friend's challenge waiting to be played
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
+    passport: emptyPassport(), // everything you have named, and badges
   };
 }
 
@@ -97,6 +99,7 @@ function loadStore() {
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
       boardSent: saved.boardSent || {},
+      passport: normalizePassport(saved.passport),
     };
   } catch {
     return base;
@@ -287,6 +290,7 @@ async function startDaily(mode = 'daily', challenge = null) {
     saved.vs = challenge;
     save();
   }
+  backfillGame(mode, day);
   game = { mode, day, ...saved, state: saved, challenge: saved.vs || null };
   if (game.idx >= game.ids.length) renderSummary();
   else renderPlay();
@@ -786,6 +790,7 @@ function endRound(m, how, typed = '') {
       players: s.players, said: s.said,
     };
     submitAnswer(p.id, m.e.k);
+    stampAnswer(m.e, p, s.tier);
   } else {
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
   }
@@ -798,6 +803,77 @@ function endRound(m, how, typed = '') {
   if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
   persist();
   renderReveal(result, p, groups);
+}
+
+// -------------------------------------------------------------- passport
+
+const bestStreak = () => Math.max(store.stats.maxStreak || 0, store.hstats.maxStreak || 0);
+
+function stampAnswer(e, p, tier) {
+  const pp = store.passport;
+  stamp(pp, e, { cat: p.cat, tier, day: dayNumber() });
+  const fresh = newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
+  save();
+  if (fresh.length) {
+    setTimeout(() => toast(`New badge in your passport: ${fresh.map((b) => b.name).join(', ')}`), 900);
+  }
+}
+
+/** Stamp the answers of a saved daily that was played before the passport existed. */
+function backfillGame(mode, day) {
+  const pp = store.passport;
+  const tag = `${mode}:${day}`;
+  if (pp.done[tag]) return true;
+  const results = store[mode][day]?.results || [];
+  const list = results.map((r) => byId.get(r.id)).filter(Boolean);
+  if (![...filesFor(list)].every((f) => atlasParts.has(f))) return false;
+  for (const r of results) {
+    const p = byId.get(r.id);
+    if (!p || !r.answer) continue;
+    const groups = answerGroups(atlas, ruleFor(p));
+    const g = groups.get(key(r.answer)) || [...groups.values()].find((x) => x.name === r.answer);
+    if (g) stamp(pp, g.e, { cat: p.cat, tier: r.tier, day });
+  }
+  pp.done[tag] = 1;
+  newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
+  save();
+  return true;
+}
+
+/** Backfill every saved daily whose data is already downloaded. */
+function backfillAll() {
+  const pending = [];
+  for (const mode of Object.keys(DAILIES)) {
+    for (const day of Object.keys(store[mode])) if (!store.passport.done[`${mode}:${day}`]) pending.push([mode, Number(day)]);
+  }
+  if (!pending.length) return;
+  const need = new Set();
+  for (const [mode, day] of pending) {
+    for (const f of filesFor((store[mode][day]?.results || []).map((r) => byId.get(r.id)))) need.add(f);
+  }
+  const ready = [...need].filter((f) => raw[f] && !atlasParts.has(f));
+  // Rebuilding the atlas mid-round would pull the rug out from under the game.
+  if (ready.length && !liveRound) buildFrom(new Set([...atlasParts, ...ready]));
+  for (const [mode, day] of pending) backfillGame(mode, day);
+}
+
+function openPassport() {
+  backfillAll();
+  const pp = store.passport;
+  const s = passportSummary(pp, { bestStreak: bestStreak() });
+  newBadges(pp, s, dayNumber());
+  save();
+  const lonLat = (a2) => {
+    const c = atlas?.countryBy2.get(a2);
+    return c && c.lon != null ? [c.lon, c.lat] : null;
+  };
+  const countries = atlas?.byKind?.get?.('country')?.length || 197;
+  const draw = () => {
+    $('#passport-body').innerHTML = passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries } });
+  };
+  draw();
+  if (!worldReady()) loadWorld(worldUrl()).then(() => $('#dlg-passport').open && draw()).catch(() => {});
+  if (!$('#dlg-passport').open) $('#dlg-passport').showModal();
 }
 
 function recordDaily() {
@@ -1496,7 +1572,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme', 'sound'].includes(action)) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action)) return;
   switch (action) {
     case 'home':
       persist();
@@ -1554,6 +1630,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'help':
       openHelp();
+      break;
+    case 'passport':
+      openPassport();
       break;
     case 'stats':
       openStats();

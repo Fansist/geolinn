@@ -2,6 +2,7 @@
 // Checks the engine against real data: matching, rarity scores, daily picks.
 //   node tools/test-core.mjs [--show]
 
+import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges } from '../js/passport.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -521,6 +522,27 @@ const maxRepeat = Math.max(...seen.values());
 assert.ok(maxRepeat <= 3, `a prompt repeated ${maxRepeat} times in 60 days`);
 assert.equal(dayNumber(new Date(2026, 11, 15, 9)), 1);
 assert.equal(dayNumber(new Date(2026, 11, 16, 0, 1)), 2);
+
+// Explorer's passport: stamps count once per thing, badges come once.
+{
+  const pp = emptyPassport();
+  const fr = atlas.countryBy2.get('FR');
+  const paris = matchGuess(atlas, compileRule(byId.get('ci-in-FR').rule), 'Paris').e;
+  assert.equal(stamp(pp, fr, { cat: 'countries', tier: 'path', day: 3 }), true);
+  assert.equal(stamp(pp, fr, { cat: 'countries', tier: 'gem', day: 4 }), false, 'same country twice is one stamp');
+  stamp(pp, paris, { cat: 'cities', tier: 'uncharted', day: 4 });
+  const s = passportSummary(pp, { bestStreak: 2 });
+  assert.equal(s.stamps, 2);
+  assert.equal(s.n, 3);
+  assert.equal(s.gems, 1);
+  assert.deepEqual([...s.reached], ['FR']);
+  assert.equal(s.topics, 2);
+  const fresh = newBadges(pp, s, 4).map((b) => b.id);
+  assert.deepEqual(fresh, ['first', 'treasure', 'uncharted']);
+  assert.deepEqual(newBadges(pp, s, 5), [], 'badges are only new once');
+  assert.deepEqual(normalizePassport(JSON.parse(JSON.stringify(pp))), pp, 'passport survives a save');
+  assert.deepEqual(normalizePassport({ v: 99 }), emptyPassport());
+}
 
 // Timing of a heavy prompt.
 const t1 = Date.now();

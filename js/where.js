@@ -243,3 +243,23 @@ export function timelineHtml({ mine, common = [], treasure, color }) {
       <div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>
     </figure>`;
 }
+
+/** The whole world with the given countries (ISO alpha-2 codes) filled in. */
+export function reachedMapHtml(codes, lonLatOf = () => null) {
+  if (!world) return '';
+  const fill = [...codes].filter((c) => world.countries[c]).map((c) => world.countries[c]).join('');
+  // Small places with no outline get a dot instead.
+  const dots = [...codes].filter((c) => !world.countries[c]).map((c) => {
+    const ll = lonLatOf(c);
+    if (!ll) return '';
+    const [x, y] = project(ll[0], ll[1]);
+    return `<circle class="pp-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/>`;
+  }).join('');
+  return `
+    <svg viewBox="0 0 ${world.w} ${Math.min(world.h, world.w / 2).toFixed(1)}" role="img" aria-label="World map of the countries you have reached">
+      <path class="m-grid" d="${grid()}"/>
+      <path class="m-land" d="${land()}"/>
+      ${fill ? `<path class="pp-fill" d="${fill}"/>` : ''}
+      ${dots}
+    </svg>`;
+}
