@@ -24,6 +24,7 @@ const KIND_LABELS = {
   mountain: 'mountain', range: 'mountain range', island: 'island', desert: 'desert', waterfall: 'waterfall',
   sea: 'sea', bay: 'gulf or bay', strait: 'strait', ocean: 'ocean', peninsula: 'peninsula', plateau: 'plateau',
   person: 'person', pastcountry: 'former country', site: 'historic site',
+  battle: 'battle', war: 'war', event: 'historical event',
 };
 
 /**
@@ -41,6 +42,9 @@ const SCALES = {
   person: { knee: Infinity, lo: 14, hi: 14 },
   pastcountry: { knee: Infinity, lo: 16, hi: 16 },
   site: { knee: Infinity, lo: 16, hi: 16 },
+  battle: { knee: Infinity, lo: 16, hi: 16 },
+  war: { knee: Infinity, lo: 16, hi: 16 },
+  event: { knee: Infinity, lo: 16, hi: 16 },
 };
 const PHYSICAL = { knee: 60, lo: 18, hi: 45 };
 /** Typos are only forgiven when they point at a reasonably well-known place. */
@@ -65,7 +69,7 @@ export function cityContinents(countryConts, cc, lat, lon) {
 }
 
 /** Turn the raw data files into a searchable atlas. */
-export function buildAtlas({ countries, states, cities, physical, history = null }) {
+export function buildAtlas({ countries, states, cities, physical, history = null, events = null }) {
   const entities = [];
   const add = (e) => {
     e.id = entities.length;
@@ -120,6 +124,11 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   }
   for (const [name, al, tags, ccs, conts, fame, desc] of history?.sites?.rows || []) {
     add({ kind: 'site', name, aliases: al ? al.split('|') : [], tags: split(tags), ccs: split(ccs), conts: split(conts), fame, desc });
+  }
+  // Battles, wars and other events (tools/build-events.mjs). `ccs` is where it
+  // happened, by today's countries.
+  for (const [name, al, kind, tags, start, end, ccs, conts, fame, desc] of events?.rows || []) {
+    add({ kind, name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc });
   }
 
   const index = new Map(); // exact key -> [{ e, label }]
@@ -210,6 +219,9 @@ export function compileRule(rule) {
   if (w.endTo != null) tests.push((e) => e.end != null && e.end <= w.endTo);
   if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
   if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
+  // An event's year is when it began (or, failing that, ended).
+  if (w.yearFrom != null) tests.push((e) => (e.start ?? e.end) != null && (e.start ?? e.end) >= w.yearFrom);
+  if (w.yearTo != null) tests.push((e) => (e.start ?? e.end) != null && (e.start ?? e.end) <= w.yearTo);
   if (w.start) spell.push((n) => letters(n).startsWith(w.start));
   if (w.firstWord) {
     const set = new Set(w.firstWord);
@@ -383,8 +395,10 @@ export function matchGuess(atlas, rule, guess) {
         if (near.d > 0.5) {
           const all = atlasKeys(atlas);
           const other = nearest(all, k, sk, near.d - 0.25, true);
-          const fh = other ? other.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.label === h.e.name && h.e.fame >= 40) : [];
-          if (fh.length && !fh.some((h) => rule.test(h.e, h.label))) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
+          const oh = other ? other.idx.flatMap((i) => atlas.index.get(all.keys[i])) : [];
+          const fh = oh.filter((h) => h.label === h.e.name && h.e.fame >= 40);
+          // Not when that name is also an answer's ("Waterloo", the town and the battle).
+          if (fh.length && !oh.some((h) => rule.test(h.e, h.label))) return { status: 'wrong', ...pickBest(fuzzy(fh)) };
         }
         return { status: 'correct', ...pickBest(fuzzy(near.idx.flatMap((i) => ans.hits[i]))) };
       }
@@ -704,7 +718,9 @@ export function dailyPrompts(prompts, day) {
           const byEase = members.slice().sort((a, b) => (b.top || 0) - (a.top || 0) || (a.id < b.id ? -1 : 1));
           const half = Math.ceil(byEase.length / 2);
           const order = [...shuffle(byEase.slice(0, half), random), ...shuffle(byEase.slice(half), random)];
-          return { name, members: order, size: members.length, pass: tieBreak / weight, uses: 0 };
+          // A family added after launch joins the rotation on its `since` day.
+          const since = Math.max(1, ...members.map((p) => p.since || 1));
+          return { name, members: order, size: members.length, pass: tieBreak / weight, tieBreak, since, uses: 0 };
         });
       cats[cat] = list;
     }
@@ -714,13 +730,23 @@ export function dailyPrompts(prompts, day) {
     const picks = [];
     const usedFams = new Set();
     const n = cache.days.length + 1;
+    // Families joining today take their place among the others: offset from
+    // the lowest pass, as every family was at the start, so they mix in rather
+    // than run back to back.
+    for (const fams of Object.values(cache.state)) {
+      const joining = fams.filter((f) => f.since === n && n > 1);
+      if (!joining.length) continue;
+      const active = fams.filter((f) => f.since < n);
+      const low = active.length ? Math.min(...active.map((f) => f.pass)) : 0;
+      for (const f of joining) f.pass = low + f.tieBreak / (Math.pow(f.size, 0.6) * familyBias(f.name, n));
+    }
     for (const cat of dailyPlan(n)) {
       // A category with no prompts (data not built) falls back to cities.
       const fams = cache.state[cat]?.length ? cache.state[cat] : cache.state.cities;
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {
-        if (usedFams.has(f.name)) continue;
+        if (usedFams.has(f.name) || f.since > n) continue;
         if (!best || f.pass < best.pass) best = f;
       }
       if (!best) continue;

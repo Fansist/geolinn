@@ -12,7 +12,11 @@ const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
 const t0 = Date.now();
 const hasHistory = fs.existsSync(path.join(root, 'data', 'history.json'));
-const atlas = buildAtlas({ countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json'), history: hasHistory ? read('history.json') : null });
+const hasEvents = fs.existsSync(path.join(root, 'data', 'events.json'));
+const atlas = buildAtlas({
+  countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json'),
+  history: hasHistory ? read('history.json') : null, events: hasEvents ? read('events.json') : null,
+});
 const prompts = read('prompts.json');
 const byId = new Map(prompts.map((p) => [p.id, p]));
 console.log(`atlas: ${atlas.entities.length} places, ${atlas.index.size} names, built in ${Date.now() - t0} ms`);
@@ -138,6 +142,56 @@ if (hasHistory) {
   check('h-ancient-GR', 'parthenon', 'correct', 'Parthenon');
   check('h-whs-any', 'machu pichu', 'correct', 'Machu Picchu');
   check('h-lost-any', 'chekoslovakia', 'correct', 'Czechoslovakia');
+}
+
+// Battles, wars and events: by full name or the place alone, and nothing else.
+if (hasEvents && byId.has('h-bt-any')) {
+  check('h-bt-napoleonic', 'Waterloo', 'correct', 'Battle of Waterloo');
+  check('h-bt-napoleonic', 'battle of austerlitz', 'correct', 'Battle of Austerlitz');
+  check('h-bt-napoleonic', 'Trafalgar', 'correct', 'Battle of Trafalgar');
+  check('h-bt-ww2', 'Stalingrad', 'correct', 'Battle of Stalingrad');
+  check('h-bt-ww2', 'D-Day', 'correct', 'Normandy landings');
+  check('h-bt-ww2', 'pearl harbour', 'correct');
+  check('h-bt-ww2', 'Midway', 'correct', 'Battle of Midway');
+  check('h-bt-ww2', 'Waterloo', 'wrong', 'Battle of Waterloo');
+  check('h-bt-ww1', 'Somme', 'correct');
+  check('h-bt-ww1', 'verdun', 'correct');
+  check('h-bt-ww1', 'Gallipoli', 'correct');
+  check('h-bt-acw', 'Gettysburg', 'correct', 'Battle of Gettysburg');
+  check('h-bt-acw', 'Antietam', 'correct', 'Battle of Antietam');
+  check('h-bt-any', 'Hastings', 'correct', 'Battle of Hastings');
+  check('h-bt-any', 'Thermopylae', 'correct', 'Battle of Thermopylae');
+  check('h-bt-any', 'agincourt', 'correct', 'Battle of Agincourt');
+  check('h-bt-any', 'Cannae', 'correct', 'Battle of Cannae');
+  check('h-bt-any', 'Battle of Marathon', 'correct', 'Battle of Marathon');
+  check('h-bt-any', 'Waterlo', 'correct', 'Battle of Waterloo');
+  check('h-war-any', 'World War II', 'correct', 'World War II');
+  check('h-war-any', 'WW2', 'correct', 'World War II');
+  check('h-war-any', 'vietnam war', 'correct', 'Vietnam War');
+  check('h-war-any', 'Hundred Years War', 'correct', "Hundred Years' War");
+  check('h-war-any', 'Battle of Waterloo', 'wrong', 'Battle of Waterloo');
+  check('h-ev-revolution', 'French Revolution', 'correct', 'French Revolution');
+  check('h-ev-revolution', 'russian revolution', 'correct');
+  check('h-ev-treaty', 'Treaty of Versailles', 'correct');
+  check('h-ev-treaty', 'Peace of Westphalia', 'correct', 'Peace of Westphalia');
+  check('h-ev-eruption', 'Krakatoa', 'correct');
+  check('h-ev-eruption', 'Vesuvius', 'correct');
+  check('h-ev-epidemic', 'Black Death', 'correct', 'Black Death');
+  check('h-ev-epidemic', 'Spanish flu', 'correct');
+  check('h-ev-shipwreck', 'Titanic', 'correct');
+  check('h-ev-coldwar', 'Cuban Missile Crisis', 'correct', 'Cuban Missile Crisis');
+  check('h-ev-frenchrev', 'Storming of the Bastille', 'correct', 'Storming of the Bastille');
+  check('h-ev-frenchrev', 'Bastille', 'correct', 'Storming of the Bastille');
+  // Atrocities are never answers.
+  for (const pid of ['h-ev-coldwar', 'h-bt-ww2', 'h-war-any', 'h-ev-rebellion']) {
+    for (const g of ['Holocaust', 'Nanjing Massacre', 'Bombing of Dresden', 'Atomic bombings of Hiroshima and Nagasaki', 'September 11 attacks']) {
+      const m = matchGuess(atlas, compileRule(byId.get(pid).rule), g);
+      if (m.status === 'correct') { failures++; console.log(`FAIL ${pid} accepted ${g} (${m.e.name})`); }
+    }
+  }
+  for (const e of [...atlas.byKind.get('battle'), ...atlas.byKind.get('war'), ...atlas.byKind.get('event')]) {
+    if (/massacre|genocide|holocaust|pogrom/i.test(e.name)) { failures++; console.log(`FAIL atrocity in the data: ${e.name}`); }
+  }
 }
 
 // Rarity: obvious answers score low, deep cuts high.

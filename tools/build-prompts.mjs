@@ -8,6 +8,9 @@
 // already have prompts are therefore frozen: their prompts stay exactly as they
 // are in the current prompts.json (only the answer counts are refreshed) and
 // new prompts for them are held back. --unfreeze rebuilds everything.
+//
+// The exception: prompts in a new family with a `since` day. Their family joins
+// the daily rotation on that day (see dailyPrompts), so earlier days are unchanged.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,11 +23,12 @@ const dataDir = process.argv.includes('--data') ? process.argv[process.argv.inde
 const read = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
 const raw = { countries: read('countries.json'), states: read('states.json'), cities: read('cities.json'), physical: read('physical.json') };
 if (fs.existsSync(path.join(dataDir, 'history.json'))) raw.history = read('history.json');
+if (fs.existsSync(path.join(dataDir, 'events.json'))) raw.events = read('events.json');
 const atlas = buildAtlas(raw);
 
 const prompts = [];
-function add(cat, family, id, text, rule, { hint = '', min = 8 } = {}) {
-  prompts.push({ cat, family, id, text, hint, rule, min });
+function add(cat, family, id, text, rule, { hint = '', min = 8, since = null } = {}) {
+  prompts.push({ cat, family, id, text, hint, rule, min, since });
 }
 const slug = (s) => letters(s).slice(0, 24);
 const CONT_LIST = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC'];
@@ -299,6 +303,133 @@ if (raw.history) {
   }
 }
 
+// ------------------------------------------------- battles, wars and events
+// Added after launch, so these families join the daily rotation on day
+// EVENTS_SINCE and the dailies already out stay as they were.
+const EVENTS_SINCE = 4;
+if (raw.events) {
+  const B = ['battle'];
+  const W = ['war'];
+  const EV = ['event'];
+  const ANY = ['battle', 'war', 'event'];
+  const ev = (o = {}) => ({ since: EVENTS_SINCE, ...o });
+  const BH = 'Battles, sieges, campaigns and operations';
+  add('history', 'h-battle', 'h-bt-any', 'Name a battle', { kinds: B }, ev({ hint: BH }));
+  add('history', 'h-battle', 'h-bt-siege', 'Name a siege', { kinds: B, where: { tag: 'siege' } }, ev({ hint: 'Any siege of a city or fortress' }));
+  add('history', 'h-battle', 'h-bt-naval', 'Name a naval battle', { kinds: B, where: { tag: 'naval' } }, ev({ hint: 'Battles fought at sea' }));
+  const ERAS = [
+    ['ancient', 'fought before 500 AD', null, 499, 'Ancient battles'],
+    ['medieval', 'of the Middle Ages', 500, 1499, 'Fought between 500 and 1499'],
+    ['1500s', 'of the 1500s', 1500, 1599, 'Fought between 1500 and 1599'],
+    ['1600s', 'of the 1600s', 1600, 1699, 'Fought between 1600 and 1699'],
+    ['1700s', 'of the 1700s', 1700, 1799, 'Fought between 1700 and 1799'],
+    ['1800s', 'of the 1800s', 1800, 1899, 'Fought between 1800 and 1899'],
+    ['1900s', 'of the 20th century', 1900, 1999, 'Fought between 1900 and 1999'],
+  ];
+  const yearRule = (from, to) => ({ ...(from != null ? { yearFrom: from } : {}), ...(to != null ? { yearTo: to } : {}) });
+  for (const [id, words, from, to, hint] of ERAS) {
+    add('history', 'h-battle-era', `h-bt-${id}`, `Name a battle ${words}`, { kinds: B, where: yearRule(from, to) }, ev({ hint }));
+  }
+  const WARS = [
+    ['ww2', 'World War II'], ['ww1', 'World War I'], ['acw', 'the American Civil War'], ['napoleonic', 'the Napoleonic Wars'],
+    ['frrevwars', 'the French Revolutionary Wars'], ['amrevwar', 'the American Revolutionary War'],
+    ['hundredyears', "the Hundred Years' War"], ['thirtyyears', "the Thirty Years' War"], ['sevenyears', "the Seven Years' War"],
+    ['crusades', 'the Crusades'], ['roses', 'the Wars of the Roses'], ['englishcivil', 'the English Civil War'],
+    ['war1812', 'the War of 1812'], ['punic', 'the Punic Wars'], ['peloponnesian', 'the Peloponnesian War'],
+    ['grecopersian', 'the Greco-Persian Wars'], ['korean', 'the Korean War'], ['vietnam', 'the Vietnam War'],
+    ['francoprussian', 'the Franco-Prussian War'], ['spanishcivil', 'the Spanish Civil War'], ['russojapanese', 'the Russo-Japanese War'],
+    ['russiancivil', 'the Russian Civil War'], ['chinesecivil', 'the Chinese Civil War'], ['sinojapanese2', 'the Second Sino-Japanese War'],
+    ['boer2', 'the Second Boer War'], ['indianwars', 'the American Indian Wars'], ['italianwars', 'the Italian Wars'],
+    ['eightyyears', "the Eighty Years' War"], ['greatnorthern', 'the Great Northern War'], ['spanishsuccession', 'the War of the Spanish Succession'],
+    ['austriansuccession', 'the War of the Austrian Succession'], ['crimean', 'the Crimean War'], ['reconquista', 'the Reconquista'],
+    ['mongol', 'the Mongol conquests'], ['sengoku', "Japan's Sengoku period"], ['threekingdoms', "China's Three Kingdoms period"],
+    ['warringstates', "China's Warring States period"], ['alexander', 'Alexander the Great'], ['romanpersian', 'the Roman–Persian Wars'],
+    ['byzantineottoman', 'the Byzantine–Ottoman wars'], ['balkanwars', 'the Balkan Wars'], ['winterwar', 'the Winter War'],
+    ['pacificwar', 'the Pacific War (World War II)'], ['anglodutch', 'the Anglo-Dutch Wars'], ['hussite', 'the Hussite Wars'],
+    ['frenchreligion', 'the French Wars of Religion'], ['greekindependence', 'the Greek War of Independence'],
+    ['spanishamerican', 'the Spanish–American War'], ['paraguayan', 'the Paraguayan War'], ['warofthepacific', 'the War of the Pacific (1879–1884)'],
+    ['latamindependence', 'the Spanish American wars of independence'], ['falklands', 'the Falklands War'], ['gulfwar', 'the Gulf War'],
+    ['iraniraq', 'the Iran–Iraq War'], ['normanconquest', 'the Norman conquest of England'], ['taiping', 'the Taiping Rebellion'],
+    ['boshin', 'the Boshin War'], ['opium', 'the Opium Wars'], ['northafrica', 'the North African campaign (World War II)'],
+  ];
+  for (const [tag, name] of WARS) add('history', 'h-battle-war', `h-bt-${tag}`, `Name a battle of ${name}`, { kinds: B, where: { tag } }, ev({ hint: BH }));
+  // Where battles and wars were fought, by today's countries. None for places
+  // at war now.
+  const AT_WAR = ['UA', 'IL', 'PS', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT'];
+  const tally = (kind) => {
+    const m = new Map();
+    for (const e of atlas.byKind.get(kind) || []) for (const cc of e.ccs) m.set(cc, (m.get(cc) || 0) + 1);
+    return m;
+  };
+  const battlesIn = tally('battle');
+  // Nor where a quarter of the battles are from this century: those are
+  // today's wars, not history yet.
+  const recentIn = new Map();
+  for (const e of atlas.byKind.get('battle') || []) {
+    if ((e.start ?? e.end) >= 2000) for (const cc of e.ccs) recentIn.set(cc, (recentIn.get(cc) || 0) + 1);
+  }
+  const settledIn = (cc) => !AT_WAR.includes(cc) && (recentIn.get(cc) || 0) < 0.25 * (battlesIn.get(cc) || 0);
+  const warsIn = tally('war');
+  for (const c of countries) {
+    if ((battlesIn.get(c.a2) || 0) >= 25 && settledIn(c.a2)) {
+      add('history', 'h-battle-place', `h-bt-in-${c.a2}`, `Name a battle fought in ${countryNameIn(c)}`, { kinds: B, where: { country: c.a2 } }, ev({ hint: `Within its borders today` }));
+    }
+  }
+  for (const ct of CONT_LIST) add('history', 'h-battle-place', `h-bt-cont-${ct}`, `Name a battle fought in ${CONTINENTS[ct]}`, { kinds: B, where: { continent: ct } }, ev({ hint: BH }));
+  add('history', 'h-war', 'h-war-any', 'Name a war', { kinds: W }, ev({ hint: 'Any war, ancient or modern' }));
+  add('history', 'h-war', 'h-war-civil', 'Name a civil war', { kinds: W, where: { tag: 'civilwar' } }, ev());
+  add('history', 'h-war', 'h-war-independence', 'Name a war of independence', { kinds: W, where: { tag: 'independence' } }, ev({ min: 6 }));
+  for (const [id, words, from, to] of ERAS) {
+    const text = id === 'ancient' ? 'Name a war that began before 500 AD' : id === 'medieval' ? 'Name a medieval war' : `Name a war that began in the ${id === '1900s' ? '20th century' : id}`;
+    add('history', 'h-war-era', `h-war-${id}`, text, { kinds: W, where: yearRule(from, to) }, ev({ hint: from == null ? 'Ancient wars' : `Began between ${from} and ${to}` }));
+  }
+  for (const c of countries) {
+    if ((warsIn.get(c.a2) || 0) >= 20 && settledIn(c.a2)) {
+      add('history', 'h-war-place', `h-war-in-${c.a2}`, `Name a war fought in ${countryNameIn(c)}`, { kinds: W, where: { country: c.a2 } }, ev({ hint: 'At least partly within its borders today' }));
+    }
+  }
+  for (const ct of CONT_LIST) add('history', 'h-war-place', `h-war-cont-${ct}`, `Name a war fought in ${CONTINENTS[ct]}`, { kinds: W, where: { continent: ct } }, ev());
+  // Any historical event: wars and battles count too.
+  add('history', 'h-event-any', 'h-ev-any', 'Name a famous event in history', { kinds: ANY }, ev({ hint: 'Wars, revolutions, treaties, disasters and more' }));
+  add('history', 'h-event-any', 'h-ev-nonmil', 'Name a historical event that was not a war or battle', { kinds: EV }, ev({ hint: 'Revolutions, treaties, disasters, expeditions and more' }));
+  const EVENT_ERAS = [
+    ['ancient', 'Name an event of ancient history', null, 499, 'Before 500 AD'],
+    ['medieval', 'Name an event of the Middle Ages', 500, 1499, 'Between 500 and 1499'],
+    ['1500s', 'Name a historical event of the 1500s', 1500, 1599],
+    ['1600s', 'Name a historical event of the 1600s', 1600, 1699],
+    ['1700s', 'Name a historical event of the 1700s', 1700, 1799],
+    ['1800s', 'Name a historical event of the 1800s', 1800, 1899],
+    ['1900s', 'Name a historical event of the 20th century', 1900, 1999],
+    ['1900-1945', 'Name a historical event between 1900 and 1945', 1900, 1945],
+    ['1946-1999', 'Name a historical event between 1946 and 1999', 1946, 1999],
+  ];
+  for (const [id, text, from, to, hint] of EVENT_ERAS) {
+    add('history', 'h-event-era', `h-ev-era-${id}`, text, { kinds: ANY, where: yearRule(from, to) }, ev({ hint: hint || `Wars, battles, treaties, disasters and more from ${from} to ${to}` }));
+  }
+  // Other events.
+  add('history', 'h-event', 'h-ev-revolution', 'Name a revolution', { kinds: ANY, where: { tag: 'revolution' } }, ev({ hint: 'Political revolutions' }));
+  add('history', 'h-event', 'h-ev-rebellion', 'Name a rebellion or uprising', { kinds: ANY, where: { anyTag: ['rebellion', 'mutiny'], yearTo: 1999 } }, ev({ hint: 'Before 2000' }));
+  add('history', 'h-event', 'h-ev-coup', "Name a coup d'état", { kinds: ANY, where: { tag: 'coup', yearTo: 1999 } }, ev({ hint: 'Successful or not, before 2000' }));
+  add('history', 'h-event', 'h-ev-assassination', 'Name a famous assassination', { kinds: EV, where: { tag: 'assassination', yearTo: 1999 } }, ev({ hint: 'Before 2000' }));
+  add('history', 'h-event', 'h-ev-expedition', 'Name a famous expedition', { kinds: EV, where: { tag: 'expedition' } }, ev({ hint: 'Voyages, explorations and treks' }));
+  add('history', 'h-event', 'h-ev-goldrush', 'Name a gold rush', { kinds: EV, where: { tag: 'goldrush' } }, ev({ min: 5 }));
+  add('history', 'h-event', 'h-ev-mutiny', 'Name a mutiny', { kinds: ANY, where: { tag: 'mutiny', yearTo: 1999 } }, ev({ min: 6, hint: 'Before 2000' }));
+  add('history', 'h-treaty', 'h-ev-treaty', 'Name a treaty', { kinds: ANY, where: { tag: 'treaty' } }, ev({ hint: 'Treaties, pacts and conventions' }));
+  add('history', 'h-treaty', 'h-ev-peace', 'Name a peace treaty', { kinds: ANY, where: { tag: 'peace' } }, ev({ hint: 'Treaties that ended a war' }));
+  add('history', 'h-treaty', 'h-ev-treaty-old', 'Name a treaty signed before 1800', { kinds: ANY, where: { tag: 'treaty', yearTo: 1799 } }, ev());
+  add('history', 'h-treaty', 'h-ev-treaty-1900s', 'Name a treaty of the 20th century', { kinds: ANY, where: { tag: 'treaty', yearFrom: 1900, yearTo: 1999 } }, ev({ hint: 'Signed between 1900 and 1999' }));
+  add('history', 'h-disaster', 'h-ev-earthquake', 'Name a historic earthquake', { kinds: EV, where: { tag: 'earthquake' } }, ev({ hint: 'Earthquakes with their own names in history' }));
+  add('history', 'h-disaster', 'h-ev-eruption', 'Name a famous volcanic eruption', { kinds: EV, where: { tag: 'eruption' } }, ev());
+  add('history', 'h-disaster', 'h-ev-tsunami', 'Name a historic tsunami', { kinds: EV, where: { tag: 'tsunami' } }, ev({ min: 6 }));
+  add('history', 'h-disaster', 'h-ev-epidemic', 'Name an epidemic or pandemic', { kinds: EV, where: { tag: 'epidemic' } }, ev({ hint: 'Outbreaks, plagues and pandemics' }));
+  add('history', 'h-disaster', 'h-ev-shipwreck', 'Name a famous shipwreck', { kinds: ANY, where: { tag: 'shipwreck' } }, ev({ hint: 'Before 1950' }));
+  add('history', 'h-disaster', 'h-ev-fire', 'Name a great fire', { kinds: EV, where: { tag: 'fire' } }, ev({ hint: 'City and building fires before 1950' }));
+  add('history', 'h-era-events', 'h-ev-coldwar', 'Name an event of the Cold War', { kinds: ANY, where: { tag: 'coldwar' } }, ev({ hint: 'Crises, wars, treaties and more, 1947–1991' }));
+  add('history', 'h-era-events', 'h-ev-frenchrev', 'Name an event of the French Revolution', { kinds: ANY, where: { tag: 'frenchrev' } }, ev());
+  add('history', 'h-era-events', 'h-ev-russianrev', 'Name an event of the Russian Revolution', { kinds: ANY, where: { tag: 'russianrev' } }, ev({ min: 6 }));
+  add('history', 'h-era-events', 'h-ev-amrev', 'Name an event of the American Revolution', { kinds: ANY, where: { anyTag: ['amrevolution', 'amrevwar'] } }, ev());
+}
+
 // ------------------------------------------------------------------ count
 const kept = [];
 const dropped = [];
@@ -313,14 +444,21 @@ for (const p of prompts) {
   for (const g of groups.values()) topFame = Math.max(topFame, g.e.fame);
   if (n < p.min) dropped.push(`${p.id}(${n})`);
   else if (topFame < MIN_TOP_FAME) obscure.push(`${p.id}(${topFame})`);
-  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame });
+  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined });
 }
 // Freeze the categories that are already live (see the note at the top).
 const outFile = path.join(dataDir, 'prompts.json');
 const before = !process.argv.includes('--unfreeze') && fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : [];
 const frozenCats = new Set(before.map((p) => p.cat));
 const fresh = new Map(kept.map((p) => [p.id, p]));
-const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !before.some((b) => b.id === p.id)).map((p) => p.id);
+const beforeIds = new Set(before.map((b) => b.id));
+const beforeFamilies = new Set(before.map((b) => b.family));
+// New prompts join a frozen category only as a new family with a start day.
+const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !beforeFamilies.has(p.family));
+for (const p of kept) {
+  if (p.since && !beforeIds.has(p.id) && beforeFamilies.has(p.family)) throw new Error(`${p.id}: a family already in use can't take new prompts (${p.family})`);
+}
+const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && !joining.includes(p)).map((p) => p.id);
 const final = [
   ...before.map((b) => {
     const now = fresh.get(b.id);
@@ -335,6 +473,7 @@ const final = [
     return out;
   }),
   ...kept.filter((p) => !frozenCats.has(p.cat)),
+  ...joining,
 ];
 kept.length = 0;
 kept.push(...final);
@@ -350,7 +489,9 @@ for (const p of kept) {
   const groups = answerGroups(atlas, rule);
   const old = p.oldGem && groups.get(key(p.oldGem));
   delete p.oldGem;
-  const gem = old && reachable(old) ? old.name : pickGem(p.id, groups, reachable);
+  // No treasure from this century's wars and events.
+  const settled = (g) => !['battle', 'war', 'event'].includes(g.e.kind) || (g.e.start ?? g.e.end ?? 0) < 2000;
+  const gem = old && reachable(old) ? old.name : pickGem(p.id, groups, (g) => settled(g) && reachable(g));
   if (gem) p.rule.gem = gem;
 }
 
@@ -367,6 +508,7 @@ console.log(`prompts: ${kept.length} kept in ${fams.size} families`, byCat);
 console.log(`dropped (too few answers): ${dropped.length}`);
 console.log(`dropped (no well-known answer): ${obscure.join(' ') || 'none'}`);
 if (frozenCats.size) console.log(`frozen categories: ${[...frozenCats].join(', ')}; held back: ${heldBack.join(' ') || 'none'}`);
+if (joining.length) console.log(`joining from a later day: ${joining.length} prompts in ${new Set(joining.map((p) => p.family)).size} new families`);
 if (process.argv.includes('--verbose')) {
   console.log(dropped.join(' '));
   for (const p of kept) console.log(String(p.n).padStart(6), p.id, '|', p.text);

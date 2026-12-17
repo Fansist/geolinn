@@ -12,7 +12,7 @@ import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer } from './crowd.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '3';
+const DATA_VERSION = '4';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -131,7 +131,7 @@ function liveGroups(p) {
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 
 async function loadData() {
-  const files = ['countries', 'states', 'physical', 'cities', 'history', 'prompts'];
+  const files = ['countries', 'states', 'physical', 'cities', 'history', 'events', 'prompts'];
   const text = $('#loading-text');
   let done = 0;
   const data = await Promise.all(
@@ -145,8 +145,8 @@ async function loadData() {
     }),
   );
   await nextFrame();
-  const [countries, states, physical, cities, history, promptList] = data;
-  atlas = buildAtlas({ countries, states, cities, physical, history });
+  const [countries, states, physical, cities, history, events, promptList] = data;
+  atlas = buildAtlas({ countries, states, cities, physical, history, events });
   prompts = promptList;
   byId = new Map(prompts.map((p) => [p.id, p]));
 }
@@ -1041,7 +1041,7 @@ async function openAllAnswers(result) {
     <div class="all-filters" role="group" aria-label="Show one tier">
       <button type="button" class="tchip all" data-all-tier="" aria-pressed="true">All <small>· ${fmt(rows.length)}</small></button>${chips}
     </div>
-    ${rows.length > 12 ? '<input type="search" class="all-search" id="all-search" placeholder="Find a place…" aria-label="Find a place in the list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' : ''}
+    ${rows.length > 12 ? `<input type="search" class="all-search" id="all-search" placeholder="${p.cat === 'history' ? 'Find an answer…' : 'Find a place…'}" aria-label="${p.cat === 'history' ? 'Find an answer' : 'Find a place'} in the list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">` : ''}
     <div class="all-cols" aria-hidden="true"><span>#</span><span>Answer</span><span>Players</span><span>Points</span></div>`;
   allPaint();
   $('#all-scroll').scrollTop = 0;

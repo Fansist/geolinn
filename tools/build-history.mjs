@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
+import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES } from './history-lists.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -31,53 +32,15 @@ const countryBy3 = new Map(countries.map((c) => [c.a3, c]));
 const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
 
 // ----------------------------------------------------------------- helpers
-const LATIN = /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+$/u;
-const isLatin = (s) => LATIN.test(s) && /[A-Za-z]/.test(s);
-const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const uniq = (list) => [...new Set(list)];
-const fameOf = (links) => Math.max(1, Math.min(110, Math.round((100 * Math.log10(Math.max(1, +links))) / Math.log10(350))));
-const yearOf = (iso) => {
-  if (!iso) return null;
-  const m = /^(-?)0*(\d+)-/.exec(iso);
-  return m ? (m[1] ? -Number(m[2]) : Number(m[2])) : null;
-};
-const fmtYear = (y) => (y == null ? '?' : y < 0 ? `${-y} BC` : String(y));
-const span = (a, b) => (a == null && b == null ? '' : `${fmtYear(a)}–${b == null ? '' : fmtYear(b)}`);
-const shortDesc = (d, max = 72) => {
-  d = tidy(d).replace(/\.$/, '');
-  if (d.length <= max) return d;
-  const cut = d.slice(0, max);
-  return `${cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : max)}…`;
-};
 // Initials ("J. Barry", "CH Dörrien") and library abbreviations ("Doerr."), dropped
 // for lesser-known people only: "John F. Kennedy" and "JFK" stay.
 const INITIALS = /\b[A-Z]\.|^[A-Z]{2,3}\s|\b(?!(?:Jr|Sr|St)\.)\p{L}{2,6}\.(?:\s|$)/u;
-const okAlias = (a, name) => a && a !== name && isLatin(a) && a.length <= 48 && !/^Q\d+$/.test(a) && /[a-z]/i.test(a);
 
 const CONTINENT_QS = {
   Q46: ['EU'], Q48: ['AS'], Q15: ['AF'], Q49: ['NA'], Q18: ['SA'], Q538: ['OC'], Q55643: ['OC'], Q3960: ['OC'],
   Q51: ['AN'], Q27611: ['NA'], Q5401: ['EU', 'AS'], Q828: ['NA', 'SA'], Q27449: ['AF'],
 };
 const contsOfCountries = (ccs) => uniq(ccs.flatMap((cc) => countryBy2.get(cc)?.continents || []));
-const pointOf = (wkt) => {
-  const m = /Point\(([-\d.eE]+) ([-\d.eE]+)\)/.exec(wkt || '');
-  return m ? { lon: +m[1], lat: +m[2] } : null;
-};
-function contsOfPoint(p) {
-  if (!p) return [];
-  const { lat, lon } = p;
-  if (lat < -60) return ['AN'];
-  // Oceania: Australia, New Guinea and the Pacific islands. Java, Bali,
-  // Sulawesi, Timor and the Philippines stay in Asia.
-  if ((lon > 131 && lat < 25) || (lon > 110 && lat < -11) || (lon < -125 && lat < 30)) return ['OC'];
-  if (lon < -25) return lat > 12 || (lat > 7 && lon > -83) && lon < -77 ? ['NA'] : ['SA'];
-  if (lat > 36 && lon < 27) return ['EU'];
-  if (lat > 45 && lon < 60) return ['EU'];
-  if (lon < 33 && lat < 36) return ['AF'];
-  if (lon < 52 && lat < 12 && lon > 33) return ['AF'];
-  return ['AS'];
-}
-
 // Roman numerals for regnal names ("Henry VIII" also as "Henry 8", "Henry the Eighth").
 const ROMAN = { I: 1, V: 5, X: 10, L: 50 };
 const fromRoman = (s) => {
