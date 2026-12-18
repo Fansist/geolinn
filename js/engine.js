@@ -912,29 +912,80 @@ export function themeDailyPrompts(prompts, day) {
   return cache.days[themeDayNumber(day) - 1];
 }
 
-/** Random prompts for free play, avoiding recently seen ones where possible. */
-export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
-  const day = dayNumber();
+/**
+ * Free roam: deal prompts so a player sees every prompt in their topics once
+ * before any comes back. `state` is kept on the device:
+ *   seen   { promptId: turn }  when each prompt was last dealt (or played in a daily)
+ *   turn   counter, one step per round dealt
+ *   starts { topicsKey: turn } where the current pass through those topics began
+ * A prompt is fresh when it hasn't been seen since its topics' pass began.
+ * When fewer than `count` are fresh, the fresh ones are dealt first, a new
+ * pass begins, and the rest come from the prompts seen longest ago.
+ * Families take turns weighted by how many fresh prompts they have left, so
+ * a small family doesn't come round again and again, and one round holds at
+ * most one prompt per family where it can.
+ */
+export function freeRoamPick(prompts, cats, count, state, random = Math.random, day = dayNumber()) {
+  state.seen ||= {};
+  state.starts ||= {};
+  state.turn = (state.turn || 0) + 1;
+  const turn = state.turn;
+  const catKey = [...cats].sort().join(',');
   const pool = prompts.filter((p) => cats.includes(p.cat) && (p.since || 1) <= day && !p.retired);
-  const fresh = pool.filter((p) => !recent.has(p.id));
-  const source = fresh.length >= count ? fresh : pool;
-  // Pick by family first so one family can't dominate.
-  const byFam = new Map();
-  for (const p of source) {
-    if (!byFam.has(p.family)) byFam.set(p.family, []);
-    byFam.get(p.family).push(p);
-  }
-  // A family's turn comes up in a weighted random order: the less frequent
-  // ones (historic sites, borders) tend to come later, so are picked less.
-  const fams = [...byFam.keys()]
-    .map((name) => ({ name, order: Math.pow(random(), 1 / familyBias(name)) }))
-    .sort((a, b) => b.order - a.order)
-    .map((f) => f.name);
+  const start = state.starts[catKey] || 0;
+  const seenAt = (p) => state.seen[p.id] || 0;
+  let fresh = pool.filter((p) => seenAt(p) < start || !state.seen[p.id]);
   const out = [];
-  for (let i = 0; out.length < count && i < fams.length * 3; i++) {
-    const list = byFam.get(fams[i % fams.length]);
-    const p = list[Math.floor(random() * list.length)];
-    if (!out.includes(p)) out.push(p);
+  const take = (list, n) => {
+    const byFam = new Map();
+    for (const p of list) {
+      if (out.includes(p)) continue;
+      if (!byFam.has(p.family)) byFam.set(p.family, []);
+      byFam.get(p.family).push(p);
+    }
+    const usedFams = new Set(out.map((p) => p.family));
+    while (out.length < n && byFam.size) {
+      let fams = [...byFam.entries()].filter(([f]) => !usedFams.has(f));
+      if (!fams.length) fams = [...byFam.entries()];
+      let total = 0;
+      for (const [f, l] of fams) total += l.length * familyBias(f);
+      let r = random() * total;
+      let pick = fams[fams.length - 1];
+      for (const fam of fams) {
+        r -= fam[1].length * familyBias(fam[0]);
+        if (r <= 0) { pick = fam; break; }
+      }
+      const [f, l] = pick;
+      const i = Math.floor(random() * l.length);
+      out.push(l[i]);
+      l.splice(i, 1);
+      if (!l.length) byFam.delete(f);
+      usedFams.add(f);
+    }
+  };
+  take(fresh, Math.min(count, fresh.length));
+  if (out.length < count) {
+    // Every prompt in these topics has come up: a new pass begins.
+    state.starts[catKey] = turn;
+    const rest = pool.filter((p) => !out.includes(p));
+    // Seen longest ago first, but still mixed by family.
+    rest.sort((a, b) => seenAt(a) - seenAt(b));
+    take(rest.slice(0, Math.max(count * 4, Math.ceil(rest.length / 2))), count);
   }
+  for (const p of out) state.seen[p.id] = turn;
   return out;
+}
+
+/** Mark prompts (a daily's, say) as seen, so free roam deals them last. */
+export function markSeen(state, ids) {
+  state.seen ||= {};
+  state.turn = (state.turn || 0) + 1;
+  for (const id of ids) state.seen[id] = state.turn;
+}
+
+/** Random prompts for free play (tests and older callers): one fresh state, or a set of recent ids. */
+export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
+  const state = { seen: {}, turn: 1, starts: {} };
+  for (const id of recent) state.seen[id] = 1;
+  return freeRoamPick(prompts, cats, count, state, random);
 }

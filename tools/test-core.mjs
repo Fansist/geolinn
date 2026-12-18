@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
@@ -652,6 +652,40 @@ for (const p of prompts) {
     for (const p of randomPrompts(prompts, ['history'], 7, new Set(), random)) if (p.retired) { failures++; console.log(`FAIL Free roam asks retired ${p.id}`); }
   }
   console.log(`retired prompts: ${retired.length}, never asked again`);
+}
+// Free roam deals every prompt in the chosen topics before any comes back,
+// and prompts played in a daily come last.
+{
+  const day = dayNumber();
+  for (const cats of [['history'], ['countries', 'history'], ['countries', 'cities', 'us', 'nature', 'history']]) {
+    const pool = prompts.filter((p) => cats.includes(p.cat) && (p.since || 1) <= day && !p.retired);
+    const state = {};
+    const random = rng(11);
+    const shown = new Set();
+    let firstRepeat = 0;
+    for (let round = 1; round <= Math.ceil(pool.length / 7) + 3 && !firstRepeat; round++) {
+      const picks = freeRoamPick(prompts, cats, 7, state, random, day);
+      if (picks.length !== 7) { failures++; console.log(`FAIL free roam dealt ${picks.length} prompts`); break; }
+      if (new Set(picks.map((p) => p.family)).size < Math.min(7, new Set(pool.map((p) => p.family)).size) && shown.size < pool.length / 2) {
+        failures++; console.log(`FAIL free roam repeated a family within a round: ${picks.map((p) => p.id).join(' ')}`);
+      }
+      for (const p of picks) {
+        if (shown.has(p.id)) { firstRepeat = round; break; }
+        shown.add(p.id);
+      }
+    }
+    if (shown.size < pool.length) { failures++; console.log(`FAIL free roam [${cats}] repeated after ${shown.size} of ${pool.length} prompts`); }
+    else console.log(`free roam [${cats}]: all ${pool.length} prompts (${Math.floor(pool.length / 7)} rounds) before a repeat`);
+  }
+  const state = {};
+  const daily = dailyPrompts(prompts, day).map((p) => p.id);
+  markSeen(state, daily);
+  const cats = [...new Set(prompts.map((p) => p.cat))];
+  const random = rng(5);
+  const pool = prompts.filter((p) => (p.since || 1) <= day && !p.retired);
+  const early = new Set();
+  for (let i = 0; i < Math.floor((pool.length - 7) / 7); i++) for (const p of freeRoamPick(prompts, cats, 7, state, random, day)) early.add(p.id);
+  for (const id of daily) if (early.has(id)) { failures++; console.log(`FAIL free roam dealt today's daily prompt ${id} before the rest`); }
 }
 // Left out on purpose: say so, rather than "not in the atlas".
 if (hasEvents) {
