@@ -18,6 +18,7 @@ import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompt
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
+import { GROUPS, REALMS, MONARCHIES, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const dataDir = process.argv.includes('--data') ? process.argv[process.argv.indexOf('--data') + 1] : path.join(root, 'data');
@@ -41,6 +42,11 @@ const countryNameIn = (c) => (['USA', 'GBR', 'NLD', 'PHL', 'ARE', 'COD', 'CAF', 
 const C = ['country'];
 const CITY = ['city'];
 const NEW_FAMILIES_FROM = 6; // 20 December 2026
+// The big batch of new families (flags, languages, more countries and
+// history) joins on this day. It must still be at least two days ahead when
+// the batch is merged.
+const MORE_FROM = 10; // 24 December 2026
+const FLAG_COLOURS = JSON.parse(fs.readFileSync(path.join(root, 'tools/flag-colours.json'), 'utf8'));
 
 // ------------------------------------------------------------- countries
 add('countries', 'c-any', 'c-any', 'Name a country', { kinds: C }, { hint: 'Any independent country' });
@@ -105,6 +111,157 @@ for (const [slug, text, hosts] of [
 add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island country in the Caribbean',
   { kinds: C, where: { in: CARIBBEAN_ISLAND_COUNTRIES }, keepKnownNames: true },
   { since: NEW_FAMILIES_FROM, hint: 'Independent countries that lie on islands, including shared islands' });
+
+// ------------------------------------------------- more countries (MORE_FROM)
+{
+  const more = (family, id, text, where, o = {}) => add('countries', family, id, text, { kinds: C, where }, { since: MORE_FROM, min: 3, ...o });
+  const a3s = (f) => countries.filter(f).map((c) => c.a3);
+  const inCont = (ct) => (c) => c.continents.includes(ct);
+  const CONTS = { EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania' };
+
+  // Neighbours of every country not already asked about.
+  for (const c of countries) {
+    if (c.borders.length >= 3 && !(c.borders.length >= 4 && c.fame >= 72)) {
+      more('c-borders-more', `c-border2-${c.a3}`, `Name a country that borders ${countryNameIn(c)}`, { borders: c.a3 }, { hint: 'Land borders' });
+    }
+  }
+  // Letters, by continent.
+  for (const [ct, name] of Object.entries(CONTS)) {
+    for (const l of LETTERS) {
+      const n = countries.filter((c) => c.continents.includes(ct) && letters(c.name).startsWith(l)).length;
+      if (n >= 3) more('c-start-continent', `c-start-${ct}-${l}`, `Name a country in ${name} starting with ${U(l)}`, { continent: ct, start: l });
+    }
+  }
+  for (const e of ['a', 'e', 'i', 'n', 's', 'ria', 'nia', 'ana', 'go']) {
+    more('c-end-more', `c-end2-${e}`, `Name a country ending in "${e}"`, { end: e }, { min: 5 });
+  }
+  for (const l of ['z', 'k', 'j', 'v', 'w', 'x', 'q']) {
+    more('c-contains', `c-has-${l}`, `Name a country with the letter ${U(l)} in its name`, { contains: l }, { min: 4 });
+  }
+  // Capitals by their first letter (a country with two capitals counts for both).
+  for (const l of LETTERS) {
+    const list = a3s((c) => !['ISR', 'PSE'].includes(c.a3) && [...(c.capital || []), ...(MORE_CAPITALS[c.a3] || [])].some((cap) => letters(cap).startsWith(l)));
+    if (list.length >= 5) more('c-capital-letter', `c-cap-start-${l}`, `Name a country whose capital starts with ${U(l)}`, { in: list }, { hint: 'The capital city, not the country' });
+  }
+  // Regions.
+  const SUBREGIONS = [
+    // UN M49 regions for Europe (https://unstats.un.org/unsd/methodology/m49/).
+    ['WEurope', 'Western Europe', { in: 'AUT BEL FRA DEU LIE LUX MCO NLD CHE'.split(' ') }],
+    ['EEurope', 'Eastern Europe', { in: 'BLR BGR CZE HUN MDA POL ROU RUS SVK UKR'.split(' ') }],
+    ['SEurope', 'Southern Europe', { in: 'ALB AND BIH HRV GRC ITA UNK MLT MNE MKD PRT SMR SRB SVN ESP VAT'.split(' ') }],
+    ['NEurope', 'Northern Europe', { in: 'DNK EST FIN ISL IRL LVA LTU NOR SWE GBR'.split(' ') }],
+    ['SAfrica', 'Southern Africa', { subregion: 'Southern Africa' }], ['MAfrica', 'Central Africa', { subregion: 'Middle Africa' }],
+    ['WAsia', 'Western Asia', { subregion: 'Western Asia' }], ['Melanesia', 'Melanesia', { subregion: 'Melanesia' }],
+    ['Polynesia', 'Polynesia', { subregion: 'Polynesia' }], ['Micronesia', 'the Micronesia region', { subregion: 'Micronesia' }],
+    ['Balkans', 'the Balkans', { in: 'ALB BIH BGR HRV GRC UNK MNE MKD ROU SRB SVN'.split(' ') }],
+    ['Baltics', '', { in: ['EST', 'LVA', 'LTU'] }],
+    ['Benelux', '', { in: ['BEL', 'NLD', 'LUX'] }],
+    ['Scandinavia', 'Scandinavia', { in: ['DNK', 'NOR', 'SWE'] }],
+    ['HornAfrica', 'the Horn of Africa', { in: ['DJI', 'ERI', 'ETH', 'SOM'] }],
+    ['Maghreb', 'the Maghreb', { in: ['DZA', 'LBY', 'MRT', 'MAR', 'TUN'] }],
+    ['Levant', 'the Levant', { in: ['ISR', 'JOR', 'LBN', 'PSE', 'SYR'] }],
+    ['Caucasus', 'the Caucasus', { in: ['ARM', 'AZE', 'GEO'] }],
+  ];
+  const REGION_TEXT = { Baltics: 'Name one of the Baltic states', Benelux: 'Name a Benelux country', Scandinavia: 'Name a Scandinavian country' };
+  for (const [id, name, where] of SUBREGIONS) {
+    more('c-region-more', `c-reg2-${id}`, REGION_TEXT[id] || `Name a country in ${name}`, where, { hint: /Europe$/.test(name) ? 'UN geographic regions' : '' });
+  }
+  // Languages: more of them, and by continent.
+  for (const lang of ['Italian', 'Swahili', 'Dutch', 'Malay', 'Chinese', 'Tamil', 'Serbian', 'Tswana', 'Guaraní', 'Quechua', 'Greek', 'Turkish', 'Korean', 'Swedish', 'Albanian', 'Croatian', 'Afrikaans']) {
+    more('c-language-more', `c-lang2-${slug(lang)}`, `Name a country where ${lang} is an official language`, { language: lang }, { min: 2, hint: 'Official at the national level' });
+  }
+  for (const [lang, cts] of [['English', ['AF', 'AS', 'NA', 'OC', 'EU']], ['French', ['AF', 'EU', 'NA']], ['Spanish', ['SA', 'NA']], ['Arabic', ['AF', 'AS']], ['Portuguese', ['AF']], ['German', ['EU']]]) {
+    for (const ct of cts) more('c-language-more', `c-lang2-${slug(lang)}-${ct}`, `Name a country in ${CONTS[ct]} where ${lang} is an official language`, { language: lang, continent: ct }, { min: 3 });
+  }
+  // Currencies by name (ISO 4217 names): the country's own or one it uses officially.
+  const CURRENCY_NAMES = {
+    dollar: 'USD CAD AUD NZD SGD HKD TWD JMD BSD BBD BZD BMD BND FJD GYD LRD NAD SBD SRD TTD XCD ZWL KYD TVD KID',
+    franc: 'CHF XOF XAF XPF BIF CDF DJF GNF KMF RWF MGA',
+    pound: 'GBP EGP LBP SDG SSP SYP FKP GIP SHP',
+    dinar: 'DZD BHD IQD JOD KWD LYD MKD RSD TND',
+    peso: 'ARS CLP COP CUP DOP MXN PHP UYU',
+    rupee: 'INR PKR LKR NPR MUR SCR',
+    shilling: 'KES UGX TZS SOS',
+    krone: 'DKK NOK SEK ISK',
+    riyal: 'SAR QAR OMR YER IRR',
+    dirham: 'AED MAD',
+  };
+  // Malagasy ariary is not a franc.
+  CURRENCY_NAMES.franc = CURRENCY_NAMES.franc.replace(' MGA', '');
+  const CURRENCY_TEXT = { krone: 'a krone or krona', riyal: 'a riyal or rial', dirham: 'a dirham' };
+  for (const [name, list] of Object.entries(CURRENCY_NAMES)) {
+    more('c-currency-name', `c-cur2-${name}`, `Name a country whose currency is ${CURRENCY_TEXT[name] || `a ${name}`}`, { currency: list.split(' ') }, { hint: 'Its own, or one it uses officially', min: 4 });
+  }
+  // Groups and alliances.
+  const GROUP_TEXT = [
+    ['nato', 'Name a member of NATO', ''], ['commonwealth', 'Name a member of the Commonwealth of Nations', ''],
+    ['opec', 'Name a member of OPEC', 'Oil exporters, current members'], ['asean', 'Name a member of ASEAN', 'Association of Southeast Asian Nations'],
+    ['arableague', 'Name a member of the Arab League', ''], ['g20', 'Name a country in the G20', 'The 19 member countries'],
+    ['g7', 'Name a country in the G7', ''], ['unscPermanent', 'Name a permanent member of the UN Security Council', ''],
+    ['schengen', 'Name a country in the Schengen Area', 'Passport-free travel in Europe'], ['gcc', 'Name a member of the Gulf Cooperation Council', ''],
+  ];
+  for (const [g, text, hint] of GROUP_TEXT) more('c-groups-more', `c-group-${g}`, text, { in: GROUPS[g] }, { hint, min: 4 });
+  for (const ct of ['AF', 'AS', 'NA', 'OC']) {
+    more('c-groups-more', `c-group-commonwealth-${ct}`, `Name a Commonwealth country in ${CONTS[ct]}`, { in: GROUPS.commonwealth, continent: ct }, { min: 4 });
+  }
+  more('c-groups-more', 'c-group-nato-east', 'Name a NATO member that was in the Warsaw Pact or the Soviet Union', { in: 'BGR CZE EST HUN LVA LTU POL ROU SVK'.split(' ') }, { min: 4 });
+  // Government.
+  more('c-government', 'c-gov-monarchy', 'Name a country with a king, queen or other monarch', { in: MONARCHIES }, { hint: 'As head of state today, Charles III\'s realms included' });
+  more('c-government', 'c-gov-realm', 'Name a country where Charles III is king', { in: REALMS }, { hint: 'The United Kingdom and the Commonwealth realms' });
+  for (const ct of ['EU', 'AS']) more('c-government', `c-gov-monarchy-${ct}`, `Name a monarchy in ${CONTS[ct]}`, { in: MONARCHIES, continent: ct }, { hint: 'A king, queen, emir, sultan or other monarch as head of state' });
+  for (const ct of ['EU', 'AF', 'AS', 'SA', 'NA', 'OC']) {
+    more('c-government', `c-gov-republic-${ct}`, `Name a republic in ${CONTS[ct]}`, { in: a3s((c) => !MONARCHIES.includes(c.a3)), continent: ct }, { hint: 'A country with no monarch as head of state' });
+  }
+  // Seas, rivers and mountain ranges.
+  const COAST_TEXT = {
+    mediterranean: 'the Mediterranean Sea', baltic: 'the Baltic Sea', black: 'the Black Sea', caspian: 'the Caspian Sea', red: 'the Red Sea',
+    persian: 'the Persian Gulf', north: 'the North Sea', adriatic: 'the Adriatic Sea',
+  };
+  for (const [k, sea] of Object.entries(COAST_TEXT)) more('c-coast', `c-coast-${k}`, `Name a country with a coast on ${sea}`, { in: COASTS[k] });
+  more('c-coast', 'c-coast-pacificAmericas', 'Name a country in the Americas with a Pacific coast', { in: COASTS.pacificAmericas });
+  more('c-coast', 'c-coast-atlanticAfrica', 'Name an African country with an Atlantic coast', { in: COASTS.atlanticAfrica }, { hint: 'Island countries count' });
+  for (const [river, list] of Object.entries(RIVERS)) more('c-river-range', `c-river-${slug(river)}`, `Name a country the ${river} flows through`, { in: list }, { hint: 'Its main stream' });
+  for (const [range, list] of Object.entries(RANGES)) more('c-river-range', `c-range-${slug(range)}`, `Name a country the ${range} run through`, { in: list });
+  // Size, by continent.
+  for (const ct of ['EU', 'AS', 'AF', 'SA']) more('c-size-more', `c-pop50-${ct}`, `Name a country in ${CONTS[ct]} with over 50 million people`, { continent: ct, minPop: 50e6 });
+  for (const ct of ['EU', 'NA', 'OC', 'AF']) more('c-size-more', `c-popsmall-${ct}`, `Name a country in ${CONTS[ct]} with fewer than 1 million people`, { continent: ct, maxPop: 1e6 });
+  for (const ct of ['AF', 'AS', 'SA']) more('c-size-more', `c-area1m-${ct}`, `Name a country in ${CONTS[ct]} larger than 1 million km²`, { continent: ct, minArea: 1e6 }, { hint: 'About 386,000 square miles' });
+  more('c-size-more', 'c-area-small', 'Name a country smaller than 1,000 km²', { in: a3s((c) => c.area > 0 && c.area < 1000) }, { hint: 'About 386 square miles' });
+  // Flags: colours (measured from the flag drawings) and what is on them.
+  const COLOUR_TEXT = { red: 'red', orange: 'orange', yellow: 'yellow or gold', green: 'green', blue: 'blue', white: 'white', black: 'black' };
+  const FLAG_HINT = 'As one of its main colours, not just in a small emblem';
+  const hasColours = (...ks) => a3s((c) => ks.every((k) => FLAG_COLOURS[c.a3]?.includes(k)));
+  for (const [k, words] of Object.entries(COLOUR_TEXT)) {
+    more('c-flag-colour', `c-flag-${k}`, `Name a country whose flag has ${words} on it`, { in: hasColours(k) }, { hint: FLAG_HINT });
+  }
+  for (const [ct, ks] of Object.entries({ EU: ['red', 'blue', 'green', 'yellow', 'white'], AF: ['red', 'green', 'yellow', 'blue', 'black'], AS: ['red', 'green', 'blue', 'white', 'yellow'], NA: ['red', 'blue', 'yellow', 'green'], SA: ['red', 'blue', 'yellow'], OC: ['red', 'blue', 'white'] })) {
+    for (const k of ks) more('c-flag-colour', `c-flag-${k}-${ct}`, `Name a country in ${CONTS[ct]} whose flag has ${COLOUR_TEXT[k]} on it`, { in: hasColours(k), continent: ct }, { hint: FLAG_HINT });
+  }
+  const only = (...ks) => a3s((c) => FLAG_COLOURS[c.a3] && FLAG_COLOURS[c.a3].length === ks.length && ks.every((k) => FLAG_COLOURS[c.a3].includes(k)));
+  more('c-flag-mix', 'c-flag-rwb', 'Name a country whose flag is red, white and blue', { in: only('red', 'white', 'blue') }, { hint: 'Those three main colours and no others' });
+  more('c-flag-mix', 'c-flag-rw', 'Name a country whose flag is only red and white', { in: only('red', 'white') }, { hint: 'Its main colours, small emblems aside' });
+  more('c-flag-mix', 'c-flag-two', 'Name a country whose flag has just two colours', { in: a3s((c) => FLAG_COLOURS[c.a3]?.length === 2) }, { hint: 'Its main colours, small emblems aside' });
+  more('c-flag-mix', 'c-flag-gyr', 'Name a country whose flag has green, yellow and red', { in: hasColours('green', 'yellow', 'red') }, { hint: 'The Pan-African colours, among others' });
+  more('c-flag-mix', 'c-flag-gw', 'Name a country whose flag is only green and white', { in: only('green', 'white') });
+  more('c-flag-mix', 'c-flag-by', 'Name a country whose flag is only blue and yellow', { in: only('blue', 'yellow') });
+  const SYMBOL_TEXT = {
+    star: ['Name a country with a star on its flag', 'Stars of any shape, in emblems too'],
+    crescent: ['Name a country with a crescent moon on its flag', ''],
+    sun: ['Name a country with a sun on its flag', 'A sun drawn with rays'],
+    nordicCross: ['Name a country whose flag has a Nordic cross', 'The cross set towards the pole'],
+    unionJack: ['Name a country with the Union Jack on its flag', ''],
+    cross: ['Name a country with a cross on its flag', "Crosses of any shape, the Union Jack's included"],
+    bird: ['Name a country with a bird on its flag', 'Eagles, parrots and others, in emblems too'],
+    animal: ['Name a country with an animal on its flag', 'Birds, lions, dragons and more, in emblems too'],
+    weapon: ['Name a country with a weapon on its flag', 'Swords, spears, guns and more'],
+    triangle: ['Name a country with a triangle on its flag', 'Usually at the side by the pole'],
+    plant: ['Name a country with a tree, leaf or plant on its flag', 'In emblems too'],
+    verticalThree: ['Name a country whose flag has three vertical stripes', 'Three bands side by side, emblems included'],
+    horizontalThree: ['Name a country whose flag has three horizontal stripes', 'Three bands across, emblems included'],
+  };
+  for (const [k, [text, hint]] of Object.entries(SYMBOL_TEXT)) more('c-flag-symbol', `c-flag-${k}`, text, { in: FLAG_SYMBOLS[k] }, { hint });
+  for (const ct of ['AF', 'AS']) more('c-flag-symbol', `c-flag-star-${ct}`, `Name a country in ${CONTS[ct]} with a star on its flag`, { in: FLAG_SYMBOLS.star, continent: ct }, { hint: 'Stars of any shape, in emblems too' });
+}
 
 // ---------------------------------------------------------------- cities
 const CITY_HINT = 'Towns of 5,000+ people count';
