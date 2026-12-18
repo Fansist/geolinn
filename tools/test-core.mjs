@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
+import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -746,6 +747,65 @@ if (hasHistory && hasEvents) {
   check('n-mountain-EU', 'Mount Ararat', 'wrong');
   check('n-island-SA', 'Darien Gap', 'unknown');
   check('ci-in-IE', 'South Dublin', 'unknown');
+}
+
+
+// Merging progress between two devices (account sync).
+{
+  console.log('device sync merge');
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const fin = (n, pts) => ({ ids: ['a', 'b'], idx: 2, results: [{ id: 'a', points: pts }], guesses: [], timeLeft: 0, n });
+  const stats = (scores, at = {}) => ({ played: Object.keys(scores).length, streak: 1, maxStreak: 1, lastDay: Math.max(0, ...Object.keys(scores).map(Number)), best: Math.max(0, ...Object.values(scores)), scores, at });
+  const pp = (e, n, extra = {}) => ({ v: 1, e, n, gems: 0, uncharted: 0, cats: { cities: n }, done: {}, badges: {}, ...extra });
+  const devA = {
+    name: 'Daring Albatross 42', boardSent: { 'daily:3': true },
+    daily: { 3: fin('A3', 300), 4: fin('A4', 410), 6: { ids: ['a', 'b'], idx: 1, results: [], guesses: [], timeLeft: 9 } },
+    stats: stats({ 3: 300, 4: 410 }, { 3: 1000, 4: 5000 }), hstats: stats({}), tstats: stats({}),
+    hdaily: {}, tdaily: {},
+    passport: pp({ 'city:paris': ['Paris', 'FR', 'EU', 3, null] }, 5, { badges: { first: 3 }, done: { 'daily:3': 1 } }),
+    syncFolded: {},
+  };
+  const devB = {
+    name: null, boardSent: { 'daily:5': true },
+    daily: { 4: fin('B4', 200), 5: fin('B5', 150), 6: fin('B6', 500) },
+    stats: stats({ 4: 200, 5: 150, 6: 500 }, { 4: 4000, 5: 6000, 6: 7000 }), hstats: stats({}), tstats: stats({}),
+    hdaily: {}, tdaily: {},
+    passport: pp({ 'city:paris': ['Paris', 'FR', 'EU', 2, null], 'city:lima': ['Lima', 'PE', 'SA', 5, null] }, 7, { badges: { first: 2, polymath: 6 } }),
+    syncFolded: {},
+  };
+  // A signs in first, then B, then A again.
+  const r1 = mergeProgress(devA, null, A);
+  const r2 = mergeProgress({ ...devB, syncFolded: {} }, r1.state, B);
+  const r3 = mergeProgress({ ...r1.state, syncFolded: r1.folded }, r2.state, A);
+  const s = r3.state;
+  assert.equal(stableJson(s), stableJson(r2.state), 'merging again changes nothing');
+  assert.equal(stableJson(mergeProgress({ ...r2.state, syncFolded: r2.folded }, r2.state, B).state), stableJson(r2.state), 'idempotent');
+  assert.equal(s.boardId, A, 'one leaderboard id per account: the first device');
+  assert.equal(s.name, 'Daring Albatross 42');
+  assert.equal(s.daily[4].n, 'B4', 'day 4: B finished first, so its result stays');
+  assert.equal(s.stats.scores[4], 200);
+  assert.equal(s.daily[6].n, 'B6', 'a finished game beats a half-played one');
+  assert.equal(s.daily[3].n, 'A3');
+  assert.deepEqual(s.stats.scores, { 3: 300, 4: 200, 5: 150, 6: 500 });
+  assert.equal(s.stats.played, 4);
+  assert.equal(s.stats.streak, 4, 'streak recalculated over both devices');
+  assert.equal(s.stats.maxStreak, 4);
+  assert.equal(s.stats.best, 500);
+  assert.equal(s.stats.lastDay, 6);
+  assert.deepEqual(Object.keys(s.passport.e).sort(), ['city:lima', 'city:paris'], 'collections combined');
+  assert.equal(s.passport.e['city:paris'][3], 2, 'a stamp keeps the day it was first named');
+  assert.deepEqual(s.passport.badges, { first: 2, polymath: 6 }, 'badges combined');
+  assert.equal(s.passport.n, 12, 'answer counts add up once, however often devices sync');
+  assert.equal(s.passport.cats.cities, 12);
+  assert.ok(s.boardSent['daily:3'] && s.boardSent['daily:5']);
+  // Unknown finish times: the account's copy wins.
+  const old = mergeProgress({ ...devA, stats: stats({ 4: 999 }), daily: { 4: fin('X', 999) } }, r2.state, A).state;
+  assert.equal(old.stats.scores[4], 200);
+  // A new device that plays more keeps adding to the totals.
+  const more = { ...r3.state, syncFolded: r3.folded, passport: { ...r3.state.passport, n: r3.state.passport.n + 3 } };
+  assert.equal(mergeProgress(more, r3.state, A).state.passport.n, 15);
+  assert.deepEqual(streaksOf([1, 2, 3, 5, 6]), { longest: 3, current: 2, last: 6 });
 }
 
 // Timing of a heavy prompt.

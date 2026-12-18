@@ -10,7 +10,9 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId } from './crowd.js';
+import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
+import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
@@ -79,14 +81,17 @@ function defaultStore() {
     daily: {},
     hdaily: {},
     tdaily: {},
-    stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
-    tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
-    hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
+    // scores: day -> total; at: day -> when it was finished (to keep the first result across devices)
+    stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     free: { cats: [...ALL_CATS], recent: [] },
     challenge: null, // a friend's challenge waiting to be played
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
     passport: emptyPassport(), // everything you have named, and badges
+    boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
+    syncFolded: {}, // with a sync code: other devices' answer tallies already counted in the passport
   };
 }
 
@@ -105,6 +110,7 @@ function loadStore() {
       hdaily: saved.hdaily || {},
       tdaily: saved.tdaily || {},
       boardSent: saved.boardSent || {},
+      syncFolded: saved.syncFolded || {},
       passport: normalizePassport(saved.passport),
     };
   } catch {
@@ -113,6 +119,13 @@ function loadStore() {
 }
 
 const store = loadStore();
+
+// Sync state (see "sync codes" below); declared early because save() uses it.
+const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'stats', 'hstats', 'tstats', 'passport'];
+const SYNC_DELAY = 15000;
+let syncTimer = null;
+let syncing = null;
+const syncInfo = { at: 0, error: null, busy: false, notice: '' };
 
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
@@ -125,6 +138,7 @@ function save() {
   } catch {
     /* private mode: the game still works, it just won't remember */
   }
+  scheduleSync();
 }
 
 // ------------------------------------------------------------------ data
@@ -564,6 +578,8 @@ function renderHome() {
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
 
+      ${syncLineHtml()}
+
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
@@ -916,6 +932,7 @@ function recordDaily() {
   if (s.scores[game.day] != null) return;
   const total = sum(game.results.map((r) => r.points));
   s.scores[game.day] = total;
+  s.at = { ...s.at, [game.day]: Date.now() };
   s.played += 1;
   s.streak = s.lastDay === game.day - 1 ? s.streak + 1 : 1;
   s.maxStreak = Math.max(s.maxStreak, s.streak);
@@ -923,6 +940,7 @@ function recordDaily() {
   s.best = Math.max(s.best, total);
   save();
   postScore(game.mode, game.day, total).catch(() => {});
+  scheduleSync(1500);
 }
 
 function estPill(players) {
@@ -1585,7 +1603,9 @@ function openStats(mode = statsMode) {
     </div>
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
     ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
-    <p class="small" style="margin-top:16px">Your logbook is stored in this browser only.</p>`;
+    <p class="small" style="margin-top:16px">${savedCode()
+    ? 'Your logbook syncs with your other devices through your sync code.'
+    : 'Your logbook is stored in this browser only. A <button type="button" class="btn-link" data-action="sync">sync code</button> keeps it on more than one device.'}</p>`;
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
 
@@ -1618,6 +1638,305 @@ function toggleTheme() {
   save();
 }
 
+// ------------------------------------------------------- sync codes
+
+// Linked with a sync code, progress is merged with the saved copy
+// (js/sync-merge.js) when the game opens, when a daily ends, a few seconds
+// after other changes, and when the tab is hidden or shown again. Never during
+// a daily round: the game in play must not change under the player.
+
+const roundInProgress = () => liveRound || !!(game && isDaily(game.mode) && game.idx < game.ids.length);
+
+function syncedPart() {
+  const out = {};
+  for (const k of SYNCED) out[k] = store[k];
+  return out;
+}
+
+function scheduleSync(ms = SYNC_DELAY) {
+  if (!savedCode()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow(), ms);
+}
+
+/** Sync now (or join the sync already running). Resolves true when the saved copy is up to date. */
+function syncNow({ creating = false } = {}) {
+  if (!syncing) syncing = runSync(creating).finally(() => { syncing = null; });
+  return syncing;
+}
+
+function applyMerged(state, folded) {
+  const before = stableJson(syncedPart());
+  for (const k of SYNCED) store[k] = state[k];
+  store.passport = normalizePassport(store.passport);
+  store.syncFolded = folded;
+  setBoardId(store.boardId);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    /* private mode */
+  }
+  return before !== stableJson(syncedPart());
+}
+
+async function runSync(creating) {
+  const code = savedCode();
+  if (!code) return false;
+  clearTimeout(syncTimer);
+  if (roundInProgress()) {
+    scheduleSync();
+    return false;
+  }
+  syncInfo.busy = true;
+  refreshSyncDialog();
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const cloud = await loadProgress(code);
+      if (savedCode() !== code) return false;
+      if (!cloud && !creating) {
+        // The code was deleted from another device: stop syncing here, keep this device's progress.
+        unlinkDevice();
+        syncInfo.notice = 'The progress saved under your sync code was deleted, so this device stopped syncing. Your progress on this device is still here.';
+        return false;
+      }
+      if (roundInProgress()) {
+        scheduleSync();
+        return false;
+      }
+      const { state, folded } = mergeProgress({ ...syncedPart(), syncFolded: store.syncFolded }, cloud?.state || null, deviceId());
+      if (applyMerged(state, folded)) afterSyncChange();
+      if (cloud && stableJson(cloud.state) === stableJson(state)) return syncDone();
+      const version = await saveProgress(code, state, cloud?.version || 0);
+      if (version != null) return syncDone();
+      if (!cloud) throw new Error('code taken');
+      // Another device saved first: load its copy and merge again.
+    }
+    throw new Error('busy');
+  } catch (err) {
+    syncInfo.error = err;
+    if (savedCode()) scheduleSync(60000);
+    return false;
+  } finally {
+    syncInfo.busy = false;
+    refreshSyncDialog();
+  }
+}
+
+function syncDone() {
+  syncInfo.at = Date.now();
+  syncInfo.error = null;
+  return true;
+}
+
+/** Progress arrived from another device: refresh what's on screen. */
+function afterSyncChange() {
+  flushScores();
+  if (!game && document.querySelector('.screen.home')) renderHome();
+  if ($('#dlg-stats').open) openStats();
+  if ($('#dlg-passport').open) openPassport();
+}
+
+/** Stop syncing on this device. Its progress stays here, and the saved copy stays under the code. */
+function unlinkDevice() {
+  clearTimeout(syncTimer);
+  rememberCode(null);
+  store.boardId = null;
+  store.syncFolded = {};
+  setBoardId(null);
+  syncInfo.at = 0;
+  syncInfo.error = null;
+  save();
+  if (!game && document.querySelector('.screen.home')) renderHome();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (savedCode()) syncNow();
+});
+
+if (savedCode()) setBoardId(store.boardId);
+
+// The sync dialog.
+let sync = { view: 'start', error: '', busy: false, fresh: false };
+
+function syncLineHtml() {
+  return savedCode()
+    ? '<p class="account-line"><span>Syncing with your other devices</span> <button type="button" class="btn-link" data-action="sync">Sync code</button></p>'
+    : '<p class="account-line"><span>Play on more than one device?</span> <button type="button" class="btn-link" data-action="sync">Keep your progress on both</button></p>';
+}
+
+const PRIVACY_NOTE = `
+  <details class="account-privacy">
+    <summary>What is saved, and who can see it</summary>
+    <p>Only your game progress: daily results and streaks, your passport stamps and badges, and your made-up explorer name. No email, no name and no account.</p>
+    <p>It is stored with Supabase, the service that runs Geolinn's database, under your sync code. Anyone who has your code can see and add to that progress, so share it only between your own devices.</p>
+    <p><b>Delete my data</b> removes everything saved under your code, for good. Leaderboards only ever show your made-up explorer name.</p>
+  </details>`;
+
+function agoText(ms) {
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  return m < 60 ? `${plural(m, 'minute')} ago` : `${plural(Math.round(m / 60), 'hour')} ago`;
+}
+
+function syncHtml() {
+  const code = savedCode();
+  const err = `<p class="report-error" role="alert">${esc(sync.error)}</p>`;
+  if (code && sync.view === 'delete') {
+    return `
+      <p class="lede">Delete your saved progress?</p>
+      <p>This deletes everything saved under your sync code, for good. Your other devices will stop syncing.</p>
+      <p class="small">Progress on this device stays in this browser.</p>
+      ${err}
+      <div class="report-actions">
+        <button type="button" class="btn btn-danger" data-action="sync-delete-confirm" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Deleting…' : 'Delete my data'}</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-cancel">Keep it</button>
+      </div>`;
+  }
+  if (code) {
+    const status = syncInfo.busy ? 'Saving…'
+      : syncInfo.error ? "Couldn't reach Geolinn just now. It will try again."
+        : syncInfo.at ? `Saved ${agoText(syncInfo.at)}` : 'Not saved yet on this visit';
+    return `
+      ${sync.fresh ? '<p class="lede">Your progress is saved under this code. Write it down or keep it somewhere safe.</p>' : ''}
+      <p class="sync-code-label"><span class="eyebrow">Your sync code</span></p>
+      <p class="sync-code" id="sync-code">${showCode(code)}</p>
+      <p>To play on another device, open Geolinn there, choose <b>Keep your progress on both</b>, then <b>I have a code</b>, and type this code. Your passport, streaks and daily results will follow you.</p>
+      <p class="account-status" aria-live="polite">${esc(status)}</p>
+      ${err}
+      <div class="report-actions">
+        <button type="button" class="btn btn-ghost" data-action="sync-copy">Copy code</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-now" ${syncInfo.busy ? 'disabled' : ''}>Save now</button>
+      </div>
+      <p class="small">Keep your code private: anyone who has it can see and add to your progress. If you lose it, your progress stays on each device, but new devices can't join.</p>
+      <p class="sync-links"><button type="button" class="btn-link" data-action="sync-unlink">Stop syncing on this device</button> · <button type="button" class="btn-link account-delete" data-action="sync-delete">Delete my data</button></p>
+      ${PRIVACY_NOTE}`;
+  }
+  if (sync.view === 'enter') {
+    return `
+      <p>Type the sync code from your other device. Progress on this device will be added to it.</p>
+      <label class="report-field">
+        <span>Sync code</span>
+        <input type="text" id="sync-input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" required>
+      </label>
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Linking…' : 'Link this device'}</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-back">Back</button>
+      </div>`;
+  }
+  return `
+    ${sync.notice ? `<p class="lede">${esc(sync.notice)}</p>` : ''}
+    <p>A sync code carries your passport, streaks and daily results between devices, such as your phone and a school laptop. You don't need an email or an account, and you don't need it to play.</p>
+    ${err}
+    <div class="report-actions">
+      <button type="button" class="btn btn-primary" data-action="sync-make" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Making a code…' : 'Make a sync code'}</button>
+      <button type="button" class="btn btn-ghost" data-action="sync-enter">I have a code</button>
+    </div>
+    ${PRIVACY_NOTE}`;
+}
+
+function showSync(patch = {}) {
+  sync = { ...sync, ...patch };
+  const body = $('#sync-body');
+  const open = !!body.querySelector('details[open]');
+  const typed = $('#sync-input')?.value;
+  body.innerHTML = syncHtml();
+  if (open) body.querySelector('details')?.setAttribute('open', '');
+  if (typed && $('#sync-input')) $('#sync-input').value = typed;
+}
+
+function refreshSyncDialog() {
+  if ($('#dlg-sync').open && !sync.busy) showSync();
+}
+
+function openSync() {
+  sync = { view: savedCode() ? 'linked' : 'start', error: '', busy: false, fresh: false, notice: syncInfo.notice || '' };
+  syncInfo.notice = '';
+  showSync();
+  if (!$('#dlg-sync').open) $('#dlg-sync').showModal();
+}
+
+const offlineText = "Couldn't reach Geolinn. Check your connection and try again.";
+
+const finishRoundText = 'Finish the daily you are playing first, then try again.';
+
+async function makeCode() {
+  if (roundInProgress()) return showSync({ error: finishRoundText });
+  showSync({ busy: true, error: '' });
+  syncInfo.error = null;
+  for (let i = 0; i < 3; i++) {
+    rememberCode(newCode());
+    store.boardId = null; // this device becomes the code's leaderboard explorer
+    store.syncFolded = {};
+    const ok = await syncNow({ creating: true });
+    if (ok) {
+      showSync({ view: 'linked', busy: false, fresh: true });
+      return;
+    }
+    rememberCode(null);
+    if (syncInfo.error?.message !== 'code taken') break;
+  }
+  setBoardId(null);
+  showSync({ busy: false, error: offlineText });
+}
+
+$('#sync-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (sync.busy || savedCode() || sync.view !== 'enter') return;
+  if (roundInProgress()) return showSync({ error: finishRoundText });
+  const code = cleanCode($('#sync-input')?.value);
+  if (!code) {
+    showSync({ error: 'A sync code has 12 letters and numbers, like 7KQ2-M9XD-4TRB.' });
+    $('#sync-input')?.focus();
+    return;
+  }
+  showSync({ busy: true, error: '' });
+  try {
+    if (!(await loadProgress(code))) {
+      showSync({ busy: false, error: 'Nothing is saved under that code. Check it and try again.' });
+      $('#sync-input')?.focus();
+      return;
+    }
+  } catch {
+    showSync({ busy: false, error: offlineText });
+    return;
+  }
+  rememberCode(code);
+  store.boardId = null;
+  store.syncFolded = {};
+  const ok = await syncNow();
+  showSync({ view: 'linked', busy: false, error: ok ? '' : offlineText });
+  if (ok) toast('Linked. Your progress now follows you on this device.');
+  if (!game) renderHome();
+});
+
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(showCode(savedCode()));
+    toast('Sync code copied.');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('#sync-code'));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    toast('Select the code and copy it.');
+  }
+}
+
+async function deleteSynced() {
+  const code = savedCode();
+  showSync({ busy: true, error: '' });
+  try {
+    await deleteProgress(code);
+    unlinkDevice();
+    $('#dlg-sync').close();
+    toast('Everything saved under your sync code is deleted.');
+  } catch {
+    showSync({ busy: false, error: offlineText });
+  }
+}
+
 // ---------------------------------------------------------------- events
 
 document.addEventListener('click', (ev) => {
@@ -1635,7 +1954,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action)) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('sync')) return;
   switch (action) {
     case 'home':
       persist();
@@ -1709,6 +2028,38 @@ document.addEventListener('click', (ev) => {
       break;
     case 'theme':
       toggleTheme();
+      break;
+    case 'sync':
+      openSync();
+      break;
+    case 'sync-make':
+      makeCode();
+      break;
+    case 'sync-enter':
+      showSync({ view: 'enter', error: '' });
+      $('#sync-input')?.focus();
+      break;
+    case 'sync-back':
+    case 'sync-cancel':
+      showSync({ view: savedCode() ? 'linked' : 'start', error: '' });
+      break;
+    case 'sync-copy':
+      copyCode();
+      break;
+    case 'sync-now':
+      syncNow();
+      showSync();
+      break;
+    case 'sync-unlink':
+      unlinkDevice();
+      showSync({ view: 'start', error: '', fresh: false });
+      toast('This device stopped syncing. Its progress stays here.');
+      break;
+    case 'sync-delete':
+      showSync({ view: 'delete', error: '' });
+      break;
+    case 'sync-delete-confirm':
+      deleteSynced();
       break;
     default:
   }
@@ -1941,6 +2292,7 @@ function loadFailed(err) {
     renderHome();
     prefetchRest();
     flushScores();
+    if (savedCode()) syncNow();
     if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
       try {
         localStorage.setItem('geolinn:seen-help', '1');

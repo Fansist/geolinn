@@ -480,3 +480,117 @@ revoke all on function public.submit_score(text, int, uuid, int, text) from publ
 grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
 
 commit;
+
+-- Sync codes: one player's progress shared between their devices. Apply from
+-- here through COMMIT on an existing project.
+-- There is no account, email or name. A device makes a random 12-character
+-- code (60 random bits); the database keeps only its SHA-256 hash and the saved
+-- progress (the format is in js/sync-merge.js). Anyone who has a code can read
+-- and update its progress, so the game tells players to keep it private.
+-- Clients reach the table only through the three functions below.
+begin;
+
+create table if not exists private.sync_progress (
+  code_hash  text        primary key check (code_hash ~ '^[0-9a-f]{64}$'),
+  state      jsonb       not null check (jsonb_typeof(state) = 'object'),
+  version    integer     not null default 1 check (version > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+comment on table private.sync_progress is 'Geolinn: saved progress per sync code (SHA-256 of the code, never the code itself).';
+alter table private.sync_progress enable row level security;
+revoke all on private.sync_progress from public, anon, authenticated;
+
+-- New codes made per hour, across all devices, so nobody can fill the database.
+create table if not exists private.sync_new_codes (
+  hour timestamptz primary key,
+  n    integer     not null default 0
+);
+alter table private.sync_new_codes enable row level security;
+revoke all on private.sync_new_codes from public, anon, authenticated;
+
+-- The hash of a well-formed code (12 characters, no I, L, O or U), else null.
+create or replace function private.sync_hash(p_code text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_code ~ '^[0-9A-HJKMNP-TV-Z]{12}$'
+    then encode(sha256(convert_to(p_code, 'UTF8')), 'hex') end
+$$;
+revoke all on function private.sync_hash(text) from public, anon, authenticated;
+
+-- The progress saved under a code, { state, version }, or null if there is none.
+create or replace function public.load_progress(p_code text)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('state', state, 'version', version)
+  from private.sync_progress
+  where code_hash = private.sync_hash(p_code)
+$$;
+revoke all on function public.load_progress(text) from public;
+grant execute on function public.load_progress(text) to anon, authenticated;
+
+-- Save progress. p_version 0 makes a new code; otherwise it must match the saved
+-- version, so two devices saving at once can't overwrite each other: the second
+-- gets null back, loads the newer copy, merges and tries again.
+create or replace function public.save_progress(p_code text, p_state jsonb, p_version int)
+returns int
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hash text := private.sync_hash(p_code);
+  v_hour timestamptz := date_trunc('hour', now());
+  v_count int;
+  v_new int;
+begin
+  if v_hash is null or p_state is null or jsonb_typeof(p_state) <> 'object'
+     or pg_column_size(p_state) > 1000000 or p_version is null or p_version < 0 then
+    raise exception 'invalid progress' using errcode = '22023';
+  end if;
+  if p_version = 0 then
+    insert into private.sync_new_codes as c (hour, n) values (v_hour, 1)
+    on conflict (hour) do update set n = c.n + 1
+    returning n into v_count;
+    if v_count > 500 then
+      raise exception 'too many new sync codes this hour' using errcode = '54000';
+    end if;
+    delete from private.sync_new_codes where hour < v_hour - interval '1 day';
+    insert into private.sync_progress (code_hash, state) values (v_hash, p_state)
+    on conflict (code_hash) do nothing
+    returning version into v_new;
+  else
+    update private.sync_progress
+    set state = p_state, version = version + 1, updated_at = now()
+    where code_hash = v_hash and version = p_version
+    returning version into v_new;
+  end if;
+  return v_new;
+end;
+$$;
+revoke all on function public.save_progress(text, jsonb, int) from public;
+grant execute on function public.save_progress(text, jsonb, int) to anon, authenticated;
+
+-- "Delete my data": remove everything saved under a code. True if something was deleted.
+create or replace function public.delete_progress(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from private.sync_progress where code_hash = private.sync_hash(p_code);
+  return found;
+end;
+$$;
+revoke all on function public.delete_progress(text) from public;
+grant execute on function public.delete_progress(text) to anon, authenticated;
+
+commit;
