@@ -209,6 +209,10 @@ export function compileRule(rule) {
     const set = new Set(w.in);
     tests.push((e) => set.has(e.a3 || e.code));
   }
+  if (w.names) {
+    const set = new Set(w.names.map(key));
+    tests.push((e) => set.has(e.k));
+  }
   if (w.eu) tests.push((e) => e.eu);
   if (w.flag) tests.push((e) => e.flags.includes(w.flag));
   if (w.noFlags) tests.push((e) => ![...w.noFlags].some((f) => e.flags.includes(f)));
@@ -242,6 +246,7 @@ export function compileRule(rule) {
   const spellOk = (label) => spell.every((t) => t(label));
   return {
     kinds: [...kinds],
+    keepKnownNames: rule.keepKnownNames,
     gem: rule.gem ? key(rule.gem) : null,
     // How often players would give an entity for this prompt.
     weight: w.tag ? (e) => (e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) : (e) => e.w,
@@ -371,6 +376,7 @@ export function matchGuess(atlas, rule, guess) {
     const valid = hits.filter((h) => rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(valid) };
     wrong = { status: 'wrong', ...pickBest(hits) };
+    if (rule.keepKnownNames) return wrong;
   }
   if (atlas.excluded?.has(k) && rule.kinds.some((kind) => kind === 'battle' || kind === 'war' || kind === 'event')) return { status: 'excluded' };
   if (k.length < 4) return wrong || { status: 'unknown' };
@@ -786,7 +792,7 @@ export const HISTORY_DAILY_FROM = 3;
 const HISTORY_DAILY_BASE = 4;
 const HISTORY_SLOTS = ['people', 'people', 'lost', 'places', 'battles', 'wars', 'events'];
 const HISTORY_THEME = {
-  'h-leaders': 'people', 'h-rulers': 'people', 'h-people': 'people',
+  'h-uspres-era': 'people', 'h-leaders': 'people', 'h-rulers': 'people', 'h-people': 'people',
   'h-lost': 'lost', 'h-lost-era': 'lost', 'h-empire': 'lost', 'h-part': 'lost', 'h-formercap': 'lost',
   'h-ancient': 'places', 'h-ancient-country': 'places', 'h-heritage': 'places', 'h-heritage-country': 'places', 'h-olympics': 'places',
   'h-battle': 'battles', 'h-battle-era': 'battles', 'h-battle-place': 'battles', 'h-battle-war': 'battles',
@@ -866,7 +872,8 @@ export function historyDailyPrompts(prompts, day) {
 
 /** Random prompts for free play, avoiding recently seen ones where possible. */
 export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
-  const pool = prompts.filter((p) => cats.includes(p.cat) && !p.retired);
+  const day = dayNumber();
+  const pool = prompts.filter((p) => cats.includes(p.cat) && (p.since || 1) <= day && !p.retired);
   const fresh = pool.filter((p) => !recent.has(p.id));
   const source = fresh.length >= count ? fresh : pool;
   // Pick by family first so one family can't dominate.

@@ -4,6 +4,8 @@
 // build instead of reaching players. Written the way people type them.
 
 export const MUST_ACCEPT = {
+  'h-uspres-before-1900': ['Washington', 'Abraham Lincoln', 'Jefferson', 'Andrew Jackson', 'Ulysses S. Grant', 'Grover Cleveland', 'McKinley', 'Abrahm Lincoln'],
+  'h-uspres-1900s': ['McKinley', 'Teddy Roosevelt', 'FDR', 'JFK', 'Ronald Reagan', 'Nixon', 'Bill Clinton', 'Eisnhower'],
   // ------------------------------------------------------------ leaders
   'h-p-uspres': ['George Washington', 'Abraham Lincoln', 'Thomas Jefferson', 'Franklin D. Roosevelt', 'John F. Kennedy', 'Ronald Reagan', 'Barack Obama', 'Donald Trump', 'Joe Biden', 'Teddy Roosevelt', 'JFK', 'Nixon', 'Eisenhower'],
   'h-p-usvp': ['Kamala Harris', 'Joe Biden', 'Mike Pence', 'Dick Cheney', 'Al Gore', 'John Adams', 'Thomas Jefferson'],

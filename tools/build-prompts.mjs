@@ -17,6 +17,7 @@ import path from 'node:path';
 import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dayNumber, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, CONTINENTS } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
+import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const dataDir = process.argv.includes('--data') ? process.argv[process.argv.indexOf('--data') + 1] : path.join(root, 'data');
@@ -39,6 +40,7 @@ const country = (a3) => countries.find((c) => c.a3 === a3);
 const countryNameIn = (c) => (['USA', 'GBR', 'NLD', 'PHL', 'ARE', 'COD', 'CAF', 'DOM', 'GMB', 'BHS'].includes(c.a3) ? `the ${c.name}` : c.name);
 const C = ['country'];
 const CITY = ['city'];
+const NEW_FAMILIES_FROM = 6; // 20 December 2026
 
 // ------------------------------------------------------------- countries
 add('countries', 'c-any', 'c-any', 'Name a country', { kinds: C }, { hint: 'Any independent country' });
@@ -88,6 +90,21 @@ add('countries', 'c-size', 'c-pop-100m', 'Name a country with over 100 million p
 add('countries', 'c-size', 'c-pop-small', 'Name a country with fewer than 1 million people', { kinds: C, where: { maxPop: 1e6 } });
 add('countries', 'c-size', 'c-area-1m', 'Name a country larger than 1 million km²', { kinds: C, where: { minArea: 1e6 } }, { hint: 'About 386,000 square miles' });
 add('countries', 'c-size', 'c-south', 'Name a country in the Southern Hemisphere', { kinds: C, where: { hemisphere: 'S' } }, { hint: 'Its middle is south of the Equator' });
+
+// Completed editions only, with every co-host credited.
+for (const [slug, text, hosts] of [
+  ['worldcup-men', "Name a country that has hosted the men's FIFA World Cup", WORLD_CUP_HOSTS.men],
+  ['worldcup-women', "Name a country that has hosted the women's FIFA World Cup", WORLD_CUP_HOSTS.women],
+  ['olympics-summer', 'Name a country that has hosted the Summer Olympics', OLYMPIC_HOSTS.summer],
+  ['olympics-winter', 'Name a country that has hosted the Winter Olympics', OLYMPIC_HOSTS.winter],
+]) {
+  add('countries', 'c-sports-hosts', `c-host-${slug}`, text,
+    { kinds: C, where: { in: hosts }, keepKnownNames: true },
+    { since: NEW_FAMILIES_FROM, hint: "Co-hosts count. Use the venue's country today." });
+}
+add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island country in the Caribbean',
+  { kinds: C, where: { in: CARIBBEAN_ISLAND_COUNTRIES }, keepKnownNames: true },
+  { since: NEW_FAMILIES_FROM, hint: 'Independent countries that lie on islands, including shared islands' });
 
 // ---------------------------------------------------------------- cities
 const CITY_HINT = 'Towns of 5,000+ people count';
@@ -240,6 +257,15 @@ if (raw.history) {
   for (const [family, tag, text, hint] of people) {
     if (!roleCount.get(tag)) continue;
     add('history', family, `h-p-${tag}`, text, { kinds: P, where: { tag } }, { hint, min: 5 });
+  }
+
+  for (const [slug, text, names] of [
+    ['before-1900', 'Name a US president who served before 1900', US_PRESIDENTS_BY_ERA.before1900],
+    ['1900s', 'Name a US president who served from 1900 through 1999', US_PRESIDENTS_BY_ERA.from1900],
+  ]) {
+    add('history', 'h-uspres-era', `h-uspres-${slug}`, text,
+      { kinds: P, where: { tag: 'uspres', names }, keepKnownNames: true },
+      { since: NEW_FAMILIES_FROM, hint: 'Any part of a term in this period counts' });
   }
 
   // Countries and empires that no longer exist.

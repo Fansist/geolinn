@@ -38,6 +38,25 @@ function check(promptId, guess, expected, nameIs) {
   return m;
 }
 
+// New prompt families use the host countries and the presidents' terms.
+check('c-host-worldcup-men', 'RSA', 'correct', 'South Africa');
+check('c-host-worldcup-men', 'Argentinna', 'correct', 'Argentina');
+check('c-host-worldcup-men', 'Tokyo', 'wrong');
+check('c-host-worldcup-women', 'USA', 'correct', 'United States');
+check('c-host-worldcup-women', 'Austraalia', 'correct', 'Australia');
+check('c-host-worldcup-women', 'Austria', 'wrong');
+check('c-host-olympics-summer', 'UK', 'correct', 'United Kingdom');
+check('c-host-olympics-summer', 'Grecee', 'correct', 'Greece');
+check('c-host-olympics-summer', 'Paris', 'wrong');
+check('c-host-olympics-winter', 'South Kora', 'correct', 'South Korea');
+check('c-host-olympics-winter', 'Bosnia', 'correct');
+check('c-host-olympics-winter', 'Sarajevo', 'wrong');
+check('c-island-caribbean', 'Domincan Republic', 'correct', 'Dominican Republic');
+check('c-island-caribbean', 'St Lucia', 'correct', 'Saint Lucia');
+check('c-island-caribbean', 'Puerto Rico', 'wrong');
+check('h-uspres-before-1900', 'Washington DC', 'wrong');
+check('h-uspres-1900s', 'Benjamin Franklin', 'wrong');
+
 // Exact names, aliases, accents, generic words, typos.
 check('c-cont-EU', 'France', 'correct', 'France');
 check('c-cont-EU', 'Holland', 'correct', 'Netherlands');
