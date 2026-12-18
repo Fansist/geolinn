@@ -7,7 +7,6 @@
 
 // People: title -> roles (the tags of tools/fetch-history.mjs).
 export const EXTRA_PEOPLE = {
-  'Julius Caesar': 'roman',
   'Neil Armstrong': 'explorer',
   'Buzz Aldrin': 'explorer',
   'Yuri Gagarin': 'explorer',
@@ -230,4 +229,85 @@ export const CLIO_STATES = {
   // A ruling family, and a people Cliopatria maps for 161–499.
   'Jagiellonian dynasty': { skip: true },
   Norsemen: { skip: true },
+};
+
+// Corrections from the prompt audit. Country codes describe the place itself,
+// rather than the modern state of a participant or a colonial administrator.
+export const HISTORY_AUDIT = {
+  people: {
+    'Lázaro Cárdenas segundo': { name: 'Lázaro Cárdenas', dropAliases: ['segundo'] },
+    'Julius Caesar': { dropTags: 'roman', born: -100, died: -44, desc: 'Roman general and dictator (100 BC–44 BC)' },
+    Desiderius: { dropTags: 'roman' },
+  },
+  states: {
+    'French Indochina': { ccs: 'VN KH LA', conts: 'AS' },
+    'Assyrian Empire': { ccs: 'IQ SY TR IR EG', conts: 'AS AF', dropAliases: ['Early Period'] },
+    'Tang dynasty': { conts: 'AS' },
+  },
+  sites: {
+    'Hagia Sophia@TR': { conts: 'EU' },
+    'Kerguelen Islands': { ccs: 'FR TF', conts: 'AN' },
+    'Jebil National Park': { dropTags: 'ancient' },
+    'Rigvedic rivers': { dropTags: 'ancient' },
+    'Mount Olympus': { dropTags: 'whs' }, // Tentative List, not inscribed
+    'Bethlehem@US': { dropTags: 'whs' }, // Its Moravian Church Settlement is inscribed
+    'Auschwitz III Monowitz concentration camp': { dropTags: 'whs' }, // Inscription covers Auschwitz I and Auschwitz II
+  },
+};
+
+export const EVENT_AUDIT = {
+  'Cold War': { kind: 'event', ccs: '', conts: '', start: 1947, dropTags: 'war' },
+  'Arab Spring': { kind: 'event', dropTags: 'war civilwar' },
+  'American Civil War': { ccs: 'US', conts: 'NA' },
+  'Vietnam War': { ccs: 'VN LA KH', conts: 'AS' },
+  'Korean War': { ccs: 'KP KR', conts: 'AS' },
+  'Thirty Years\' War': { ccs: 'DE CZ AT CH FR BE NL LU DK PL SK IT', conts: 'EU' },
+  'American Revolutionary War': { ccs: 'US CA BS GD LC VC DM GI IN FR GB', conts: 'NA EU AS' },
+  'Spanish Civil War': { ccs: 'ES', conts: 'EU' },
+  'Napoleonic Wars': { ccs: 'ES PT FR DE AT IT PL CZ SK RU BY LT BE NL CH DK SE NO GB IE HR SI ZA MU ID AR UY', conts: 'EU AF AS SA' },
+  'Full-scale Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
+  'Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
+  '2026 Iran War': { ccs: 'IR IL', conts: 'AS' },
+  'Mongol invasions and conquests': { conts: 'AS EU' },
+  'Chincha Islands War': { ccs: 'CL PE EC', conts: 'SA' },
+  'First Indochina War': { ccs: 'VN LA KH', conts: 'AS', dropAliases: ['Indochina Wars'] },
+  'Second Indochina War': { ccs: 'VN LA KH', conts: 'AS', dropAliases: ['Indochina War', 'Indochina Wars'] },
+  'Third Indochina War': { ccs: 'VN KH LA CN TH', conts: 'AS', dropAliases: ['Indochina War', 'Indochina Wars'] },
+  'Indochina Wars': { ccs: 'VN LA KH CN', conts: 'AS', end: 1991 },
+  'Sino-Soviet border conflict': { conts: 'AS' },
+  'Magna Carta': { ccs: 'GB', conts: 'EU', dropTags: 'treaty' },
+  'Sykes–Picot Agreement': { dropTags: 'peace' },
+  'Industrial Revolution': { dropTags: 'revolution' },
+  'Flour War': { kind: 'event', dropTags: 'mutiny' },
+  Titanic: {
+    name: 'Sinking of the Titanic', start: 1912, end: 1912,
+    desc: '1912 sinking of RMS Titanic in the North Atlantic',
+    aliases: ['Titanic', 'RMS Titanic', 'Titanic disaster', 'Titanic sinking'],
+    merge: 'Sinking of the Titanic',
+  },
+  'Battle of Guam@1941': { name: 'Battle of Guam (1941)', ccs: 'GU', conts: 'OC' },
+  'Battle of Guam@1944': { name: 'Battle of Guam (1944)', ccs: 'GU', conts: 'OC' },
+  'Attack on Pearl Harbor': { conts: 'OC' }, // Hawaiʻi is in Polynesia
+  'Battle of Midway': { conts: 'OC' },
+  'Battle of the Philippine Sea': { ccs: 'GU MP', conts: 'OC' },
+  'Battle of the Falkland Islands': { ccs: 'FK', conts: 'SA' },
+  'Battle of the Bismarck Sea': { ccs: 'PG', conts: 'OC' },
+  'Battle of the Santa Cruz Islands': { ccs: 'SB', conts: 'OC' },
+  'Dunkirk evacuation': { ccs: 'FR', conts: 'EU' },
+  'Battle of the Boyne': { ccs: 'IE', conts: 'EU' },
+  'Battle of Tory Island': { ccs: 'IE', conts: 'EU' },
+  'Gulf of Tonkin incident': { ccs: 'VN', conts: 'AS' },
+  'Dissolution of the Soviet Union': { conts: 'EU AS' },
+  'Berlin Blockade': { kind: 'event' },
+  'Operation Solomon': { kind: 'event' },
+  'Operation Nickel Grass': { kind: 'event', start: 1973 },
+  'Operation Fortitude': { kind: 'event' },
+  'Operation Anadyr': { kind: 'event', tags: 'coldwar' },
+  'Capture of Adolf Eichmann': { kind: 'event', dropAliases: ['Adolf Eichmann'] },
+  'Green March': { kind: 'event', ccs: 'EH', conts: 'AF', dropTags: 'invasion' },
+  'Battle of Flodden': { dropTags: 'italianwars' },
+  'Battle of Alcácer Quibir': { dropTags: 'reconquista' },
+  'Battle of Roncevaux Pass@778': { dropTags: 'reconquista' },
+  'Second Taiwan Strait Crisis': { dropTags: 'chinesecivil', tags: 'coldwar', ccs: 'TW CN', conts: 'AS' },
+  'Japanese invasion of Manchuria': { dropTags: 'sinojapanese2 pacificwar ww2' },
 };

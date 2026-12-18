@@ -7,6 +7,7 @@
 // event, as for the rest of the history data.
 
 import fs from 'node:fs';
+import { applyEventAudit } from './apply-history-audit.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
@@ -353,6 +354,7 @@ const out = {
   rows,
   excluded,
 };
+applyEventAudit(out);
 fs.writeFileSync(path.join(dataDir, 'events.json'), JSON.stringify(out));
 const size = fs.statSync(path.join(dataDir, 'events.json')).size;
 const count = (k) => rows.filter((r) => r[2] === k).length;

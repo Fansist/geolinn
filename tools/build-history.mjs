@@ -7,6 +7,7 @@
 // entry, on a log scale: 1 page is fame 0, 350 pages is fame 100.
 
 import fs from 'node:fs';
+import { applyHistoryAudit } from './apply-history-audit.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
@@ -582,6 +583,7 @@ const out = {
   countryTags,
   cityTags,
 };
+applyHistoryAudit(out);
 fs.writeFileSync(path.join(dataDir, 'history.json'), JSON.stringify(out));
 const size = fs.statSync(path.join(dataDir, 'history.json')).size;
 console.log(`history.json: ${people.length} people, ${states.length} former states, ${siteRows.length} sites, ${Object.keys(countryTags).length} tagged countries, ${cityTags.length} tagged cities (${formerCount} former capitals), ${(size / 1e6).toFixed(2)} MB`);

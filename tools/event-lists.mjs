@@ -110,3 +110,17 @@ export const EXCLUDED_FAMOUS = [
   'Tiananmen Square massacre', 'Tiananmen Square protests', 'Bombing of Darwin', 'The Blitz', 'Blitz', 'Kristallnacht',
   'Night of the Long Knives', 'Great Purge', 'Red Terror', 'Killing Fields', 'Oklahoma City bombing',
 ];
+
+// Filter inherited links whose dates cannot overlap the conflict. The French
+// Revolutionary Wars and the political revolution have different windows.
+export const EVENT_TAG_YEARS = {
+  coldwar: [1945, 1991],
+  frenchrev: [1789, 1799],
+  frrevwars: [1792, 1802],
+  napoleonic: [1803, 1815],
+  chinesecivil: [1927, 1949],
+  italianwars: [1494, 1559],
+  ww1: [1914, 1918],
+  ww2: [1937, 1945],
+  winterwar: [1939, 1940],
+};

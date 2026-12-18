@@ -648,6 +648,57 @@ if (hasHistory) {
   check('h-ancient-TR', 'Phrygia', 'wrong');
 }
 
+// Reviewed answers that looked plausible but had the wrong place, role or era.
+if (hasHistory && hasEvents) {
+  check('h-p-mxpres', 'Cárdenas', 'correct', 'Lázaro Cárdenas');
+  for (const [prompt, guess] of [
+    ['h-p-roman', 'Julius Caesar'], ['h-p-roman', 'Desiderius'],
+    ['h-lost-OC', 'French Indochina'], ['h-empire-EU', 'Assyrian Empire'], ['h-empire-EU', 'Tang dynasty'],
+    ['h-whs-AS', 'Hagia Sophia'], ['h-whs-EU', 'Kerguelen Islands'], ['h-whs-GR', 'Mount Olympus'],
+    ['h-whs-US', 'Bethlehem, Pennsylvania'], ['h-whs-PL', 'Monowitz'],
+    ['h-ancient-TN', 'Jebil National Park'], ['h-ancient-PK', 'Rigvedic rivers'],
+    ['h-war-any', 'Cold War'], ['h-war-civil', 'Arab Spring'], ['h-war-in-FR', 'American Civil War'],
+    ['h-war-in-US', 'Vietnam War'], ['h-war-in-JP', 'Korean War'], ['h-war-cont-SA', "Thirty Years' War"],
+    ['h-war-in-TR', 'American Revolutionary War'], ['h-war-cont-AF', 'Spanish Civil War'],
+    ['h-war-cont-AS', 'Russo-Ukrainian war'],
+    ['h-war-in-US', '2026 war on Iran'], ['h-war-cont-OC', 'Mongol invasions and conquests'],
+    ['h-war-cont-OC', 'Chincha Islands War'], ['h-war-cont-OC', 'Indochina Wars'],
+    ['h-war-cont-EU', 'Sino-Soviet border conflict'],
+    ['h-ev-treaty-old', 'Magna Carta'], ['h-ev-peace', 'Sykes–Picot Agreement'],
+    ['h-ev-revolution', 'Industrial Revolution'], ['h-ev-mutiny', 'Flour War'],
+    ['h-bt-in-US', 'Battle of Guam (1944)'], ['h-bt-cont-NA', 'Pearl Harbor'], ['h-bt-cont-NA', 'Midway'],
+    ['h-bt-in-JP', 'Battle of the Philippine Sea'], ['h-bt-in-AR', 'Battle of the Falkland Islands'],
+    ['h-bt-in-SB', 'Battle of the Bismarck Sea'], ['h-bt-in-GB', 'Dunkirk evacuation'],
+    ['h-bt-in-GB', 'Battle of Tory Island'], ['h-bt-in-CN', 'Gulf of Tonkin incident'],
+    ['h-bt-any', 'Berlin Blockade'], ['h-bt-in-ET', 'Operation Solomon'], ['h-bt-cont-NA', 'Operation Nickel Grass'],
+    ['h-bt-ww2', 'Operation Fortitude'], ['h-bt-in-CU', 'Operation Anadyr'], ['h-bt-in-AR', 'Capture of Adolf Eichmann'],
+    ['h-bt-in-ES', 'Green March'], ['h-bt-italianwars', 'Flodden'], ['h-bt-italianwars', 'Battle of Solferino'],
+    ['h-bt-reconquista', 'Battle of Alcácer Quibir'], ['h-bt-reconquista', 'Battle of Roncevaux Pass'],
+    ['h-bt-chinesecivil', 'Second Taiwan Strait Crisis'], ['h-bt-chinesecivil', 'Battle of Tsaritsyn'],
+    ['h-bt-sinojapanese2', 'Japanese invasion of Manchuria'], ['h-bt-frrevwars', 'Austerlitz'],
+    ['h-bt-napoleonic', 'Battle of the Nile'], ['h-ev-frenchrev', 'Second Battle of Abukir'],
+    ['h-ev-coldwar', 'War in Afghanistan (2001–2021)'],
+  ]) {
+    const match = matchGuess(atlas, compileRule(byId.get(prompt).rule), guess);
+    if (match.status === 'correct') {
+      failures++;
+      console.log('FAIL audit', prompt, guess, 'accepted as', match.e.name);
+    }
+  }
+  check('h-ev-shipwreck', 'Titanic', 'correct', 'Sinking of the Titanic');
+  check('h-bt-cont-OC', 'Battle of Guam (1941)', 'correct', 'Battle of Guam (1941)');
+  check('h-bt-cont-OC', 'Pearl Harbor', 'correct', 'Attack on Pearl Harbor');
+  check('h-bt-cont-OC', 'Battle of the Philippine Sea', 'correct');
+  check('h-bt-in-SB', 'Battle of the Santa Cruz Islands', 'correct');
+  check('h-bt-cont-SA', 'Battle of the Falkland Islands', 'correct');
+  check('h-ev-coldwar', 'Operation Anadyr', 'correct');
+  check('h-ev-era-1946-1999', 'Operation Nickel Grass', 'correct');
+  const indochina = atlas.index.get(key('Indochina Wars'))[0].e;
+  assert.equal(indochina.end, 1991);
+  const sovietUnion = atlas.index.get(key('Dissolution of the Soviet Union'))[0].e;
+  assert.deepEqual(sovietUnion.conts, ['EU', 'AS']);
+}
+
 // Data fixes from the accuracy audit.
 {
   console.log('accuracy audit fixes');

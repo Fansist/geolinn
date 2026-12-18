@@ -83,6 +83,7 @@ tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
+tools/audit.mjs              prints the most common answers and treasure for each live prompt
 tools/country-at.mjs         which of today's countries a map point lies in
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
@@ -141,6 +142,8 @@ node tools/build-world.mjs --ne path/to/natural-earth-folder
 node tools/build-prompts.mjs
 node tools/test-core.mjs
 ```
+
+To review the history prompts, run `node --max-old-space-size=4096 tools/audit.mjs history`. For the December 2026 audit, corrections were applied to the checked-in atlas snapshot so that unrelated changes from Wikidata did not affect released expeditions. The full history and event builders apply the same corrections.
 
 The daily rotation is replayed from day 1, so changing a category's prompts would change past expeditions. `build-prompts.mjs` therefore freezes every category already in `data/prompts.json`: their prompts stay as they are (only answer counts are refreshed) and new ones are held back. The one way in for new prompts is a new family with a start day (`since`): it joins the daily rotation on that day, so earlier expeditions are unchanged; the battles, wars and events joined on day 4. `--unfreeze` rebuilds everything. Treasures are picked from the estimate alone, so they don't shift as people play.
 

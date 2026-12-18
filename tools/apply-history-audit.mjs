@@ -1,0 +1,54 @@
+// Apply the same corrections to a fresh Wikidata build and a checked-in
+// snapshot. A snapshot update avoids introducing unrelated Wikidata changes.
+import { HISTORY_AUDIT, EVENT_AUDIT } from './history-extras.mjs';
+import { EVENT_TAG_YEARS } from './event-lists.mjs';
+
+function corrected(data, corrections, qualifier, transform = (record) => record) {
+  const records = data.rows.map((row) => Object.fromEntries(data.cols.map((col, i) => [col, row[i]])));
+  const merged = new Set(records.map((r) => corrections[r.name]?.merge).filter(Boolean));
+  data.rows = records
+    .filter((r) => !merged.has(r.name))
+    .map((r) => {
+      const fix = corrections[r.name + '@' + qualifier(r)] || corrections[r.name] || {};
+      const { dropTags, dropAliases, tags, aliases, merge, ...fields } = fix;
+      if (dropTags || tags) {
+        const remove = new Set((dropTags || '').split(' '));
+        r.tags = [...new Set([...(r.tags || '').split(' '), ...(tags || '').split(' ')])]
+          .filter((tag) => tag && !remove.has(tag)).sort().join(' ');
+      }
+      if (aliases || dropAliases || fields.name) {
+        const remove = new Set(dropAliases || []);
+        r.aliases = [...new Set([...(aliases || []), ...(r.aliases || '').split('|'), ...(fields.name ? [r.name] : [])])]
+          .filter((alias) => alias && alias !== fields.name && !remove.has(alias)).join('|');
+      }
+      return transform(Object.assign(r, fields));
+    })
+    .map((record) => data.cols.map((col) => record[col]));
+}
+
+export function applyHistoryAudit(history) {
+  corrected(history.people, HISTORY_AUDIT.people, () => '');
+  history.people.rows = history.people.rows.filter((row) => row[2]);
+  corrected(history.states, HISTORY_AUDIT.states, () => '');
+  corrected(history.sites, HISTORY_AUDIT.sites, (r) => r.ccs);
+  history.sites.rows = history.sites.rows.filter((row) => row[2]);
+}
+
+export function applyEventAudit(events) {
+  const phases = /^Cold War \(\d{4}–\d{4}\)$/;
+  corrected(events, EVENT_AUDIT, (r) => r.start, (r) => {
+    if (phases.test(r.name)) {
+      r.kind = 'event';
+      r.tags = 'coldwar';
+      r.aliases = r.aliases.split('|').filter((alias) => alias !== 'Cold War').join('|');
+    }
+    const from = r.start ?? r.end;
+    const to = r.end ?? from;
+    if (from == null) return r;
+    r.tags = r.tags.split(' ').filter((tag) => {
+      const window = EVENT_TAG_YEARS[tag];
+      return !window || (from <= window[1] && to >= window[0]);
+    }).join(' ');
+    return r;
+  });
+}
