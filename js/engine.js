@@ -223,6 +223,17 @@ export function compileRule(rule) {
   if (w.anyTag) tests.push((e) => w.anyTag.some((t) => e.tags?.includes(t)));
   if (w.endFrom != null) tests.push((e) => e.end != null && e.end >= w.endFrom);
   if (w.endTo != null) tests.push((e) => e.end != null && e.end <= w.endTo);
+  // A person's nationality, as their description gives it ("French painter",
+  // "5th-century BCE Greek philosopher", "German-Swiss artist").
+  if (w.nation) {
+    const words = w.nation.map((n) => n.toLowerCase()).filter((n) => !n.includes(' '));
+    const phrases = w.nation.map((n) => n.toLowerCase()).filter((n) => n.includes(' '));
+    tests.push((e) => {
+      const d = (e.desc || '').toLowerCase().split('(')[0];
+      const ws = d.split(/[\s,\-–—]+/);
+      return words.some((n) => ws.includes(n)) || phrases.some((n) => d.includes(n));
+    });
+  }
   if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
   if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
   // An event's year is when it began (or, failing that, ended).
@@ -711,6 +722,43 @@ function nextLive(f, day) {
   return f.members[0];
 }
 
+/**
+ * From this day on, a daily skips over a prompt that any daily (main,
+ * History or themed) asked in the last month, where its family has another,
+ * so the dailies don't repeat each other. Days before it are unchanged.
+ */
+export const DAILY_FRESH_FROM = 10; // 24 December 2026
+const seenCache = new WeakMap();
+/** Day each prompt was last in any daily, over days before `day` (and the main daily on `day` too, if asked). */
+function lastSeenBefore(prompts, day, withMainToday = false) {
+  let c = seenCache.get(prompts);
+  if (!c) seenCache.set(prompts, (c = { upTo: 0, last: new Map() }));
+  while (c.upTo < day - 1) {
+    const d = ++c.upTo;
+    for (const p of dailyPrompts(prompts, d)) c.last.set(p.id, d);
+    for (const p of historyDailyPrompts(prompts, d)) c.last.set(p.id, d);
+    for (const p of themeDailyPrompts(prompts, d)) c.last.set(p.id, d);
+  }
+  if (!withMainToday) return c.last;
+  const last = new Map(c.last);
+  for (const p of dailyPrompts(prompts, day)) last.set(p.id, day);
+  return last;
+}
+/**
+ * The family's next prompt in its own order that no daily has asked in the
+ * last month. If all of them were asked that recently, simply its next one.
+ */
+const FRESH_DAYS = 30;
+function nextFresh(f, day, last) {
+  for (let i = 0; i < f.members.length; i++) {
+    const p = f.members[(f.uses + i) % f.members.length];
+    if (!isLive(p, day) || (last.get(p.id) ?? -Infinity) > day - FRESH_DAYS) continue;
+    f.uses += i + 1;
+    return p;
+  }
+  return nextLive(f, day);
+}
+
 export function dailyPrompts(prompts, day) {
   let cache = dailyCache.get(prompts);
   if (!cache) {
@@ -774,7 +822,7 @@ export function dailyPrompts(prompts, day) {
       if (!best) continue;
       usedFams.add(best.name);
       best.pass += 1 / (Math.pow(liveSize(best.members, n), 0.6) * familyBias(best.name, n));
-      picks.push(nextLive(best, n));
+      picks.push(n >= DAILY_FRESH_FROM ? nextFresh(best, n, lastSeenBefore(prompts, n)) : nextLive(best, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
   }
@@ -797,6 +845,10 @@ const HISTORY_THEME = {
   'h-ancient': 'places', 'h-ancient-country': 'places', 'h-heritage': 'places', 'h-heritage-country': 'places', 'h-olympics': 'places',
   'h-battle': 'battles', 'h-battle-era': 'battles', 'h-battle-place': 'battles', 'h-battle-war': 'battles',
   'h-war': 'wars', 'h-war-era': 'wars', 'h-war-place': 'wars',
+  // Families that join on day 10.
+  'h-people-from': 'people', 'h-people-era': 'people', 'h-lost-cont-era': 'lost', 'h-dynasty': 'lost', 'h-independence': 'lost',
+  'h-part-more': 'lost', 'h-heritage-more': 'places', 'h-ancient-more': 'places',
+  'h-battle-place-more': 'battles', 'h-battle-place-era': 'battles', 'h-battle-cont-era': 'battles',
 };
 // Historic sites were too frequent in the main daily; keep them modest here too.
 const HISTORY_DAILY_BIAS = { 'h-heritage-country': 0.4, 'h-heritage': 0.6, 'h-ancient-country': 0.5 };
@@ -863,7 +915,7 @@ export function historyDailyPrompts(prompts, day) {
       const f = best.f;
       used.add(f.name);
       f.pass += 1 / (f.weight * Math.pow(liveSize(f.members, n) / f.members.length, 0.5));
-      picks.push(nextLive(f, n));
+      picks.push(n >= DAILY_FRESH_FROM ? nextFresh(f, n, lastSeenBefore(prompts, n, true)) : nextLive(f, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))));
   }
@@ -875,7 +927,7 @@ export function historyDailyPrompts(prompts, day) {
 export const THEME_DAILY_FROM = 7; // Monday, 21 December 2026
 const CAPITAL_FAMILIES = ['ci-capital', 'ci-regional', 'us-capital', 'h-formercap'];
 const THEMED_WEEK = [
-  { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part'] },
+  { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part', 'h-lost-cont-era', 'h-dynasty', 'h-part-more'] },
   { label: 'Capitals', families: CAPITAL_FAMILIES },
   { label: 'Rivers and lakes', families: ['n-river', 'n-river-country', 'n-lake', 'n-lake-country'] },
   { label: 'Wars and battles', matches: (p) => ['wars', 'battles'].includes(historyTheme(p.family)) },
@@ -912,29 +964,80 @@ export function themeDailyPrompts(prompts, day) {
   return cache.days[themeDayNumber(day) - 1];
 }
 
-/** Random prompts for free play, avoiding recently seen ones where possible. */
-export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
-  const day = dayNumber();
+/**
+ * Free roam: deal prompts so a player sees every prompt in their topics once
+ * before any comes back. `state` is kept on the device:
+ *   seen   { promptId: turn }  when each prompt was last dealt (or played in a daily)
+ *   turn   counter, one step per round dealt
+ *   starts { topicsKey: turn } where the current pass through those topics began
+ * A prompt is fresh when it hasn't been seen since its topics' pass began.
+ * When fewer than `count` are fresh, the fresh ones are dealt first, a new
+ * pass begins, and the rest come from the prompts seen longest ago.
+ * Families take turns weighted by how many fresh prompts they have left, so
+ * a small family doesn't come round again and again, and one round holds at
+ * most one prompt per family where it can.
+ */
+export function freeRoamPick(prompts, cats, count, state, random = Math.random, day = dayNumber()) {
+  state.seen ||= {};
+  state.starts ||= {};
+  state.turn = (state.turn || 0) + 1;
+  const turn = state.turn;
+  const catKey = [...cats].sort().join(',');
   const pool = prompts.filter((p) => cats.includes(p.cat) && (p.since || 1) <= day && !p.retired);
-  const fresh = pool.filter((p) => !recent.has(p.id));
-  const source = fresh.length >= count ? fresh : pool;
-  // Pick by family first so one family can't dominate.
-  const byFam = new Map();
-  for (const p of source) {
-    if (!byFam.has(p.family)) byFam.set(p.family, []);
-    byFam.get(p.family).push(p);
-  }
-  // A family's turn comes up in a weighted random order: the less frequent
-  // ones (historic sites, borders) tend to come later, so are picked less.
-  const fams = [...byFam.keys()]
-    .map((name) => ({ name, order: Math.pow(random(), 1 / familyBias(name)) }))
-    .sort((a, b) => b.order - a.order)
-    .map((f) => f.name);
+  const start = state.starts[catKey] || 0;
+  const seenAt = (p) => state.seen[p.id] || 0;
+  let fresh = pool.filter((p) => seenAt(p) < start || !state.seen[p.id]);
   const out = [];
-  for (let i = 0; out.length < count && i < fams.length * 3; i++) {
-    const list = byFam.get(fams[i % fams.length]);
-    const p = list[Math.floor(random() * list.length)];
-    if (!out.includes(p)) out.push(p);
+  const take = (list, n) => {
+    const byFam = new Map();
+    for (const p of list) {
+      if (out.includes(p)) continue;
+      if (!byFam.has(p.family)) byFam.set(p.family, []);
+      byFam.get(p.family).push(p);
+    }
+    const usedFams = new Set(out.map((p) => p.family));
+    while (out.length < n && byFam.size) {
+      let fams = [...byFam.entries()].filter(([f]) => !usedFams.has(f));
+      if (!fams.length) fams = [...byFam.entries()];
+      let total = 0;
+      for (const [f, l] of fams) total += l.length * familyBias(f);
+      let r = random() * total;
+      let pick = fams[fams.length - 1];
+      for (const fam of fams) {
+        r -= fam[1].length * familyBias(fam[0]);
+        if (r <= 0) { pick = fam; break; }
+      }
+      const [f, l] = pick;
+      const i = Math.floor(random() * l.length);
+      out.push(l[i]);
+      l.splice(i, 1);
+      if (!l.length) byFam.delete(f);
+      usedFams.add(f);
+    }
+  };
+  take(fresh, Math.min(count, fresh.length));
+  if (out.length < count) {
+    // Every prompt in these topics has come up: a new pass begins.
+    state.starts[catKey] = turn;
+    const rest = pool.filter((p) => !out.includes(p));
+    // Seen longest ago first, but still mixed by family.
+    rest.sort((a, b) => seenAt(a) - seenAt(b));
+    take(rest.slice(0, Math.max(count * 4, Math.ceil(rest.length / 2))), count);
   }
+  for (const p of out) state.seen[p.id] = turn;
   return out;
+}
+
+/** Mark prompts (a daily's, say) as seen, so free roam deals them last. */
+export function markSeen(state, ids) {
+  state.seen ||= {};
+  state.turn = (state.turn || 0) + 1;
+  for (const id of ids) state.seen[id] = state.turn;
+}
+
+/** Random prompts for free play (tests and older callers): one fresh state, or a set of recent ids. */
+export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
+  const state = { seen: {}, turn: 1, starts: {} };
+  for (const id of recent) state.seen[id] = 1;
+  return freeRoamPick(prompts, cats, count, state, random);
 }

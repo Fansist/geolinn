@@ -2,7 +2,7 @@
 
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
-  dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
+  dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM,
 } from './engine.js';
 import { key, hash } from './text.js';
@@ -20,7 +20,7 @@ import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '8';
+const DATA_VERSION = '9';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -85,7 +85,7 @@ function defaultStore() {
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
-    free: { cats: [...ALL_CATS], recent: [] },
+    free: { cats: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
     challenge: null, // a friend's challenge waiting to be played
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
@@ -311,6 +311,8 @@ async function startDaily(mode = 'daily', challenge = null) {
   if (!saved || !saved.ids?.every((id) => byId.has(id))) {
     saved = { ids, idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
     store[mode][day] = saved;
+    // Prompts played in a daily come up last in free roam.
+    markSeen(freeState(), ids);
     save();
   }
   if (challenge) {
@@ -449,10 +451,21 @@ async function shareChallenge() {
   }
 }
 
+/** Free roam's memory of what came up when, moved over from the old last-160 list. */
+function freeState() {
+  const f = store.free;
+  f.seen ||= {};
+  f.starts ||= {};
+  f.turn ||= 0;
+  if (Array.isArray(f.recent)) {
+    for (const id of f.recent) if (!(id in f.seen)) f.seen[id] = ++f.turn;
+    delete f.recent;
+  }
+  return f;
+}
+
 async function startFree(cats) {
-  const recent = new Set(store.free.recent);
-  const picks = randomPrompts(prompts, cats, PROMPTS_PER_GAME, recent);
-  store.free.recent = [...store.free.recent, ...picks.map((p) => p.id)].slice(-160);
+  const picks = freeRoamPick(prompts, cats, PROMPTS_PER_GAME, freeState());
   save();
   await ensureAtlas(picks);
   game = { mode: 'free', cats, ids: picks.map((p) => p.id), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
