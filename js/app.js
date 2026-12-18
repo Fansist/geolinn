@@ -13,6 +13,7 @@ import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submit
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
+import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
@@ -1181,6 +1182,7 @@ function renderSummary(fromPlay = false) {
         <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
+          <button type="button" class="btn btn-ghost" id="share-image" disabled>Share image</button>
           <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
           ${!daily
             ? '<button class="btn btn-accent" data-action="again">Play again</button>'
@@ -1208,6 +1210,7 @@ function renderSummary(fromPlay = false) {
   if (daily) startCountdown();
   loadBoard();
   $('[data-action="share"]').focus({ preventScroll: true });
+  prepareShareImage(km);
   if (!animate) return;
   const screen = $('.summary');
   setTimeout(() => {
@@ -1251,6 +1254,24 @@ async function share() {
   } catch {
     window.prompt('Copy your result:', text);
   }
+}
+
+function prepareShareImage(km) {
+  const button = $('#share-image');
+  const daily = isDaily(game.mode);
+  const mode = daily ? DAILIES[game.mode].title : game.mode === 'challenge' ? 'Challenge' : 'Free roam';
+  const day = daily ? dailyNum() : dayNumber();
+  const tiers = game.results.map(tierOfResult);
+  // Draw before the click so browsers can share the file on the user gesture.
+  makeShareImage({ mode, day, distance: fmtKm(km), tiers }).then((file) => {
+    button.disabled = false;
+    button.addEventListener('click', async () => {
+      if (await shareResultFile(file)) toast('Result image downloaded');
+    });
+  }, () => {
+    button.disabled = false;
+    button.addEventListener('click', () => toast("Couldn't create the result image"));
+  });
 }
 
 // ---------------------------------------------------------- every answer
