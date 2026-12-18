@@ -836,6 +836,11 @@ const NOT_GEM = {
   'h-p-philosopher-US': ['Elbert Green Hubbard'],
   'h-p-philosopher-NL': ['Cornelis Tiele'],
   'h-whs2-AZ': ['Baba Kuhi Bakuvi mosque'],
+  'h-whs-PL': ['Auschwitz-Birkenau State Museum'], // not a treasure to dig for
+  'h-ev-era-1900s': ['Agreement on Trade-Related Aspects of Intellectual Property Rights', 'USS Yorktown'],
+  'h-p-inventor': ['Emmanuel Swedenborg'], // a mystic
+  'h-ancient-IN': ['Vikramaśīla University'], // founded around 800
+  'h-ancient-ES': ['Calatrava la Vieja'], // a medieval town
 };
 const retiredNow = [];
 const final = [

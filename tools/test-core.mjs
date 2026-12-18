@@ -917,6 +917,33 @@ if (hasHistory && hasEvents) {
   assert.notEqual(byId.get('h-dyn-india').rule.gem, 'Omani Empire');
 }
 
+// The same check on the prompts already live.
+{
+  const cases = [
+    ['c-pop-100m', 'Egypt', 'correct'], ['c-pop-100m', 'DR Congo', 'correct'], ['c-pop-100m', 'Vietnam', 'correct'],
+    ['c-reg-EAfrica', 'South Sudan', 'correct'], ['n-river-AS', 'Tundzha', 'wrong'], ['n-river-EU', 'Tundzha', 'correct'],
+    ['n-lake-AS', 'Durusu', 'wrong'],
+  ];
+  for (const [id, guess, expected] of cases) check(id, guess, expected);
+}
+if (hasHistory && hasEvents) {
+  const cases = [
+    ['h-bt-in-DK', 'Battle of Gadebusch', 'wrong'], ['h-bt-in-DE', 'Battle of Gadebusch', 'correct'],
+    ['h-bt-in-FR', 'Battle of the Bulge', 'wrong'], ['h-bt-in-BE', 'Battle of the Bulge', 'correct'],
+    ['h-bt-in-PK', 'Operation Searchlight', 'wrong'], ['h-bt-in-PK', 'Battle of Longewala', 'wrong'],
+    ['h-bt-in-IN', 'Battle of Longewala', 'correct'],
+    // Wars where they were fought, not every country near a theatre.
+    ['h-war-in-CN', "Eighty Years' War", 'wrong'], ['h-war-cont-NA', 'Franco-Prussian War', 'wrong'],
+    ['h-war-in-FR', 'Franco-Prussian War', 'correct'], ['h-war-cont-OC', 'Gran Colombia–Peru War', 'wrong'],
+    ['h-war-cont-SA', 'Gran Colombia–Peru War', 'correct'], ['h-war-in-TR', 'Six-Day War', 'wrong'],
+    ['h-war-cont-EU', 'Trojan War', 'wrong'], ['h-war-cont-AS', 'Trojan War', 'correct'],
+    ['h-lost-SA', 'Tarascan State', 'wrong'], ['h-lost-NA', 'Tarascan State', 'correct'],
+    ['h-p-composer', 'Alla Pugacheva', 'unknown'],
+  ];
+  for (const [id, guess, expected] of cases) check(id, guess, expected);
+  assert.notEqual(byId.get('h-whs-PL').rule.gem, 'Auschwitz-Birkenau State Museum');
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);

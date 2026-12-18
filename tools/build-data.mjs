@@ -31,8 +31,10 @@ const NOT_OFFICIAL = {
   French: new Set(['LBN']),
   ...Object.fromEntries(['Afrikaans', 'German', 'Herero', 'Khoekhoe', 'Kwangali', 'Lozi', 'Ndonga', 'Tswana'].map((l) => [l, new Set(['NAM'])])), // only English in Namibia
 };
-// GeoNames lags for a few countries near a prompt's line (World Bank, 2023).
-const POP_FIXES = { DJI: 1152944 };
+// GeoNames lags for a few countries near a prompt's line (World Bank, 2024, rounded).
+const POP_FIXES = { DJI: 1170000, EGY: 116500000, COD: 109300000, VNM: 101000000, COL: 52900000 };
+// South Sudan is in Eastern Africa in the UN's regions.
+const SUBREGION_FIXES = { SSD: 'Eastern Africa' };
 // Made official after the source was written.
 const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
 // Currencies the source gets wrong: Zimbabwe uses the US dollar and the ZiG,
@@ -207,7 +209,7 @@ const countries = wc
       a3: c.cca3,
       kind: isCountry ? 'country' : 'territory',
       continents: COUNTRY_CONTINENTS[c.cca2] || (CONT[c.cca2] ? [CONT[c.cca2]] : []),
-      subregion: c.subregion || '',
+      subregion: SUBREGION_FIXES[c.cca3] || c.subregion || '',
       borders: c.borders || [],
       landlocked: !!c.landlocked,
       languages: officialLanguages(c),
@@ -431,6 +433,8 @@ const FEATURE_CONTINENTS = {
   'river:Nile': ['AF'], 'river:Volga': ['EU'], 'river:Tigris': ['AS'], 'river:Euphrates': ['AS'],
   'river:Dnieper': ['EU'], 'river:Don': ['EU'], 'river:Neva': ['EU'], 'river:Ob': ['AS'], 'river:Lena': ['AS'],
   'river:Yenisey': ['AS'], 'river:Amur': ['AS'], 'river:Daugava': ['EU'],
+  // Thrace and European Russia, not Asia.
+  'river:Maritsa': ['EU'], 'river:Tundzha': ['EU'], 'river:Ergene': ['EU'], 'river:Arda': ['EU'], 'river:Oka': ['EU'], 'lake:Durusu': ['EU'],
   'bay:Gulf of Finland': ['EU'], 'bay:Gulf of Aqaba': ['AS'], 'strait:Kerch Strait': ['EU'], 'strait:Strait of Tiran': ['AS'],
   'peninsula:Sinai Peninsula': ['AS'], 'peninsula:Kamchatka Peninsula': ['AS'], 'peninsula:Anatolia': ['AS'],
   'peninsula:Gallipoli': ['EU'], 'peninsula:Kola Peninsula': ['EU'], 'peninsula:Taymyr Peninsula': ['AS'],
