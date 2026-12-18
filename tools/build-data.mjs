@@ -16,6 +16,21 @@ import { key, looseKey } from '../js/text.js';
 import { usStates } from './us-states.mjs';
 import { supplement } from './supplement.mjs';
 
+// world-countries files some official languages under a dialect's name, and
+// keeps Russian for three countries where it lost official status in the 1990s.
+const LANGUAGE_NAMES = { 'Austro-Bavarian German': 'German', 'Swiss German': 'German' };
+const NOT_OFFICIAL = { Russian: new Set(['AZE', 'TKM', 'UZB']) };
+function officialLanguages(c) {
+  const out = [];
+  for (const raw of Object.values(c.languages || {})) {
+    const name = LANGUAGE_NAMES[raw] || raw;
+    if (NOT_OFFICIAL[name]?.has(c.cca3) || out.includes(name)) continue;
+    out.push(name);
+  }
+  return out;
+}
+
+
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []),
 );
@@ -174,7 +189,7 @@ const countries = wc
       subregion: c.subregion || '',
       borders: c.borders || [],
       landlocked: !!c.landlocked,
-      languages: Object.values(c.languages || {}),
+      languages: officialLanguages(c),
       currencies,
       capital: c.capital || [],
       area: Math.round(c.area || 0),
@@ -341,12 +356,14 @@ function addFeature(type, name, { aliases = [], ccs = [], conts = [], fame = 1, 
   if (!physicalLoose.has(lk)) physicalLoose.set(lk, []);
   physicalLoose.get(lk).push(f);
 }
+// Natural Earth regions filed under the wrong kind (the Darién Gap is jungle, not an island).
+const NOT_A_FEATURE = new Set(['island:Darien Gap']);
 function addNE(type, features, { filter = () => true, samples = 60 } = {}) {
   for (const f of features) {
     const p = f.properties;
     if (!filter(p) || !f.geometry) continue;
     const name = neDisplayName(p);
-    if (!name) continue;
+    if (!name || NOT_A_FEATURE.has(`${type}:${name}`)) continue;
     const { ccs, conts } = placeGeometry(f.geometry, samples);
     const aliases = [p.name, p.NAME, p.name_alt, p.NAMEALT, p.namealt, p.name_en, p.NAME_EN, p.name_full]
       .filter(Boolean).map(tidyName);
@@ -380,8 +397,27 @@ for (const f of ne('ne_10m_geography_marine_polys')) {
   const t = MARINE[f.properties.featurecla];
   if (t) addNE(t, [f], { samples: 80 });
 }
+// Curated features in countries that span two continents (Russia, Türkiye,
+// Kazakhstan, Egypt) would otherwise count for both: the Volga is not an Asian
+// river, nor Lake Baikal a European lake. Features on the dividing line keep both.
+const FEATURE_CONTINENTS = {
+  'mountain:Mount Ararat': ['AS'], 'mountain:Mount Sinai': ['AS'],
+  'range:Tian Shan': ['AS'], 'range:Altai Mountains': ['AS'], 'range:Taurus Mountains': ['AS'],
+  'desert:Sahara': ['AF'], 'desert:Kyzylkum Desert': ['AS'], 'desert:Libyan Desert': ['AF'],
+  'desert:Western Desert': ['AF'], 'desert:Eastern Desert': ['AF'],
+  'lake:Lake Nasser': ['AF'], 'lake:Lake Baikal': ['AS'], 'lake:Aral Sea': ['AS'], 'lake:Lake Ladoga': ['EU'],
+  'lake:Lake Onega': ['EU'], 'lake:Lake Peipus': ['EU'], 'lake:Lake Van': ['AS'], 'lake:Lake Tuz': ['AS'],
+  'river:Nile': ['AF'], 'river:Volga': ['EU'], 'river:Tigris': ['AS'], 'river:Euphrates': ['AS'],
+  'river:Dnieper': ['EU'], 'river:Don': ['EU'], 'river:Neva': ['EU'], 'river:Ob': ['AS'], 'river:Lena': ['AS'],
+  'river:Yenisey': ['AS'], 'river:Amur': ['AS'], 'river:Daugava': ['EU'],
+  'bay:Gulf of Finland': ['EU'], 'bay:Gulf of Aqaba': ['AS'], 'strait:Kerch Strait': ['EU'], 'strait:Strait of Tiran': ['AS'],
+  'peninsula:Sinai Peninsula': ['AS'], 'peninsula:Kamchatka Peninsula': ['AS'], 'peninsula:Anatolia': ['AS'],
+  'peninsula:Gallipoli': ['EU'], 'peninsula:Kola Peninsula': ['EU'], 'peninsula:Taymyr Peninsula': ['AS'],
+  'peninsula:Yamal Peninsula': ['AS'],
+};
 for (const s of supplement()) {
-  const conts = uniq(s.ccs.flatMap((cc) => (countryBy2.get(cc)?.continents) || continentsAt(cc, 0, 0)));
+  const conts = FEATURE_CONTINENTS[`${s.type}:${s.name}`]
+    || uniq(s.ccs.flatMap((cc) => (countryBy2.get(cc)?.continents) || continentsAt(cc, 0, 0)));
   if (s.ccs.includes('AQ')) conts.push('AN');
   const existing = findSame(s.type, s.name, s.ccs, conts);
   if (existing) {
@@ -408,9 +444,18 @@ for (const s of supplement()) {
   }
 }
 console.timeEnd('physical');
-const physicalRows = [...new Set([...physical.values()].flat())].filter((f) => !dropped.has(f)).map((f) => [
+const physicalList = [...new Set([...physical.values()].flat())].filter((f) => !dropped.has(f));
+// An alias that is another, better-known feature's own name is a mislabel
+// (Natural Earth gives the Oka the alternate name "Volga"): drop it.
+const famousName = new Map();
+for (const f of physicalList) {
+  const k = `${f.type}:${key(f.name)}`;
+  famousName.set(k, Math.max(famousName.get(k) || 0, f.fame));
+}
+const notOthersName = (f) => (a) => !((famousName.get(`${f.type}:${key(a)}`) || 0) > f.fame);
+const physicalRows = physicalList.map((f) => [
   f.name,
-  cleanAliases(f.name, f.aliases).join('|'),
+  cleanAliases(f.name, f.aliases.filter(notOthersName(f))).join('|'),
   f.type,
   f.ccs.join(' '),
   f.conts.join(' '),
@@ -463,6 +508,8 @@ const EXTRA_CAPITALS = {
 for (const [cc, names] of Object.entries(EXTRA_CAPITALS)) for (const n of names) capitalNames.get(cc)?.add(key(n));
 const stateCapital = new Map(usStates().map((s) => [s.code, key(s.capital)]));
 
+const NOT_A_CITY = /^(?:South Dublin|South District)$|(?:Business|Financial|Residential|Mission|Quinpool) District$/;
+const CITY_RENAMES = { 'Bandundu Province': 'Bandundu' };
 const gnCities = Object.values(readJSON(path.join(args.gnc, 'cities500.json')));
 const cityRows = [];
 const capitalSeen = new Map();
@@ -482,8 +529,13 @@ for (const c of gnCities) {
   const isCap = cc === 'US' ? c.admin1code === 'DC' && c.name === 'Washington' : !!capitalNames.get(cc)?.has(k);
   const isA1Cap = nep ? /^Admin-1 (region )?capital/.test(nep.FEATURECLA) : false;
   const keep = pop >= 5000 || (cc === 'US' && pop >= 1000) || isCap || !!nep;
-  // Skip numbered districts such as "Marseille 09".
-  if (!keep || /\d/.test(c.name)) continue;
+  // Skip numbered districts such as "Marseille 09", and neighbourhoods,
+  // business districts and counties that GeoNames files as towns.
+  if (!keep || /\d/.test(c.name) || NOT_A_CITY.test(c.name)) continue;
+  if (CITY_RENAMES[c.name]) {
+    c.alternatenames = [...(c.alternatenames || []), c.name];
+    c.name = CITY_RENAMES[c.name];
+  }
   const alts = c.alternatenames || [];
   const altCount = alts.length;
   let fame = 10 * (Math.log10(Math.max(pop, 300)) - 3.3) + 6.5 * Math.log2(1 + altCount);

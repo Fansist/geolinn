@@ -629,6 +629,25 @@ if (hasHistory) {
   check('h-ancient-TR', 'Phrygia', 'wrong');
 }
 
+// Data fixes from the accuracy audit.
+{
+  console.log('accuracy audit fixes');
+  check('c-lang-german', 'Austria', 'correct', 'Austria');
+  check('c-lang-german', 'Switzerland', 'correct', 'Switzerland');
+  check('c-lang-russian', 'Uzbekistan', 'wrong');
+  check('n-river-EU', 'Volga', 'correct', 'Volga');
+  check('n-river-AS', 'Volga', 'wrong');
+  check('n-river-AS', 'Dnieper', 'wrong');
+  check('n-river-AS', 'Nile', 'wrong');
+  check('n-river-EU', 'Tigris', 'wrong');
+  check('n-lake-AS', 'Lake Baikal', 'correct', 'Lake Baikal');
+  check('n-lake-EU', 'Lake Baikal', 'wrong');
+  check('n-mountain-AS', 'Mount Ararat', 'correct', 'Mount Ararat');
+  check('n-mountain-EU', 'Mount Ararat', 'wrong');
+  check('n-island-SA', 'Darien Gap', 'unknown');
+  check('ci-in-IE', 'South Dublin', 'unknown');
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);
