@@ -653,6 +653,27 @@ for (const p of prompts) {
   }
   console.log(`retired prompts: ${retired.length}, never asked again`);
 }
+// The country prompts that join on day 10 take common spellings and typos.
+check('c-flag-crescent', 'Turkey', 'correct');
+check('c-flag-crescent', 'Pakistn', 'correct');
+check('c-flag-crescent', 'France', 'wrong');
+check('c-flag-nordicCross', 'Finland', 'correct');
+check('c-flag-orange', 'Ireland', 'correct');
+check('c-group-nato', 'USA', 'correct');
+check('c-group-nato', 'Austria', 'wrong');
+check('c-gov-realm', 'Canada', 'correct');
+check('c-gov-republic-EU', 'France', 'correct');
+check('c-gov-republic-EU', 'Spain', 'wrong');
+check('c-cap-start-b', 'Germany', 'correct');
+check('c-coast-black', 'Romania', 'correct');
+check('c-river-danube', 'Hungry', 'correct');
+check('c-cur2-peso', 'Mexico', 'correct');
+check('c-lang2-swahili', 'Kenia', 'correct');
+check('h-indep-1960s', 'Nigeria', 'correct');
+check('h-indep-1960s', 'India', 'wrong');
+check('h-p-composer-AT', 'Mozart', 'correct');
+check('h-p-composer-AT', 'Beethoven', 'wrong');
+
 // Free roam deals every prompt in the chosen topics before any comes back,
 // and prompts played in a daily come last.
 {
