@@ -863,6 +863,60 @@ if (hasHistory && hasEvents) {
   assert.deepEqual(streaksOf([1, 2, 3, 5, 6]), { longest: 3, current: 2, last: 6 });
 }
 
+// December 2026 fact check of every prompt by hand.
+{
+  const cases = [
+    // Official languages at the national level.
+    ['c-lang2-swahili', 'Rwanda', 'correct'], ['c-lang2-albanian', 'North Macedonia', 'correct'],
+    ['c-lang2-guarani', 'Argentina', 'wrong'], ['c-lang2-english-AF', 'Burundi', 'correct'],
+    ['c-lang2-english-AS', 'Malaysia', 'wrong'], ['c-lang2-spanish-NA', 'Belize', 'wrong'],
+    ['c-lang2-arabic-AS', 'Israel', 'wrong'], ['c-lang2-tswana', 'Namibia', 'wrong'],
+    // Currencies.
+    ['c-cur2-pound', 'Palestine', 'wrong'], ['c-cur2-pound', 'Zimbabwe', 'wrong'], ['c-cur2-rupee', 'Zimbabwe', 'wrong'],
+    ['c-cur2-dinar', 'North Macedonia', 'wrong'], ['c-cur2-dinar', 'Serbia', 'correct'],
+    ['c-cur2-dollar', 'Micronesia', 'correct'], ['c-cur2-dollar', 'Zimbabwe', 'correct'],
+    // Groups, size, regions, capitals, independence.
+    ['c-group-nato-east', 'Albania', 'correct'], ['c-area-small', 'Vatican City', 'correct'],
+    ['c-popsmall-AF', 'Djibouti', 'wrong'], ['c-reg2-WAsia', 'Cyprus', 'correct'], ['c-cap-start-s', 'San Marino', 'correct'],
+    ['c-start-AF-c', "Côte d'Ivoire", 'correct'], ['h-indep-1950s', 'Malaysia', 'correct'], ['h-indep-1950s', 'Laos', 'correct'],
+    // Flags: big stars count, misread colours don't.
+    ['c-flag-yellow', 'China', 'correct'], ['c-flag-black', 'Ghana', 'correct'], ['c-flag-green-AF', 'Morocco', 'correct'],
+    ['c-flag-green', 'Kazakhstan', 'wrong'], ['c-flag-blue', 'Mozambique', 'wrong'], ['c-flag-gyr', 'Mozambique', 'correct'],
+    ['c-flag-rwb', 'Taiwan', 'correct'], ['c-flag-rwb', 'Samoa', 'correct'],
+    ['c-flag-yellow-AS', 'Armenia', 'wrong'], ['c-flag-orange', 'Armenia', 'correct'],
+  ];
+  for (const [id, guess, expected] of cases) check(id, guess, expected);
+  // An unreleased prompt can be reworded, retired or given a better treasure.
+  assert.equal(byId.get('c-lang2-afrikaans').retired, 6, 'Afrikaans is official only in South Africa');
+  assert.notEqual(byId.get('c-cur2-dinar').rule.gem, 'North Macedonia');
+}
+if (hasHistory && hasEvents) {
+  const cases = [
+    ['h-dyn-india', 'Maurya Empire', 'correct'], ['h-dyn-india', 'Delhi Sultanate', 'correct'],
+    ['h-dyn-india', 'Omani Empire', 'wrong'], ['h-dyn-india', 'Tibetan Empire', 'wrong'],
+    // Battles where they were fought, not under a country that took part.
+    ['h-bt-in-US-1900s', 'Battle of Tinian', 'wrong'], ['h-bt-in-GB-1900s', 'Battle of Goose Green', 'wrong'],
+    ['h-bt-in-EE-medieval', 'Battle of Turaida', 'wrong'], ['h-bt-AS-medieval', 'Fall of Gallipoli', 'wrong'],
+    ['h-bt-EU-medieval', 'Fall of Gallipoli', 'correct'], ['h-bt-in-PL-1900s', 'German AB-Aktion in Poland', 'excluded'],
+    // World Heritage Sites, as UNESCO lists them.
+    ['h-whs2-ET', 'Lake Turkana', 'wrong'], ['h-whs2-KE', 'Lake Turkana', 'correct'], ['h-whs2-TZ', 'Lake Malawi', 'wrong'],
+    ['h-whs2-CU', 'Guantánamo', 'wrong'], ['h-whs2-ME', 'Stećci', 'correct'],
+    // Former states on the continent where they lay.
+    ['h-lost-EU-ancient', 'Lydia', 'wrong'], ['h-lost-AS-ancient', 'Lydia', 'correct'], ['h-lost-EU-ancient', 'Goguryeo', 'wrong'],
+    ['h-lost-AS-medieval', "Kievan Rus'", 'wrong'], ['h-lost-EU-1900s', 'South Vietnam', 'wrong'],
+    ['h-lost-AS-1900s', 'South Vietnam', 'correct'], ['h-lost-AF-ancient', 'Kourion', 'wrong'],
+    ['h-lost-SA-1800s', 'Republic of Yucatán', 'wrong'], ['h-lost-NA-1800s', 'Republic of Yucatán', 'correct'],
+    // People by the nationality they are usually given, names spelled right.
+    ['h-p-painter-SE', 'Albert Edelfelt', 'wrong'], ['h-p-explorer-ES', 'Coronado', 'correct'],
+    ['h-p-explorer-CN', 'Jorge Álvares', 'wrong'], ['h-p-philosopher-IN', 'Frantz Fanon', 'wrong'],
+    ['h-p-composer-RU', 'Giya Kancheli', 'wrong'], ['h-p-inventor-BE', 'George Washington', 'wrong'],
+    ['h-p-inventor-RU', 'Sukhoi', 'correct'], ['h-p-philosopher-RU', 'Lou Andreas-Salomé', 'correct'],
+    ['h-p-explorer-ES', 'Bernal Díaz del Castillo', 'correct'], ['h-p-composer-PL', 'Wieniawski', 'correct'],
+  ];
+  for (const [id, guess, expected] of cases) check(id, guess, expected);
+  assert.notEqual(byId.get('h-dyn-india').rule.gem, 'Omani Empire');
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);

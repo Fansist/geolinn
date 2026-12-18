@@ -47,6 +47,23 @@ const NEW_FAMILIES_FROM = 6; // 20 December 2026
 // the batch is merged.
 const MORE_FROM = 10; // 24 December 2026
 const FLAG_COLOURS = JSON.parse(fs.readFileSync(path.join(root, 'tools/flag-colours.json'), 'utf8'));
+// The measurement misses a large star or emblem in another colour and misreads
+// a few shades: fixed by hand against each flag.
+const FLAG_FIXES = {
+  ARM: ['-yellow', '+orange'], // red, blue and apricot
+  BFA: ['+yellow'], CHN: ['+yellow'], SSD: ['+yellow'], // big yellow stars
+  GHA: ['+black'], GNB: ['+black'], // the black star
+  MAR: ['+green'], // the green pentagram
+  DJI: ['+white'], TWN: ['+white'], WSM: ['+white'],
+  KAZ: ['-green'], // sky blue and gold
+  MOZ: ['-blue', '+green'], // green, black, yellow, red and white
+};
+for (const [a3, fixes] of Object.entries(FLAG_FIXES)) {
+  for (const f of fixes) {
+    const k = f.slice(1);
+    FLAG_COLOURS[a3] = f[0] === '+' ? [...new Set([...(FLAG_COLOURS[a3] || []), k])] : (FLAG_COLOURS[a3] || []).filter((x) => x !== k);
+  }
+}
 
 // ------------------------------------------------------------- countries
 add('countries', 'c-any', 'c-any', 'Name a country', { kinds: C }, { hint: 'Any independent country' });
@@ -151,7 +168,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
     ['SEurope', 'Southern Europe', { in: 'ALB AND BIH HRV GRC ITA UNK MLT MNE MKD PRT SMR SRB SVN ESP VAT'.split(' ') }],
     ['NEurope', 'Northern Europe', { in: 'DNK EST FIN ISL IRL LVA LTU NOR SWE GBR'.split(' ') }],
     ['SAfrica', 'Southern Africa', { subregion: 'Southern Africa' }], ['MAfrica', 'Central Africa', { subregion: 'Middle Africa' }],
-    ['WAsia', 'Western Asia', { subregion: 'Western Asia' }], ['Melanesia', 'Melanesia', { subregion: 'Melanesia' }],
+    ['WAsia', 'Western Asia', { in: a3s((c) => c.subregion === 'Western Asia' || c.a3 === 'CYP') }], ['Melanesia', 'Melanesia', { subregion: 'Melanesia' }],
     ['Polynesia', 'Polynesia', { subregion: 'Polynesia' }], ['Micronesia', 'the Micronesia region', { subregion: 'Micronesia' }],
     ['Balkans', 'the Balkans', { in: 'ALB BIH BGR HRV GRC UNK MNE MKD ROU SRB SVN'.split(' ') }],
     ['Baltics', '', { in: ['EST', 'LVA', 'LTU'] }],
@@ -178,7 +195,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
     dollar: 'USD CAD AUD NZD SGD HKD TWD JMD BSD BBD BZD BMD BND FJD GYD LRD NAD SBD SRD TTD XCD ZWL KYD TVD KID',
     franc: 'CHF XOF XAF XPF BIF CDF DJF GNF KMF RWF MGA',
     pound: 'GBP EGP LBP SDG SSP SYP FKP GIP SHP',
-    dinar: 'DZD BHD IQD JOD KWD LYD MKD RSD TND',
+    dinar: 'DZD BHD IQD JOD KWD LYD RSD TND', // the Macedonian denar is not a dinar
     peso: 'ARS CLP COP CUP DOP MXN PHP UYU',
     rupee: 'INR PKR LKR NPR MUR SCR',
     shilling: 'KES UGX TZS SOS',
@@ -204,7 +221,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
   for (const ct of ['AF', 'AS', 'NA', 'OC']) {
     more('c-groups-more', `c-group-commonwealth-${ct}`, `Name a Commonwealth country in ${CONTS[ct]}`, { in: GROUPS.commonwealth, continent: ct }, { min: 4 });
   }
-  more('c-groups-more', 'c-group-nato-east', 'Name a NATO member that was in the Warsaw Pact or the Soviet Union', { in: 'BGR CZE EST HUN LVA LTU POL ROU SVK'.split(' ') }, { min: 4 });
+  more('c-groups-more', 'c-group-nato-east', 'Name a NATO member that was in the Warsaw Pact or the Soviet Union', { in: 'ALB BGR CZE EST HUN LVA LTU POL ROU SVK'.split(' ') }, { min: 4 });
   // Government.
   more('c-government', 'c-gov-monarchy', 'Name a country with a king, queen or other monarch', { in: MONARCHIES }, { hint: 'As head of state today, Charles III\'s realms included' });
   more('c-government', 'c-gov-realm', 'Name a country where Charles III is king', { in: REALMS }, { hint: 'The United Kingdom and the Commonwealth realms' });
@@ -229,7 +246,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
   more('c-size-more', 'c-area-small', 'Name a country smaller than 1,000 km²', { in: a3s((c) => c.area > 0 && c.area < 1000) }, { hint: 'About 386 square miles' });
   // Flags: colours (measured from the flag drawings) and what is on them.
   const COLOUR_TEXT = { red: 'red', orange: 'orange', yellow: 'yellow or gold', green: 'green', blue: 'blue', white: 'white', black: 'black' };
-  const FLAG_HINT = 'As one of its main colours, not just in a small emblem';
+  const FLAG_HINT = 'As one of its main colours or a big star, not just in a small emblem';
   const hasColours = (...ks) => a3s((c) => ks.every((k) => FLAG_COLOURS[c.a3]?.includes(k)));
   for (const [k, words] of Object.entries(COLOUR_TEXT)) {
     more('c-flag-colour', `c-flag-${k}`, `Name a country whose flag has ${words} on it`, { in: hasColours(k) }, { hint: FLAG_HINT });
@@ -687,7 +704,15 @@ if (raw.history && raw.events) {
   // Dynasties.
   const dynasties = (cc) => pcs.filter((e) => /dynasty/i.test(e.name) && e.ccs.includes(cc)).map((e) => e.name);
   more('h-dynasty', 'h-dyn-china', 'Name a Chinese dynasty', { kinds: PC, where: { names: dynasties('CN').filter((n) => !/Tây Sơn|Nguyen|Lohara/i.test(n)) } }, { hint: 'Dynasties that ruled China' });
-  more('h-dynasty', 'h-dyn-india', 'Name a dynasty or empire of India', { kinds: PC, where: { country: 'IN', anyTag: ['empire'] } }, { hint: 'Before British rule' });
+  const INDIA_DYNASTIES = [
+    'Maurya empire', 'Gupta Empire', 'Mughal Empire', 'Maratha Empire', 'Vijayanagara Empire', 'Sikh Empire', 'Delhi Sultanate',
+    'Chola Empire', 'Chola dynasty', 'Kushan Empire', 'Nanda Empire', 'Shunga Empire', 'Kanva dynasty', 'Satavahana dynasty',
+    'Pala Empire', 'Hoysala Empire', 'Western Chalukya Empire', 'Chalukya dynasty', 'Eastern Chalukyas', 'Pallava dynasty',
+    'Rashtrakuta dynasty', 'Pandya dynasty', 'Chera dynasty', 'Kakatiya dynasty', 'Gurjara-Pratihara', 'Vakataka empire',
+    'Khalji dynasty', 'Tughlaq dynasty', 'Lodi dynasty', 'Mamluk dynasty of Delhi', 'Sur Empire', 'Bahmani Sultanate',
+    'Kingdom of Mysore', 'Ahom Kingdom', 'Magadha',
+  ];
+  more('h-dynasty', 'h-dyn-india', 'Name a dynasty or empire of India', { kinds: PC, where: { names: INDIA_DYNASTIES } }, { hint: 'Before British rule' });
   more('h-dynasty', 'h-dyn-islamic', 'Name a caliphate or Islamic dynasty', { kinds: PC, where: { names: pcs.filter((e) => /caliphate|sultanate|emirate|ayyubid|fatimid|umayyad|abbasid|mamluk|seljuk|almohad|almoravid|safavid|ghaznavid|timurid/i.test(e.name) && (e.end ?? 0) < 1950).map((e) => e.name) } });
   // Independence, by decade.
   const DECADE_TEXT = { '1940s': 'in the 1940s', '1950s': 'in the 1950s', '1960s': 'in the 1960s', '1970s': 'in the 1970s', '1980s': 'in the 1980s', '1990s': 'in the 1990s', since2000: 'since 2000' };
@@ -782,6 +807,36 @@ for (const p of prompts) {
   bestNow.set(p.id, top);
 }
 const defined = new Map(prompts.map((p) => [p.id, p]));
+// Prompts that a check by hand found can't be answered reliably (too few real
+// answers, or the data can't tell them apart). Not asked from the day after tomorrow.
+const RETIRE = new Set([
+  'c-lang2-afrikaans', // official only in South Africa
+  'h-whs2-MK', 'h-whs2-BY', // too few inscribed sites once the rest are left out
+  'h-anc2-CA', // mostly modern wrecks and islands
+]);
+// Answers that are right but too obscure, misspelled or arguable to be a
+// treasure. Only for prompts no daily has used yet.
+const NOT_GEM = {
+  'h-bt-in-US-1800s': ['Siege of Yorktown'], // players mean 1781
+  'h-bt-in-DE-ancient': ['Battle of Finnsburg'], // legendary
+  'h-bt-in-JP-1900s': ['Operation Matterhorn'], // flown from India and China
+  'h-bt-AF-ancient': ['Battle of the Nile'], // players mean 1798
+  'h-bt-AF-1900s': ['United Nations Operation in Somalia II'],
+  'h-lost-AF-1700s': ['Hispanic Monarchy'],
+  'h-lost-EU-ancient': ['Goguryeo'],
+  'h-p-painter-FR': ['Frédéric Auguste Bartholdi'], // a sculptor
+  'h-p-painter-US': ['Edward Steichen'], // a photographer
+  'h-p-painter-AT': ['Camillo Sitte'], // an architect
+  'h-p-composer-DE': ['Jacques Offenbach'], // French
+  'h-p-composer-ES': ['Isabella Colbran', 'Luis Eduardo Aute'], // singers
+  'h-p-composer-RU': ['Alexander Griboyedov'], // a playwright
+  'h-p-composer-GR': ['Giorgos Dalaras'], // a singer
+  'h-p-composer-HU': ['Leopold Auer'], // a violinist
+  'h-p-philosopher-early': ['Strabo'], // a geographer
+  'h-p-philosopher-US': ['Elbert Green Hubbard'],
+  'h-p-philosopher-NL': ['Cornelis Tiele'],
+  'h-whs2-AZ': ['Baba Kuhi Bakuvi mosque'],
+};
 const retiredNow = [];
 const final = [
   ...before.map((b) => {
@@ -790,7 +845,9 @@ const final = [
     // A released treasure stays put while it is still a valid answer.
     out.oldGem = out.rule.gem;
     delete out.rule.gem;
-    if (REWORDED.has(b.id) && (b.text !== defined.get(b.id)?.text || JSON.stringify(b.rule.kinds) !== JSON.stringify(defined.get(b.id)?.rule.kinds) || JSON.stringify(b.rule.where) !== JSON.stringify(defined.get(b.id)?.rule.where))) {
+    // A prompt no daily has used yet follows its definition as it is now.
+    const unreleased = b.since > lastOut && !released.has(b.id) && defined.has(b.id);
+    if ((REWORDED.has(b.id) || unreleased) && (b.text !== defined.get(b.id)?.text || JSON.stringify(b.rule.kinds) !== JSON.stringify(defined.get(b.id)?.rule.kinds) || JSON.stringify(b.rule.where) !== JSON.stringify(defined.get(b.id)?.rule.where))) {
       const d = defined.get(b.id);
       if (!d) throw new Error(`${b.id}: reworded but no longer defined`);
       if (released.has(b.id)) throw new Error(`${b.id}: already in a daily, so it can't be reworded`);
@@ -799,6 +856,11 @@ const final = [
       out.hint = d.hint || undefined;
       out.rule = { ...d.rule };
       delete out.oldGem;
+    }
+    if (RETIRE.has(b.id) && !out.retired) {
+      if (released.has(b.id)) throw new Error(`${b.id}: already in a daily, so it can't be retired before it is out`);
+      out.retired = lastOut + 1;
+      retiredNow.push(`${b.id}(checked by hand)`);
     }
     // `top` set the order a family's prompts are served in: it stays as it
     // was. `best` is how famous the best-known answer is today.
@@ -830,7 +892,9 @@ for (const p of kept) {
   delete p.oldGem;
   // No treasure from this century's wars and events.
   const settled = (g) => !['battle', 'war', 'event'].includes(g.e.kind) || (g.e.start ?? g.e.end ?? 0) < 2000;
-  const gem = old && reachable(old) ? old.name : pickGem(p.id, groups, (g) => settled(g) && reachable(g));
+  const banned = new Set((NOT_GEM[p.id] || []).map(key));
+  const ok = (g) => settled(g) && reachable(g) && !banned.has(key(g.name));
+  const gem = old && reachable(old) && !banned.has(key(old.name)) ? old.name : pickGem(p.id, groups, ok);
   if (gem) p.rule.gem = gem;
 }
 

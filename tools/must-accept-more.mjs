@@ -46,7 +46,7 @@ export const MORE_MUST_ACCEPT = {
   'h-bt-in-TN-ancient': ['Battle of Zama', 'Zama', 'Siege of Carthage', 'Battle of Thapsus'],
   'h-bt-in-IT-1900s': ['Battle of Monte Cassino', 'Monte Cassino', 'Battle of Anzio', 'Battle of Caporetto', 'Allied invasion of Sicily'],
   'h-bt-in-TR-ancient': ['Battle of Issus', 'Battle of the Granicus', 'Battle of Adrianople', 'Battle of Carrhae'],
-  'h-bt-in-RU-medieval': ['Battle of Kulikovo', 'Battle of the Ice', 'Battle of the Neva', 'Battle of the Kalka River'],
+  'h-bt-in-RU-medieval': ['Battle of Kulikovo', 'Battle of the Ice', 'Battle of the Neva'], // the Kalka is in Ukraine
   'h-bt-in-KR-1900s': ['Battle of Inchon', 'Inchon', 'Battle of the Pusan Perimeter'],
   'h-bt-in-CU-1900s': ['Bay of Pigs invasion', 'Bay of Pigs', 'Battle of Santa Clara'],
   'h-bt-in-BY-1900s': ['Operation Bagration', 'Defense of Brest Fortress'],
@@ -75,7 +75,7 @@ export const MORE_MUST_ACCEPT = {
   'h-bt-in-GR-1800s': ['Battle of Navarino', 'Siege of Missolonghi'],
   'h-bt-in-AT-1800s': ['Battle of Wagram', 'Battle of Aspern-Essling'],
   'h-bt-in-DE-1700s': ['Battle of Blenheim', 'Battle of Rossbach', 'Battle of Dettingen'],
-  'h-bt-in-GB-1700s': ['Battle of Culloden', 'Culloden', 'Battle of Prestonpans', 'Great Siege of Gibraltar'],
+  'h-bt-in-GB-1700s': ['Battle of Culloden', 'Culloden', 'Battle of Prestonpans'], // Gibraltar is not in the UK
   'h-bt-in-DE-medieval': ['Battle of Lechfeld', 'Battle of Worringen'],
   'h-bt-in-HU-medieval': ['Battle of Mohi'],
   'h-bt-in-IT-1500s': ['Battle of Pavia', 'Battle of Marignano', 'Sack of Rome', 'Battle of Ravenna'],
@@ -199,7 +199,7 @@ export const MORE_MUST_ACCEPT = {
   'h-lost-AS-medieval': ['Mongol Empire', 'Abbasid Caliphate', 'Tang dynasty', 'Song dynasty', 'Yuan dynasty', 'Byzantine Empire', 'Khmer Empire'],
   'h-lost-AS-1500s': ['Delhi Sultanate', 'Timurid Empire', 'Majapahit'],
   'h-lost-AS-1600s': ['Ming dynasty', 'Vijayanagara Empire'],
-  'h-lost-AS-1700s': ['Safavid Iran', 'Safavid Empire', 'Ayutthaya Kingdom', 'Crimean Khanate'],
+  'h-lost-AS-1700s': ['Safavid Iran', 'Safavid Empire', 'Ayutthaya Kingdom'], // Crimea is in Europe
   'h-lost-AS-1800s': ['Mughal Empire', 'Tokugawa shogunate', 'Maratha Empire', 'Sikh Empire', 'Joseon'],
   'h-lost-AS-1900s': ['Soviet Union', 'Ottoman Empire', 'Qing dynasty', 'British Raj', 'South Vietnam', 'Empire of Japan', 'Manchukuo', 'Russian Empire'],
   'h-lost-AF-ancient': ['Ancient Egypt', 'Carthage', 'Kingdom of Kush', 'Kingdom of Aksum', 'Numidia'],
