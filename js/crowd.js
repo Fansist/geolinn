@@ -57,7 +57,7 @@ export function deviceId() {
   return id;
 }
 
-async function call(fn, body, timeout = 5000) {
+export async function call(fn, body, timeout = 5000) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   try {

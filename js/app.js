@@ -11,7 +11,7 @@ import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId } from './crowd.js';
-import { signedInEmail, validEmail, sendCode, verifyCode, loadProgress, saveProgress, deleteAccount, signOut } from './account.js';
+import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
@@ -90,8 +90,8 @@ function defaultStore() {
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
     passport: emptyPassport(), // everything you have named, and badges
-    boardId: null, // signed in: the account's leaderboard id, shared by all its devices
-    syncFolded: {}, // signed in: other devices' answer tallies already counted in the passport
+    boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
+    syncFolded: {}, // with a sync code: other devices' answer tallies already counted in the passport
   };
 }
 
@@ -120,12 +120,12 @@ function loadStore() {
 
 const store = loadStore();
 
-// Account sync state (see "account and sync" below); declared early because save() uses it.
+// Sync state (see "sync codes" below); declared early because save() uses it.
 const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'stats', 'hstats', 'tstats', 'passport'];
 const SYNC_DELAY = 15000;
 let syncTimer = null;
 let syncing = null;
-const syncInfo = { at: 0, error: null };
+const syncInfo = { at: 0, error: null, busy: false, notice: '' };
 
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
@@ -578,7 +578,7 @@ function renderHome() {
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
 
-      ${accountLineHtml()}
+      ${syncLineHtml()}
 
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
@@ -1603,9 +1603,9 @@ function openStats(mode = statsMode) {
     </div>
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
     ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
-    <p class="small" style="margin-top:16px">${signedInEmail()
-    ? 'Your logbook is saved to your account and follows you to every device you sign in on.'
-    : 'Your logbook is stored in this browser only. <button type="button" class="btn-link" data-action="account">Sign in</button> to keep it on every device.'}</p>`;
+    <p class="small" style="margin-top:16px">${savedCode()
+    ? 'Your logbook syncs with your other devices through your sync code.'
+    : 'Your logbook is stored in this browser only. A <button type="button" class="btn-link" data-action="sync">sync code</button> keeps it on more than one device.'}</p>`;
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
 
@@ -1638,13 +1638,12 @@ function toggleTheme() {
   save();
 }
 
-// ------------------------------------------------------- account and sync
+// ------------------------------------------------------- sync codes
 
-// Signed in, progress is merged with the account's copy (js/sync-merge.js) when
-// the game opens, when a daily ends, a few seconds after other changes, and
-// when the tab is hidden or shown again. Never during a round: the game in
-// play must not change under the player.
-
+// Linked with a sync code, progress is merged with the saved copy
+// (js/sync-merge.js) when the game opens, when a daily ends, a few seconds
+// after other changes, and when the tab is hidden or shown again. Never during
+// a daily round: the game in play must not change under the player.
 
 const roundInProgress = () => liveRound || !!(game && isDaily(game.mode) && game.idx < game.ids.length);
 
@@ -1655,14 +1654,14 @@ function syncedPart() {
 }
 
 function scheduleSync(ms = SYNC_DELAY) {
-  if (!signedInEmail()) return;
+  if (!savedCode()) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => syncNow(), ms);
 }
 
-/** Sync now (or join the sync already running). Resolves true when the account is up to date. */
-function syncNow() {
-  if (!syncing) syncing = runSync().finally(() => { syncing = null; });
+/** Sync now (or join the sync already running). Resolves true when the saved copy is up to date. */
+function syncNow({ creating = false } = {}) {
+  if (!syncing) syncing = runSync(creating).finally(() => { syncing = null; });
   return syncing;
 }
 
@@ -1680,47 +1679,52 @@ function applyMerged(state, folded) {
   return before !== stableJson(syncedPart());
 }
 
-async function runSync() {
-  if (!signedInEmail()) return false;
+async function runSync(creating) {
+  const code = savedCode();
+  if (!code) return false;
   clearTimeout(syncTimer);
   if (roundInProgress()) {
-    scheduleSync(SYNC_DELAY);
+    scheduleSync();
     return false;
   }
+  syncInfo.busy = true;
+  refreshSyncDialog();
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const cloud = await loadProgress();
-      if (!signedInEmail()) return false;
+      const cloud = await loadProgress(code);
+      if (savedCode() !== code) return false;
+      if (!cloud && !creating) {
+        // The code was deleted from another device: stop syncing here, keep this device's progress.
+        unlinkDevice();
+        syncInfo.notice = 'The progress saved under your sync code was deleted, so this device stopped syncing. Your progress on this device is still here.';
+        return false;
+      }
       if (roundInProgress()) {
-        scheduleSync(SYNC_DELAY);
+        scheduleSync();
         return false;
       }
       const { state, folded } = mergeProgress({ ...syncedPart(), syncFolded: store.syncFolded }, cloud?.state || null, deviceId());
-      const changed = applyMerged(state, folded);
-      if (changed) afterSyncChange();
+      if (applyMerged(state, folded)) afterSyncChange();
       if (cloud && stableJson(cloud.state) === stableJson(state)) return syncDone();
-      const version = await saveProgress(state, cloud?.version || 0);
+      const version = await saveProgress(code, state, cloud?.version || 0);
       if (version != null) return syncDone();
+      if (!cloud) throw new Error('code taken');
       // Another device saved first: load its copy and merge again.
     }
     throw new Error('busy');
   } catch (err) {
     syncInfo.error = err;
-    if (!signedInEmail()) {
-      // The account was signed out or deleted elsewhere.
-      store.boardId = null;
-      setBoardId(null);
-    }
-    refreshAccountDialog();
-    if (signedInEmail()) scheduleSync(60000);
+    if (savedCode()) scheduleSync(60000);
     return false;
+  } finally {
+    syncInfo.busy = false;
+    refreshSyncDialog();
   }
 }
 
 function syncDone() {
   syncInfo.at = Date.now();
   syncInfo.error = null;
-  refreshAccountDialog();
   return true;
 }
 
@@ -1732,37 +1736,40 @@ function afterSyncChange() {
   if ($('#dlg-passport').open) openPassport();
 }
 
-/** Signed out: this device starts fresh. The progress stays in the account. */
-function clearSyncedProgress() {
-  const base = defaultStore();
-  for (const k of SYNCED) store[k] = base[k];
+/** Stop syncing on this device. Its progress stays here, and the saved copy stays under the code. */
+function unlinkDevice() {
+  clearTimeout(syncTimer);
+  rememberCode(null);
+  store.boardId = null;
   store.syncFolded = {};
   setBoardId(null);
+  syncInfo.at = 0;
+  syncInfo.error = null;
   save();
+  if (!game && document.querySelector('.screen.home')) renderHome();
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (signedInEmail()) syncNow();
+  if (savedCode()) syncNow();
 });
 
-if (signedInEmail()) setBoardId(store.boardId);
+if (savedCode()) setBoardId(store.boardId);
 
-// The account dialog: email, then code, then signed in.
-let acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
+// The sync dialog.
+let sync = { view: 'start', error: '', busy: false, fresh: false };
 
-function accountLineHtml() {
-  const email = signedInEmail();
-  return email
-    ? `<p class="account-line"><span>Progress saved to your account</span> <button type="button" class="btn-link" data-action="account">Account</button></p>`
-    : `<p class="account-line"><span>Play on more than one device?</span> <button type="button" class="btn-link" data-action="account">Keep your progress everywhere</button></p>`;
+function syncLineHtml() {
+  return savedCode()
+    ? '<p class="account-line"><span>Syncing with your other devices</span> <button type="button" class="btn-link" data-action="sync">Sync code</button></p>'
+    : '<p class="account-line"><span>Play on more than one device?</span> <button type="button" class="btn-link" data-action="sync">Keep your progress on both</button></p>';
 }
 
 const PRIVACY_NOTE = `
   <details class="account-privacy">
-    <summary>What we keep, and why</summary>
-    <p>We keep your email address so we can send you sign-in codes. We keep your game progress: daily results and streaks, your passport stamps and badges, and your made-up explorer name. That's all.</p>
-    <p>We don't ask for your name, we never show your email to other players, and we don't use it for anything else. Leaderboards only ever show your made-up explorer name. Your progress is stored with Supabase, the service that runs Geolinn's database, and sign-in emails are sent through Resend.</p>
-    <p>You can delete your account and everything saved in it at any time with <b>Delete my data</b>. If you're a student, check with a parent, guardian or teacher before you sign in.</p>
+    <summary>What is saved, and who can see it</summary>
+    <p>Only your game progress: daily results and streaks, your passport stamps and badges, and your made-up explorer name. No email, no name and no account.</p>
+    <p>It is stored with Supabase, the service that runs Geolinn's database, under your sync code. Anyone who has your code can see and add to that progress, so share it only between your own devices.</p>
+    <p><b>Delete my data</b> removes everything saved under your code, for good. Leaderboards only ever show your made-up explorer name.</p>
   </details>`;
 
 function agoText(ms) {
@@ -1772,207 +1779,161 @@ function agoText(ms) {
   return m < 60 ? `${plural(m, 'minute')} ago` : `${plural(Math.round(m / 60), 'hour')} ago`;
 }
 
-function accountHtml() {
-  const email = signedInEmail();
-  const err = acct.error ? `<p class="report-error" role="alert">${esc(acct.error)}</p>` : '<p class="report-error" role="alert"></p>';
-  if (email && acct.view === 'delete') {
+function syncHtml() {
+  const code = savedCode();
+  const err = `<p class="report-error" role="alert">${esc(sync.error)}</p>`;
+  if (code && sync.view === 'delete') {
     return `
-      <p class="lede">Delete your account?</p>
-      <p>This deletes your account and the progress saved in it, on every device. It can't be undone.</p>
-      <p class="small">Progress on this device stays in this browser, as it was before you signed in.</p>
+      <p class="lede">Delete your saved progress?</p>
+      <p>This deletes everything saved under your sync code, for good. Your other devices will stop syncing.</p>
+      <p class="small">Progress on this device stays in this browser.</p>
       ${err}
       <div class="report-actions">
-        <button type="button" class="btn btn-danger" data-action="account-delete-confirm" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Deleting…' : 'Delete my data'}</button>
-        <button type="button" class="btn btn-ghost" data-action="account-cancel">Keep my account</button>
+        <button type="button" class="btn btn-danger" data-action="sync-delete-confirm" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Deleting…' : 'Delete my data'}</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-cancel">Keep it</button>
       </div>`;
   }
-  if (email && acct.view === 'signout') {
-    return `
-      <p class="lede">Your latest progress isn't saved yet</p>
-      <p>Geolinn couldn't reach your account just now. If you sign out, anything you played since it last saved won't be in your account.</p>
-      ${err}
-      <div class="report-actions">
-        <button type="button" class="btn btn-primary" data-action="account-signout">Try again</button>
-        <button type="button" class="btn btn-ghost" data-action="account-signout-anyway">Sign out anyway</button>
-      </div>`;
-  }
-  if (email) {
-    const status = syncing ? 'Saving…'
-      : syncInfo.error ? "Couldn't reach your account. It will try again."
+  if (code) {
+    const status = syncInfo.busy ? 'Saving…'
+      : syncInfo.error ? "Couldn't reach Geolinn just now. It will try again."
         : syncInfo.at ? `Saved ${agoText(syncInfo.at)}` : 'Not saved yet on this visit';
     return `
-      <p class="account-who"><span class="eyebrow">Signed in as</span> <b>${esc(email)}</b></p>
-      <p>Your passport, streaks and daily results are saved to your account. Sign in with the same email on another device and they follow you there.</p>
+      ${sync.fresh ? '<p class="lede">Your progress is saved under this code. Write it down or keep it somewhere safe.</p>' : ''}
+      <p class="sync-code-label"><span class="eyebrow">Your sync code</span></p>
+      <p class="sync-code" id="sync-code">${showCode(code)}</p>
+      <p>To play on another device, open Geolinn there, choose <b>Keep your progress on both</b>, then <b>I have a code</b>, and type this code. Your passport, streaks and daily results will follow you.</p>
       <p class="account-status" aria-live="polite">${esc(status)}</p>
+      ${err}
       <div class="report-actions">
-        <button type="button" class="btn btn-ghost" data-action="account-sync" ${syncing ? 'disabled' : ''}>Save now</button>
-        <button type="button" class="btn btn-ghost" data-action="account-signout">Sign out</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-copy">Copy code</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-now" ${syncInfo.busy ? 'disabled' : ''}>Save now</button>
       </div>
-      <p class="small">Signing out removes your progress from this device. It stays in your account for next time.</p>
-      <p><button type="button" class="btn-link account-delete" data-action="account-delete">Delete my data</button></p>
+      <p class="small">Keep your code private: anyone who has it can see and add to your progress. If you lose it, your progress stays on each device, but new devices can't join.</p>
+      <p class="sync-links"><button type="button" class="btn-link" data-action="sync-unlink">Stop syncing on this device</button> · <button type="button" class="btn-link account-delete" data-action="sync-delete">Delete my data</button></p>
       ${PRIVACY_NOTE}`;
   }
-  if (acct.view === 'code') {
-    const wait = Math.max(0, Math.ceil((acct.resendAt - Date.now()) / 1000));
+  if (sync.view === 'enter') {
     return `
-      <p>We sent a 6-digit code to <b>${esc(acct.email)}</b>. It can take a minute to arrive, so check your spam folder too.</p>
+      <p>Type the sync code from your other device. Progress on this device will be added to it.</p>
       <label class="report-field">
-        <span>Sign-in code</span>
-        <input type="text" id="account-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" spellcheck="false" required>
+        <span>Sync code</span>
+        <input type="text" id="sync-input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" required>
       </label>
       ${err}
       <div class="report-actions">
-        <button type="submit" class="btn btn-primary" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Checking…' : 'Sign in'}</button>
-        <button type="button" class="btn btn-ghost" data-action="account-back">Use another email</button>
-      </div>
-      <p class="small"><button type="button" class="btn-link" data-action="account-resend" ${wait ? 'disabled' : ''}>${wait ? `Send a new code in ${wait}s` : 'Send a new code'}</button></p>`;
+        <button type="submit" class="btn btn-primary" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Linking…' : 'Link this device'}</button>
+        <button type="button" class="btn btn-ghost" data-action="sync-back">Back</button>
+      </div>`;
   }
   return `
-    <p>Sign in with your email to keep your passport, streaks and daily results on every device you play on. You don't need an account to play.</p>
-    <label class="report-field">
-      <span>Email</span>
-      <input type="email" id="account-email" name="email" autocomplete="email" maxlength="254" spellcheck="false" value="${esc(acct.email)}" required>
-    </label>
+    ${sync.notice ? `<p class="lede">${esc(sync.notice)}</p>` : ''}
+    <p>A sync code carries your passport, streaks and daily results between devices, such as your phone and a school laptop. You don't need an email or an account, and you don't need it to play.</p>
     ${err}
     <div class="report-actions">
-      <button type="submit" class="btn btn-primary" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Sending…' : 'Email me a code'}</button>
+      <button type="button" class="btn btn-primary" data-action="sync-make" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Making a code…' : 'Make a sync code'}</button>
+      <button type="button" class="btn btn-ghost" data-action="sync-enter">I have a code</button>
     </div>
-    <p class="small">We'll email you a 6-digit code. No password needed. Progress already on this device is added to your account.</p>
     ${PRIVACY_NOTE}`;
 }
 
-let resendTick = null;
-function showAccount(patch = {}) {
-  acct = { ...acct, ...patch };
-  const body = $('#account-body');
-  const hadFocus = document.activeElement?.id;
-  const keepOpen = body.querySelector('details[open]');
-  body.innerHTML = accountHtml();
-  if (keepOpen) body.querySelector('details')?.setAttribute('open', '');
-  clearInterval(resendTick);
-  if (!signedInEmail() && acct.view === 'code' && acct.resendAt > Date.now()) {
-    resendTick = setInterval(() => {
-      const btn = body.querySelector('[data-action="account-resend"]');
-      const wait = Math.ceil((acct.resendAt - Date.now()) / 1000);
-      if (!btn || !$('#dlg-account').open) return clearInterval(resendTick);
-      btn.disabled = wait > 0;
-      btn.textContent = wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code';
-      if (wait <= 0) clearInterval(resendTick);
-    }, 1000);
-  }
-  const focus = hadFocus && body.querySelector(`#${hadFocus}`);
-  if (focus) focus.focus();
+function showSync(patch = {}) {
+  sync = { ...sync, ...patch };
+  const body = $('#sync-body');
+  const open = !!body.querySelector('details[open]');
+  const typed = $('#sync-input')?.value;
+  body.innerHTML = syncHtml();
+  if (open) body.querySelector('details')?.setAttribute('open', '');
+  if (typed && $('#sync-input')) $('#sync-input').value = typed;
 }
 
-function refreshAccountDialog() {
-  if ($('#dlg-account').open && !acct.busy) showAccount();
+function refreshSyncDialog() {
+  if ($('#dlg-sync').open && !sync.busy) showSync();
 }
 
-function openAccount() {
-  if (signedInEmail()) acct.view = 'in';
-  else if (acct.view !== 'code') acct.view = 'email';
-  acct.error = '';
-  acct.busy = false;
-  showAccount();
-  if (!$('#dlg-account').open) $('#dlg-account').showModal();
-  if (!signedInEmail()) $(acct.view === 'code' ? '#account-code' : '#account-email')?.focus();
+function openSync() {
+  sync = { view: savedCode() ? 'linked' : 'start', error: '', busy: false, fresh: false, notice: syncInfo.notice || '' };
+  syncInfo.notice = '';
+  showSync();
+  if (!$('#dlg-sync').open) $('#dlg-sync').showModal();
 }
 
-function codeError(err) {
-  if (err.message === 'offline') return "Couldn't reach Geolinn. Check your connection and try again.";
-  if (err.status === 429) return 'Too many tries. Wait a minute, then try again.';
-  return null;
-}
+const offlineText = "Couldn't reach Geolinn. Check your connection and try again.";
 
-async function requestCode(email) {
-  acct.email = email;
-  showAccount({ busy: true, error: '' });
-  try {
-    await sendCode(email);
-    showAccount({ view: 'code', busy: false, error: '', resendAt: Date.now() + 60000 });
-    $('#account-code')?.focus();
-  } catch (err) {
-    showAccount({ busy: false, error: codeError(err) || "Couldn't send a code to that address. Check it and try again." });
-  }
-}
+const finishRoundText = 'Finish the daily you are playing first, then try again.';
 
-$('#account-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  if (acct.busy || signedInEmail()) return;
-  if (acct.view === 'code') {
-    const code = ($('#account-code')?.value || '').replace(/\s+/g, '');
-    if (!/^\d{6,10}$/.test(code)) {
-      showAccount({ error: 'Type the 6-digit code from the email.' });
-      $('#account-code')?.focus();
+async function makeCode() {
+  if (roundInProgress()) return showSync({ error: finishRoundText });
+  showSync({ busy: true, error: '' });
+  syncInfo.error = null;
+  for (let i = 0; i < 3; i++) {
+    rememberCode(newCode());
+    store.boardId = null; // this device becomes the code's leaderboard explorer
+    store.syncFolded = {};
+    const ok = await syncNow({ creating: true });
+    if (ok) {
+      showSync({ view: 'linked', busy: false, fresh: true });
       return;
     }
-    showAccount({ busy: true, error: '' });
-    try {
-      await verifyCode(acct.email, code);
-      acct = { view: 'in', email: '', error: '', busy: false, resendAt: 0 };
-      showAccount();
-      toast('Signed in. Your progress is saved to your account.');
-      await syncNow();
-      if (!game) renderHome();
-    } catch (err) {
-      showAccount({ busy: false, error: codeError(err) || "That code didn't work. Check it, or send a new one." });
-      $('#account-code')?.focus();
+    rememberCode(null);
+    if (syncInfo.error?.message !== 'code taken') break;
+  }
+  setBoardId(null);
+  showSync({ busy: false, error: offlineText });
+}
+
+$('#sync-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (sync.busy || savedCode() || sync.view !== 'enter') return;
+  if (roundInProgress()) return showSync({ error: finishRoundText });
+  const code = cleanCode($('#sync-input')?.value);
+  if (!code) {
+    showSync({ error: 'A sync code has 12 letters and numbers, like 7KQ2-M9XD-4TRB.' });
+    $('#sync-input')?.focus();
+    return;
+  }
+  showSync({ busy: true, error: '' });
+  try {
+    if (!(await loadProgress(code))) {
+      showSync({ busy: false, error: 'Nothing is saved under that code. Check it and try again.' });
+      $('#sync-input')?.focus();
+      return;
     }
+  } catch {
+    showSync({ busy: false, error: offlineText });
     return;
   }
-  const email = ($('#account-email')?.value || '').trim();
-  if (!validEmail(email)) {
-    showAccount({ email, error: 'Type your email address, for example name@example.com.' });
-    $('#account-email')?.focus();
-    return;
-  }
-  requestCode(email);
+  rememberCode(code);
+  store.boardId = null;
+  store.syncFolded = {};
+  const ok = await syncNow();
+  showSync({ view: 'linked', busy: false, error: ok ? '' : offlineText });
+  if (ok) toast('Linked. Your progress now follows you on this device.');
+  if (!game) renderHome();
 });
 
-async function accountSync() {
-  showAccount();
-  const p = syncNow();
-  showAccount();
-  await p;
-  showAccount();
-}
-
-async function accountSignOut(anyway) {
-  if (!anyway) {
-    showAccount({ busy: true });
-    const ok = await syncNow();
-    acct.busy = false;
-    if (!ok && signedInEmail()) {
-      showAccount({ view: 'signout', error: '' });
-      return;
-    }
-  }
-  clearTimeout(syncTimer);
-  await signOut();
-  clearSyncedProgress();
-  syncInfo.at = 0;
-  syncInfo.error = null;
-  acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
-  $('#dlg-account').close();
-  renderHome();
-  toast('Signed out. Your progress is safe in your account.');
-}
-
-async function accountDelete() {
-  showAccount({ busy: true, error: '' });
+async function copyCode() {
   try {
-    await deleteAccount();
-    clearTimeout(syncTimer);
-    store.boardId = null;
-    store.syncFolded = {};
-    setBoardId(null);
-    save();
-    acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
-    $('#dlg-account').close();
-    if (!game) renderHome();
-    toast('Your account and its saved progress are deleted.');
-  } catch (err) {
-    showAccount({ busy: false, error: err.message === 'offline' ? "Couldn't reach Geolinn. Check your connection and try again." : "Couldn't delete your data just now. Try again in a moment." });
+    await navigator.clipboard.writeText(showCode(savedCode()));
+    toast('Sync code copied.');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('#sync-code'));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    toast('Select the code and copy it.');
+  }
+}
+
+async function deleteSynced() {
+  const code = savedCode();
+  showSync({ busy: true, error: '' });
+  try {
+    await deleteProgress(code);
+    unlinkDevice();
+    $('#dlg-sync').close();
+    toast('Everything saved under your sync code is deleted.');
+  } catch {
+    showSync({ busy: false, error: offlineText });
   }
 }
 
@@ -1993,7 +1954,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('account')) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('sync')) return;
   switch (action) {
     case 'home':
       persist();
@@ -2068,32 +2029,37 @@ document.addEventListener('click', (ev) => {
     case 'theme':
       toggleTheme();
       break;
-    case 'account':
-      openAccount();
+    case 'sync':
+      openSync();
       break;
-    case 'account-back':
-      showAccount({ view: 'email', error: '' });
+    case 'sync-make':
+      makeCode();
       break;
-    case 'account-resend':
-      requestCode(acct.email);
+    case 'sync-enter':
+      showSync({ view: 'enter', error: '' });
+      $('#sync-input')?.focus();
       break;
-    case 'account-sync':
-      accountSync();
+    case 'sync-back':
+    case 'sync-cancel':
+      showSync({ view: savedCode() ? 'linked' : 'start', error: '' });
       break;
-    case 'account-signout':
-      accountSignOut(false);
+    case 'sync-copy':
+      copyCode();
       break;
-    case 'account-signout-anyway':
-      accountSignOut(true);
+    case 'sync-now':
+      syncNow();
+      showSync();
       break;
-    case 'account-delete':
-      showAccount({ view: 'delete', error: '' });
+    case 'sync-unlink':
+      unlinkDevice();
+      showSync({ view: 'start', error: '', fresh: false });
+      toast('This device stopped syncing. Its progress stays here.');
       break;
-    case 'account-delete-confirm':
-      accountDelete();
+    case 'sync-delete':
+      showSync({ view: 'delete', error: '' });
       break;
-    case 'account-cancel':
-      showAccount({ view: 'in', error: '' });
+    case 'sync-delete-confirm':
+      deleteSynced();
       break;
     default:
   }
@@ -2326,7 +2292,7 @@ function loadFailed(err) {
     renderHome();
     prefetchRest();
     flushScores();
-    if (signedInEmail()) syncNow();
+    if (savedCode()) syncNow();
     if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
       try {
         localStorage.setItem('geolinn:seen-help', '1');

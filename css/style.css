@@ -4759,6 +4759,24 @@ dialog.dlg-all {
   color: var(--accent-deep);
 }
 
+.sync-code-label {
+  margin: 0;
+}
+
+.sync-code {
+  margin: 4px 0 12px;
+  font: 700 1.7rem/1.2 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  letter-spacing: 0.06em;
+  color: var(--sea);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.sync-links {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+}
+
 .account-privacy {
   margin-top: 14px;
   padding-top: 10px;
@@ -4784,4 +4802,14 @@ dialog.dlg-all {
 
 .btn-danger:hover {
   background: var(--accent);
+}
+
+:root[data-theme='dark'] .btn-danger {
+  color: #1a0f0b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn-danger {
+    color: #1a0f0b;
+  }
 }

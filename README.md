@@ -33,6 +33,7 @@ Play at **https://fansist.github.io/geolinn/**
 - From day 6, new questions cover FIFA World Cup and Olympic host countries, Caribbean island countries and U.S. presidents by their years in office. Sources are FIFA's and the IOC's editions, the UN M49 regions and the Miller Center's presidential histories.
 - **Themed daily** begins on 21 December 2026. It has seven questions, a separate logbook and leaderboard, and a different topic each weekday: capitals, rivers and lakes, wars and battles, cities, famous people, islands and mountains, and empires and former states.
 - **Where and when:** after each answer, a small world map pins your answer (or shades its countries), marks the most common answers and puts an X on the buried treasure. Anything with dates (people, wars, battles, events, lost countries) also gets a timeline against the common answers and the treasure.
+- **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
 - **Challenge a friend:** after any round, *Challenge a friend* copies a link with the same seven prompts and your answers. Your friend plays them and sees both routes side by side, and can challenge you back. The link carries everything; nothing is stored on a server.
 - **Leaderboards:** each daily has a board for the day. After you finish you see how many explorers you beat and the top 10. You get a made-up explorer name (*Daring Albatross 42*); only your first score of the day counts, and you can draw a new name if you don't like yours. Names are only ever made from fixed word lists, so nobody can put rude words on the board.
@@ -73,6 +74,8 @@ js/art.js                    the SVG drawings: tier icons, hiker, scenery, drago
 js/sound.js                  synthesised sound effects and vibration
 js/crowd.js                  answer counts, reports and leaderboards (Supabase)
 js/challenge.js              encodes and checks challenge links
+js/sync.js                   sync codes: making, checking and saving them (Supabase)
+js/sync-merge.js             merges progress from two devices (shared with Node)
 js/names.js                  made-up explorer names for the leaderboards
 js/geo.js                    the Equal Earth map projection
 js/where.js                  the map and timeline shown after each answer
@@ -123,16 +126,15 @@ Apply the “Themed leaderboard” section through its `commit;` on an existing 
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
 
-## Email setup for account sync
+## Sync codes
 
-Account sync requires the owner to verify delivery of six-digit email codes before it can be released.
+A player can carry their progress between devices (a phone and a school laptop, say) with a **sync code**. There is no account, email or name. Under *Keep your progress on both* on the home screen, one device makes a random 12-character code (like `7KQ2-M9XD-4TRB`, 60 random bits); typing it on another device links the two.
 
-1. In Resend, verify a sending domain and create a sending API key for it.
-2. In Supabase, enable custom SMTP under **Authentication → SMTP Settings**. Set the sender to an address on that domain and set the sender name to **Geolinn**.
-3. Set the SMTP host to `smtp.resend.com`, the port to `465`, the username to `resend` and the password to the Resend sending key. Save these values in the dashboard.
-4. In **Authentication → Email Templates → Magic Link**, put `{{ .Token }}` in the email template and set the email OTP length to six digits. Send a test code to an address outside the Supabase project team.
-
-[Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Supabase email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Resend SMTP](https://resend.com/docs/send-with-smtp)
+- What syncs: daily results and streaks, saved daily games, the passport (stamps, badges, counts), the made-up explorer name and which scores reached the leaderboards. Theme, sound and free-roam topics stay per device.
+- Merging (`js/sync-merge.js`, tested in `tools/test-core.mjs`): a daily already finished on either device keeps its first result; passport stamps and badges are combined; answer counts are kept per device so repeated syncs never count twice; streaks, best and games played are worked out again. A linked device syncs when the game opens, after a daily, a few seconds after other changes and when the tab is hidden or shown, never during a daily round.
+- Leaderboards: every device on a code posts as the code's first device, so a code has one entry per day.
+- *Stop syncing on this device* keeps that device's progress. *Delete my data* deletes everything saved under the code; other devices then stop syncing and keep their own progress.
+- The database (`supabase/schema.sql`, "Sync codes") keeps only a SHA-256 hash of each code, in a private table with RLS on, reached only through `load_progress`, `save_progress` (with a version number so two devices can't overwrite each other) and `delete_progress`. At most 500 new codes an hour can be made. Anyone who has a code can read and change its progress, which the game explains to players.
 
 ## Rebuilding the data
 
