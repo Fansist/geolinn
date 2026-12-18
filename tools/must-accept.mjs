@@ -1,3 +1,5 @@
+import { MORE_MUST_ACCEPT } from './must-accept-more.mjs';
+
 // The answers a typical player reaches for first. Every one of these must be
 // accepted by its prompt: tools/test-core.mjs checks them all, so a famous
 // answer going missing from the data (or a prompt that rejects it) fails the
@@ -326,4 +328,5 @@ export const MUST_ACCEPT = {
   'h-bt-in-SB': ['Guadalcanal campaign', 'Battle of Guadalcanal', 'Guadalcanal', 'Battle of Savo Island'],
   'h-bt-in-RS': ['Siege of Belgrade', 'Battle of Cer', 'Battle of Kolubara', 'Battle of Zenta'],
   'h-bt-in-TN': ['Battle of Zama', 'Battle of the Kasserine Pass', 'Battle of Kasserine Pass', 'Siege of Carthage', 'Battle of Thapsus'],
+  ...MORE_MUST_ACCEPT,
 };

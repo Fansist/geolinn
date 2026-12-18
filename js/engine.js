@@ -223,6 +223,17 @@ export function compileRule(rule) {
   if (w.anyTag) tests.push((e) => w.anyTag.some((t) => e.tags?.includes(t)));
   if (w.endFrom != null) tests.push((e) => e.end != null && e.end >= w.endFrom);
   if (w.endTo != null) tests.push((e) => e.end != null && e.end <= w.endTo);
+  // A person's nationality, as their description gives it ("French painter",
+  // "5th-century BCE Greek philosopher", "German-Swiss artist").
+  if (w.nation) {
+    const words = w.nation.map((n) => n.toLowerCase()).filter((n) => !n.includes(' '));
+    const phrases = w.nation.map((n) => n.toLowerCase()).filter((n) => n.includes(' '));
+    tests.push((e) => {
+      const d = (e.desc || '').toLowerCase().split('(')[0];
+      const ws = d.split(/[\s,\-–—]+/);
+      return words.some((n) => ws.includes(n)) || phrases.some((n) => d.includes(n));
+    });
+  }
   if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
   if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
   // An event's year is when it began (or, failing that, ended).
@@ -711,6 +722,43 @@ function nextLive(f, day) {
   return f.members[0];
 }
 
+/**
+ * From this day on, a daily skips over a prompt that any daily (main,
+ * History or themed) asked in the last month, where its family has another,
+ * so the dailies don't repeat each other. Days before it are unchanged.
+ */
+export const DAILY_FRESH_FROM = 10; // 24 December 2026
+const seenCache = new WeakMap();
+/** Day each prompt was last in any daily, over days before `day` (and the main daily on `day` too, if asked). */
+function lastSeenBefore(prompts, day, withMainToday = false) {
+  let c = seenCache.get(prompts);
+  if (!c) seenCache.set(prompts, (c = { upTo: 0, last: new Map() }));
+  while (c.upTo < day - 1) {
+    const d = ++c.upTo;
+    for (const p of dailyPrompts(prompts, d)) c.last.set(p.id, d);
+    for (const p of historyDailyPrompts(prompts, d)) c.last.set(p.id, d);
+    for (const p of themeDailyPrompts(prompts, d)) c.last.set(p.id, d);
+  }
+  if (!withMainToday) return c.last;
+  const last = new Map(c.last);
+  for (const p of dailyPrompts(prompts, day)) last.set(p.id, day);
+  return last;
+}
+/**
+ * The family's next prompt in its own order that no daily has asked in the
+ * last month. If all of them were asked that recently, simply its next one.
+ */
+const FRESH_DAYS = 30;
+function nextFresh(f, day, last) {
+  for (let i = 0; i < f.members.length; i++) {
+    const p = f.members[(f.uses + i) % f.members.length];
+    if (!isLive(p, day) || (last.get(p.id) ?? -Infinity) > day - FRESH_DAYS) continue;
+    f.uses += i + 1;
+    return p;
+  }
+  return nextLive(f, day);
+}
+
 export function dailyPrompts(prompts, day) {
   let cache = dailyCache.get(prompts);
   if (!cache) {
@@ -774,7 +822,7 @@ export function dailyPrompts(prompts, day) {
       if (!best) continue;
       usedFams.add(best.name);
       best.pass += 1 / (Math.pow(liveSize(best.members, n), 0.6) * familyBias(best.name, n));
-      picks.push(nextLive(best, n));
+      picks.push(n >= DAILY_FRESH_FROM ? nextFresh(best, n, lastSeenBefore(prompts, n)) : nextLive(best, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
   }
@@ -797,6 +845,10 @@ const HISTORY_THEME = {
   'h-ancient': 'places', 'h-ancient-country': 'places', 'h-heritage': 'places', 'h-heritage-country': 'places', 'h-olympics': 'places',
   'h-battle': 'battles', 'h-battle-era': 'battles', 'h-battle-place': 'battles', 'h-battle-war': 'battles',
   'h-war': 'wars', 'h-war-era': 'wars', 'h-war-place': 'wars',
+  // Families that join on day 10.
+  'h-people-from': 'people', 'h-people-era': 'people', 'h-lost-cont-era': 'lost', 'h-dynasty': 'lost', 'h-independence': 'lost',
+  'h-part-more': 'lost', 'h-heritage-more': 'places', 'h-ancient-more': 'places',
+  'h-battle-place-more': 'battles', 'h-battle-place-era': 'battles', 'h-battle-cont-era': 'battles',
 };
 // Historic sites were too frequent in the main daily; keep them modest here too.
 const HISTORY_DAILY_BIAS = { 'h-heritage-country': 0.4, 'h-heritage': 0.6, 'h-ancient-country': 0.5 };
@@ -863,7 +915,7 @@ export function historyDailyPrompts(prompts, day) {
       const f = best.f;
       used.add(f.name);
       f.pass += 1 / (f.weight * Math.pow(liveSize(f.members, n) / f.members.length, 0.5));
-      picks.push(nextLive(f, n));
+      picks.push(n >= DAILY_FRESH_FROM ? nextFresh(f, n, lastSeenBefore(prompts, n, true)) : nextLive(f, n));
     }
     cache.days.push(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))));
   }
@@ -875,7 +927,7 @@ export function historyDailyPrompts(prompts, day) {
 export const THEME_DAILY_FROM = 7; // Monday, 21 December 2026
 const CAPITAL_FAMILIES = ['ci-capital', 'ci-regional', 'us-capital', 'h-formercap'];
 const THEMED_WEEK = [
-  { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part'] },
+  { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part', 'h-lost-cont-era', 'h-dynasty', 'h-part-more'] },
   { label: 'Capitals', families: CAPITAL_FAMILIES },
   { label: 'Rivers and lakes', families: ['n-river', 'n-river-country', 'n-lake', 'n-lake-country'] },
   { label: 'Wars and battles', matches: (p) => ['wars', 'battles'].includes(historyTheme(p.family)) },

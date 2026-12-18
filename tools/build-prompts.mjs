@@ -18,7 +18,7 @@ import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompt
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
-import { GROUPS, REALMS, MONARCHIES, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
+import { GROUPS, REALMS, MONARCHIES, INDEPENDENCE, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const dataDir = process.argv.includes('--data') ? process.argv[process.argv.indexOf('--data') + 1] : path.join(root, 'data');
@@ -614,6 +614,117 @@ if (raw.events) {
   add('history', 'h-era-events', 'h-ev-frenchrev', 'Name an event of the French Revolution', { kinds: ANY, where: { tag: 'frenchrev' } }, ev());
   add('history', 'h-era-events', 'h-ev-russianrev', 'Name an event of the Russian Revolution', { kinds: ANY, where: { tag: 'russianrev' } }, ev({ min: 6 }));
   add('history', 'h-era-events', 'h-ev-amrev', 'Name an event of the American Revolution', { kinds: ANY, where: { anyTag: ['amrevolution', 'amrevwar'] } }, ev());
+}
+
+// --------------------------------------------------- more history (MORE_FROM)
+if (raw.history && raw.events) {
+  const more = (family, id, text, rule, o = {}) => add('history', family, id, text, rule, { since: MORE_FROM, min: 6, ...o });
+  const byA2 = new Map(countries.map((c) => [c.a2, c]));
+  const CONTS = { EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania' };
+  const ANY = ['battle', 'war', 'event'];
+  const P = ['person'];
+  const PC = ['pastcountry'];
+  // Never places at war now, nor where a quarter of the battles are from this century.
+  const AT_WAR = ['UA', 'IL', 'PS', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT', 'AF', 'IQ', 'KP'];
+  const battles = atlas.byKind.get('battle') || [];
+  const count = (list, keyf) => {
+    const m = new Map();
+    for (const e of list) for (const k of keyf(e)) m.set(k, (m.get(k) || 0) + 1);
+    return m;
+  };
+  const allBattles = count(battles, (e) => e.ccs);
+  const recentBattles = count(battles.filter((e) => (e.start ?? e.end) >= 2000), (e) => e.ccs);
+  const settled = (cc) => !AT_WAR.includes(cc) && (recentBattles.get(cc) || 0) < 0.25 * (allBattles.get(cc) || 1);
+  const ERAS = [
+    ['ancient', 'before 500 AD', null, 499, 'Before 500 AD'],
+    ['medieval', 'in the Middle Ages', 500, 1499, 'Between 500 and 1499'],
+    ['1500s', 'in the 1500s', 1500, 1599], ['1600s', 'in the 1600s', 1600, 1699], ['1700s', 'in the 1700s', 1700, 1799],
+    ['1800s', 'in the 1800s', 1800, 1899], ['1900s', 'in the 20th century', 1900, 1999, 'Between 1900 and 1999'],
+  ];
+  const yearRule = (from, to) => ({ ...(from != null ? { yearFrom: from } : {}), ...(to != null ? { yearTo: to } : {}) });
+  const eraOf = (y) => (y == null ? null : ERAS.find(([, , from, to]) => (from == null || y >= from) && y <= to)?.[0]);
+  const yr = (e) => e.start ?? e.end;
+  const name = (cc) => countryNameIn(byA2.get(cc));
+
+  // Battles by country (those the first batch left out) and by country and era.
+  for (const [cc, n] of allBattles) {
+    if (!byA2.get(cc) || !settled(cc)) continue;
+    if (n >= 10 && n < 25) more('h-battle-place-more', `h-bt2-in-${cc}`, `Name a battle fought in ${name(cc)}`, { kinds: ['battle'], where: { country: cc } }, { hint: 'Within its borders today' });
+  }
+  const btInEra = count(battles, (e) => e.ccs.map((cc) => `${cc}:${eraOf(yr(e))}`));
+  for (const [k, n] of btInEra) {
+    const [cc, era] = k.split(':');
+    const e = ERAS.find(([id]) => id === era);
+    if (!e || n < 10 || !byA2.get(cc) || !settled(cc)) continue;
+    more('h-battle-place-era', `h-bt-in-${cc}-${era}`, `Name a battle fought in ${name(cc)} ${e[1]}`, { kinds: ['battle'], where: { country: cc, ...yearRule(e[2], e[3]) } }, { hint: e[4] || `Between ${e[2]} and ${e[3]}` });
+  }
+  // Battles by continent and era. (Wars span too many places in the data to sort by continent and era.)
+  for (const ct of Object.keys(CONTS)) {
+    for (const [id, words, from, to, hint] of ERAS) {
+      more('h-battle-cont-era', `h-bt-${ct}-${id}`, `Name a battle fought in ${CONTS[ct]} ${words}`, { kinds: ['battle'], where: { continent: ct, ...yearRule(from, to) } }, { hint: hint || `Between ${from} and ${to}`, min: 20 });
+    }
+  }
+  // Historic sites by country, for those the first batch left out.
+  const sites = atlas.byKind.get('site') || [];
+  const whsIn = count(sites.filter((e) => e.tags.includes('whs')), (e) => e.ccs);
+  const ancIn = count(sites.filter((e) => e.tags.includes('ancient')), (e) => e.ccs);
+  for (const [cc, n] of whsIn) {
+    if (n >= 8 && n < 20 && byA2.get(cc) && !['IL', 'PS'].includes(cc)) more('h-heritage-more', `h-whs2-${cc}`, `Name a World Heritage Site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'whs', country: cc } }, { hint: 'UNESCO World Heritage Sites' });
+  }
+  for (const [cc, n] of ancIn) {
+    if (n >= 10 && n < 25 && byA2.get(cc) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', 'IL', 'PS'].includes(cc)) more('h-ancient-more', `h-anc2-${cc}`, `Name an ancient site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'ancient', country: cc } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+  }
+  // Former countries by continent and the era they ended. (Not by today's country:
+  // the data places many states under a single, sometimes wrong, country.)
+  const pcs = atlas.byKind.get('pastcountry') || [];
+  for (const ct of Object.keys(CONTS)) {
+    for (const [id, , from, to] of ERAS) {
+      const text = id === 'ancient' ? `Name an ancient state in ${CONTS[ct]}` : id === 'medieval' ? `Name a medieval kingdom or state in ${CONTS[ct]}` : `Name a former country in ${CONTS[ct]} that ended in the ${id === '1900s' ? '20th century' : id}`;
+      const where = id === 'ancient' ? { continent: ct, yearTo: 499 } : id === 'medieval' ? { continent: ct, yearFrom: 300, yearTo: 1499, endFrom: 500 } : { continent: ct, endFrom: from, endTo: to };
+      more('h-lost-cont-era', `h-lost-${ct}-${id}`, text, { kinds: PC, where }, { min: 12, hint: id === 'ancient' ? 'Founded before 500 AD' : id === 'medieval' ? 'Founded before 1500 and still there after 500' : `Ended between ${from} and ${to}` });
+    }
+  }
+  // Dynasties.
+  const dynasties = (cc) => pcs.filter((e) => /dynasty/i.test(e.name) && e.ccs.includes(cc)).map((e) => e.name);
+  more('h-dynasty', 'h-dyn-china', 'Name a Chinese dynasty', { kinds: PC, where: { names: dynasties('CN').filter((n) => !/Tây Sơn|Nguyen|Lohara/i.test(n)) } }, { hint: 'Dynasties that ruled China' });
+  more('h-dynasty', 'h-dyn-india', 'Name a dynasty or empire of India', { kinds: PC, where: { country: 'IN', anyTag: ['empire'] } }, { hint: 'Before British rule' });
+  more('h-dynasty', 'h-dyn-islamic', 'Name a caliphate or Islamic dynasty', { kinds: PC, where: { names: pcs.filter((e) => /caliphate|sultanate|emirate|ayyubid|fatimid|umayyad|abbasid|mamluk|seljuk|almohad|almoravid|safavid|ghaznavid|timurid/i.test(e.name) && (e.end ?? 0) < 1950).map((e) => e.name) } });
+  // Independence, by decade.
+  const DECADE_TEXT = { '1940s': 'in the 1940s', '1950s': 'in the 1950s', '1960s': 'in the 1960s', '1970s': 'in the 1970s', '1980s': 'in the 1980s', '1990s': 'in the 1990s', since2000: 'since 2000' };
+  for (const [k, list] of Object.entries(INDEPENDENCE)) {
+    more('h-independence', `h-indep-${k}`, `Name a country that became independent ${DECADE_TEXT[k]}`, { kinds: C, where: { in: list }, keepKnownNames: true }, { min: 3, hint: 'From a colonial power or a larger state' });
+  }
+  more('h-independence', 'h-indep-africa-1960', 'Name an African country that became independent in 1960', { kinds: C, where: { in: 'CMR SEN TGO MDG COD SOM BEN NER BFA CIV TCD CAF COG GAB MLI NGA MRT'.split(' ') }, keepKnownNames: true }, { hint: 'The Year of Africa' });
+  more('h-independence', 'h-indep-ussr', 'Name a country that became independent when the Soviet Union broke up', { kinds: C, where: { in: 'EST LVA LTU UKR BLR MDA GEO ARM AZE KAZ KGZ TJK TKM UZB'.split(' ') }, keepKnownNames: true }, { hint: 'In 1990 and 1991. Russia, its successor, does not count' });
+  // Former colonies by continent.
+  for (const [tag, who, cts] of [['british', 'British', ['AF', 'AS', 'NA', 'OC']], ['french', 'French', ['AF', 'AS']], ['spanish', 'Spanish', ['SA', 'NA']], ['portuguese', 'Portuguese', ['AF']]]) {
+    for (const ct of cts) more('h-part-more', `h-part-${tag}-${ct}`, `Name a former ${who} colony in ${CONTS[ct]}`, { kinds: ['country', 'territory'], where: { tag, continent: ct } }, { min: 4, hint: 'Including protectorates and mandates' });
+  }
+  // Famous people by country.
+  const NATIONS = {
+    FR: [['French'], 'France'], IT: [['Italian', 'Venetian', 'Florentine', 'Genoese'], 'Italy'], DE: [['German', 'Prussian'], 'Germany'], ES: [['Spanish', 'Catalan'], 'Spain'],
+    GB: [['English', 'British', 'Scottish', 'Welsh', 'Anglo', 'Royal Navy'], 'Britain'], US: [['American', 'from the United States'], 'the United States'], RU: [['Russian', 'Soviet'], 'Russia'],
+    NL: [['Dutch'], 'the Netherlands'], BE: [['Flemish', 'Belgian'], 'Belgium'], AT: [['Austrian'], 'Austria'], PL: [['Polish'], 'Poland'],
+    JP: [['Japanese'], 'Japan'], CN: [['Chinese'], 'China'], GR: [['Greek', 'Ancient Greek'], 'Greece'], NO: [['Norwegian'], 'Norway'],
+    SE: [['Swedish'], 'Sweden'], PT: [['Portuguese'], 'Portugal'], CZ: [['Czech', 'Bohemian'], 'Czechia'], HU: [['Hungarian'], 'Hungary'],
+    MX: [['Mexican'], 'Mexico'], IN: [['Indian'], 'India'], DK: [['Danish'], 'Denmark'], FI: [['Finnish'], 'Finland'], CH: [['Swiss'], 'Switzerland'],
+    IE: [['Irish'], 'Ireland'], CA: [['Canadian'], 'Canada'], BR: [['Brazilian'], 'Brazil'], AR: [['Argentine'], 'Argentina'], AU: [['Australian'], 'Australia'],
+  };
+  // Pairs whose best-known answers few players would know.
+  const THIN = new Set(['painter-AR', 'painter-PT', 'painter-HU', 'painter-FI', 'painter-CA', 'painter-IN', 'composer-NL', 'composer-CA', 'composer-AU',
+    'composer-IN', 'composer-IE', 'philosopher-BE', 'philosopher-SE', 'philosopher-PT', 'philosopher-JP', 'philosopher-CA', 'philosopher-ES',
+    'philosopher-PL', 'philosopher-HU', 'philosopher-CH', 'inventor-IE', 'inventor-DK', 'inventor-CZ', 'inventor-JP', 'inventor-CH', 'inventor-NL',
+    'inventor-AT', 'inventor-PL', 'explorer-BE', 'explorer-HU', 'explorer-GR', 'explorer-CH', 'explorer-CA', 'explorer-AT', 'explorer-DE', 'explorer-FR', 'explorer-DK', 'explorer-SE', 'explorer-IN', 'inventor-CN']);
+  const ROLE_TEXT = { painter: 'a painter', composer: 'a composer', philosopher: 'a philosopher', inventor: 'an inventor', explorer: 'an explorer' };
+  for (const [role, words] of Object.entries(ROLE_TEXT)) {
+    for (const [cc, [nation, place]] of Object.entries(NATIONS)) {
+      if (THIN.has(`${role}-${cc}`)) continue;
+      more('h-people-from', `h-p-${role}-${cc}`, `Name ${words} from ${place}`, { kinds: P, where: { tag: role, nation } }, { hint: 'By the nationality they are usually given' });
+    }
+    for (const [id, from, to, born] of [['early', null, 1499, 'born before 1500'], ['1500s', 1500, 1599, 'born in the 1500s'], ['1600s', 1600, 1699, 'born in the 1600s'], ['1700s', 1700, 1799, 'born in the 1700s'], ['1800s', 1800, 1899, 'born in the 1800s'], ['1900s', 1900, 1999, 'born in the 20th century']]) {
+      more('h-people-era', `h-p-${role}-${id}`, `Name ${words} ${born}`, { kinds: P, where: { tag: role, ...(from != null ? { bornFrom: from } : {}), bornTo: to } });
+    }
+  }
 }
 
 // ------------------------------------------------------------------ count
