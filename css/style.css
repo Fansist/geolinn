@@ -1164,6 +1164,15 @@ main {
   font-size: 1.5rem;
 }
 
+.summary-theme {
+  margin: 6px 0 0;
+  font-size: 1.3rem;
+}
+
+.themed-card {
+  border-top: 3px solid var(--sea);
+}
+
 .summary-actions {
   display: flex;
   justify-content: center;

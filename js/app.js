@@ -3,6 +3,7 @@
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, randomPrompts, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
+  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -77,7 +78,9 @@ function defaultStore() {
     sound: true,
     daily: {},
     hdaily: {},
+    tdaily: {},
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
+    tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
     free: { cats: [...ALL_CATS], recent: [] },
     challenge: null, // a friend's challenge waiting to be played
@@ -96,9 +99,11 @@ function loadStore() {
       ...saved,
       stats: { ...base.stats, ...saved.stats },
       hstats: { ...base.hstats, ...saved.hstats },
+      tstats: { ...base.tstats, ...saved.tstats },
       free: { ...base.free, ...saved.free },
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
+      tdaily: saved.tdaily || {},
       boardSent: saved.boardSent || {},
       passport: normalizePassport(saved.passport),
     };
@@ -112,7 +117,7 @@ const store = loadStore();
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
   const today = dayNumber();
-  for (const k of ['daily', 'hdaily']) {
+  for (const k of Object.keys(DAILIES)) {
     for (const d of Object.keys(store[k])) if (Number(d) < today - 14) delete store[k][d];
   }
   try {
@@ -259,15 +264,19 @@ let liveRound = false; // true while the current prompt accepts answers
 let countTimer = null; // the 3-2-1 before the clock starts
 let journey = null; // the running answer animation, if any
 
-// The two daily rounds: the main one, and seven history prompts a day.
+// Each daily round has its own saved games, stats and leaderboard.
 const DAILIES = {
   daily: {
     stats: 'stats', pick: (day) => dailyPrompts(prompts, day), num: (day) => day,
-    short: 'Daily', title: 'Daily expedition', share: 'Geolinn', board: 'daily',
+    short: 'Daily', title: 'Daily expedition', share: 'Geolinn', board: 'daily', label: 'Main daily',
   },
   hdaily: {
     stats: 'hstats', pick: (day) => historyDailyPrompts(prompts, day), num: historyDayNumber,
-    short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history',
+    short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history', label: 'History daily',
+  },
+  tdaily: {
+    stats: 'tstats', pick: (day) => themeDailyPrompts(prompts, day), num: themeDayNumber,
+    short: 'Themed', title: 'Themed expedition', share: 'Geolinn Themed', board: 'themed', label: 'Themed daily',
   },
 };
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
@@ -281,10 +290,12 @@ function dailyIds(day, mode = 'daily') {
 
 async function startDaily(mode = 'daily', challenge = null) {
   const day = dayNumber();
-  await ensureAtlas(dailyIds(day, mode));
+  const ids = dailyIds(day, mode);
+  if (!ids.length) return;
+  await ensureAtlas(ids);
   let saved = store[mode][day];
   if (!saved || !saved.ids?.every((id) => byId.has(id))) {
-    saved = { ids: dailyIds(day, mode), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
+    saved = { ids, idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
     store[mode][day] = saved;
     save();
   }
@@ -338,7 +349,7 @@ function challengeCardHtml() {
   const total = sum(c.results.map((r) => r.points));
   const mode = challengeDaily(c);
   const done = mode && store[mode][c.day]?.idx >= c.ids.length;
-  const what = mode ? `today's ${mode === 'hdaily' ? 'History daily' : 'daily expedition'}` : 'these seven prompts';
+  const what = mode ? `today's ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label}` : 'these seven prompts';
   const labels = new Map();
   for (const p of c.ids.map((id) => byId.get(id))) {
     const l = p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label;
@@ -467,7 +478,7 @@ const COLUMN_SVG = `
     <rect x="12" y="50" width="40" height="4" rx="1" /><rect x="8" y="55" width="48" height="4" rx="1" />
   </svg>`;
 
-/** The card for one of the two daily rounds. */
+/** A saved or available daily round on the home screen. */
 function dailyCardHtml(mode) {
   const d = DAILIES[mode];
   const day = dayNumber();
@@ -476,6 +487,8 @@ function dailyCardHtml(mode) {
   const done = saved && saved.idx >= saved.ids.length;
   const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.timeLeft < ROUND_SECONDS);
   const hist = mode === 'hdaily';
+  const themed = mode === 'tdaily';
+  const theme = themed ? themeDailyLabel(day) : null;
   const stops = ids.map((id) => byId.get(id))
     .map((p) => `<span class="stop">${esc(hist ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
   const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -494,21 +507,22 @@ function dailyCardHtml(mode) {
     body = `
       <p class="meta">${hist
         ? 'Seven history prompts: famous people, lost lands, historic places, battles, wars and events.'
+        : themed ? 'Seven questions on the same theme, thirty seconds each.'
         : 'Seven prompts, thirty seconds each. The same route for every explorer today.'}</p>
-      <div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>
+      ${themed ? '' : `<div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>`}
       <div class="daily-actions">
-        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : 'Set out'}</button>
-        ${hist && currentStreak(mode) ? `<span class="meta" style="margin:0">History streak <b>${currentStreak(mode)}</b></span>` : ''}
+        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : themed ? 'Play themed daily' : 'Set out'}</button>
+        ${(hist || themed) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b></span>` : ''}
       </div>`;
   }
   return `
-    <article class="card daily-card ${hist ? 'history-card' : ''}">
+    <article class="card daily-card ${hist ? 'history-card' : themed ? 'themed-card' : ''}">
       ${hist ? COLUMN_SVG : ''}
       <div class="daily-top">
         <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
         <span class="eyebrow">${hist ? 'Every day' : esc(date)}</span>
       </div>
-      <h2>${done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
+      <h2>${themed ? esc(theme) : done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
       ${body}
     </article>`;
 }
@@ -535,6 +549,7 @@ function renderHome() {
       ${challengeCardHtml()}
       ${dailyCardHtml('daily')}
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
+      ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
 
       <div class="section-title"><h2>Free roam</h2><span class="eyebrow">Unlimited</span></div>
       <article class="card free-card">
@@ -827,7 +842,7 @@ function endRound(m, how, typed = '') {
 
 // -------------------------------------------------------------- passport
 
-const bestStreak = () => Math.max(store.stats.maxStreak || 0, store.hstats.maxStreak || 0);
+const bestStreak = () => Math.max(...Object.values(DAILIES).map((d) => store[d.stats].maxStreak || 0));
 
 function stampAnswer(e, p, tier) {
   const pp = store.passport;
@@ -1093,8 +1108,9 @@ function shareText() {
   const route = game.results.map((r) => r.points).join(' · ');
   const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
   const title = isDaily(game.mode) ? `${DAILIES[game.mode].share} #${dailyNum()}` : game.mode === 'challenge' ? 'Geolinn challenge' : 'Geolinn free roam';
+  const theme = game.mode === 'tdaily' ? ` · ${themeDailyLabel(game.day)}` : '';
   const found = gems ? `\nFound ${gems === 1 ? 'the buried treasure' : `${gems} buried treasures`}` : '';
-  return `${title}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
+  return `${title}${theme}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
 }
 
 const MAX_KM = 7000;
@@ -1166,15 +1182,19 @@ function renderSummary(fromPlay = false) {
     store.challenge = null;
     save();
   }
-  // After one daily, point to the other if it's still to play.
-  const other = game.mode === 'daily' ? 'hdaily' : 'daily';
-  const otherOpen = daily && DAILIES[other].pick(dayNumber()).length
-    && !(store[other][dayNumber()]?.idx >= DAILIES[other].pick(dayNumber()).length);
+  // Offer the next unfinished daily, keeping the original two first.
+  const today = dayNumber();
+  const other = daily && Object.keys(DAILIES).find((mode) => {
+    if (mode === game.mode) return false;
+    const ids = DAILIES[mode].pick(today);
+    return ids.length && !(store[mode][today]?.idx >= ids.length);
+  });
   app.innerHTML = `
     <section class="screen summary ${animate ? 'tallying' : ''}">
       <div class="tally-cover" aria-hidden="true"><span class="spin-compass"></span>Tallying your expedition…</div>
       <article class="card summary-head">
         <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'}</span>
+        ${game.mode === 'tdaily' ? `<h2 class="summary-theme">${esc(themeDailyLabel(game.day))}</h2>` : ''}
         <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
         <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
@@ -1186,8 +1206,8 @@ function renderSummary(fromPlay = false) {
           <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
           ${!daily
             ? '<button class="btn btn-accent" data-action="again">Play again</button>'
-            : otherOpen
-              ? `<button class="btn btn-ghost" data-action="${other}">${other === 'hdaily' ? 'History daily' : 'Main daily'}</button>`
+            : other
+              ? `<button class="btn btn-ghost" data-action="${other}">${DAILIES[other].label}</button>`
               : '<button class="btn btn-ghost" data-action="free">Free roam</button>'}
         </div>
         <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
@@ -1205,7 +1225,7 @@ function renderSummary(fromPlay = false) {
         <ol class="log">${rows}</ol>
       </article>
       <article class="card ranks-card"><h3>Ranks</h3><ul class="ranks">${ranks}</ul></article>
-      ${daily ? `<p class="next-up">Next ${game.mode === 'hdaily' ? 'history ' : ''}expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
+      ${daily ? `<p class="next-up">Next ${game.mode === 'daily' ? '' : DAILIES[game.mode].board + ' '}expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
   if (daily) startCountdown();
   loadBoard();
@@ -1259,7 +1279,8 @@ async function share() {
 function prepareShareImage(km) {
   const button = $('#share-image');
   const daily = isDaily(game.mode);
-  const mode = daily ? DAILIES[game.mode].title : game.mode === 'challenge' ? 'Challenge' : 'Free roam';
+  const mode = game.mode === 'tdaily' ? DAILIES.tdaily.title + ' · ' + themeDailyLabel(game.day) : daily ? DAILIES[game.mode].title
+    : game.mode === 'challenge' ? 'Challenge' : 'Free roam';
   const day = daily ? dailyNum() : dayNumber();
   const tiers = game.results.map(tierOfResult);
   // Draw before the click so browsers can share the file on the user gesture.
@@ -1550,8 +1571,10 @@ function openStats(mode = statsMode) {
       <div><div class="bar" style="width:${(counts[i] / maxCount) * 100}%"></div></div>
       <span>${counts[i]}</span>
     </div>`).join('');
-  const tabs = Object.entries(DAILIES).map(([m, d]) => `
-    <button type="button" class="seg ${m === mode ? 'on' : ''}" data-action="stats-mode" data-mode="${m}" aria-pressed="${m === mode}">${d.short === 'Daily' ? 'Main daily' : 'History daily'}</button>`).join('');
+  const tabs = Object.entries(DAILIES)
+    .filter(([m]) => m !== 'tdaily' || dayNumber() >= THEME_DAILY_FROM)
+    .map(([m, d]) => `
+    <button type="button" class="seg ${m === mode ? 'on' : ''}" data-action="stats-mode" data-mode="${m}" aria-pressed="${m === mode}">${d.label}</button>`).join('');
   $('#stats-body').innerHTML = `
     <div class="segmented" role="group" aria-label="Which daily">${tabs}</div>
     <div class="stats-grid">
@@ -1560,8 +1583,8 @@ function openStats(mode = statsMode) {
       <div class="stat"><b>${currentStreak(mode)}</b><span>Streak</span></div>
       <div class="stat"><b>${s.maxStreak}</b><span>Longest</span></div>
     </div>
-    <h3>${mode === 'hdaily' ? 'History daily' : 'Daily'} scores</h3>
-    ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'hdaily' ? 'History daily' : 'daily expedition'} to start this logbook.</p>`}
+    <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
+    ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
     <p class="small" style="margin-top:16px">Your logbook is stored in this browser only.</p>`;
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
@@ -1622,7 +1645,8 @@ document.addEventListener('click', (ev) => {
       startDaily().catch(loadFailed);
       break;
     case 'hdaily':
-      startDaily('hdaily').catch(loadFailed);
+    case 'tdaily':
+      startDaily(action).catch(loadFailed);
       break;
     case 'challenge':
       startChallenge().catch(loadFailed);
@@ -1723,9 +1747,10 @@ function postScore(mode, day, score) {
 }
 
 async function postScoreNow(mode, day, score, id) {
-  const board = store.boardSent[id]
-    ? await fetchBoard(DAILIES[mode].board, day)
-    : await submitScore(DAILIES[mode].board, day, score, explorerName());
+  const boardMode = DAILIES[mode].board;
+  const checked = store.boardSent[id] || mode === 'tdaily' ? await fetchBoard(boardMode, day) : null;
+  if (mode === 'tdaily' && !checked?.themed_ready) return checked;
+  const board = store.boardSent[id] ? checked : await submitScore(boardMode, day, score, explorerName());
   store.boardSent[id] = true;
   for (const k of Object.keys(store.boardSent)) if (Number(k.split(':')[1]) < dayNumber() - 3) delete store.boardSent[k];
   save();
@@ -1750,11 +1775,14 @@ function boardCardHtml() {
 }
 
 function boardBodyHtml(board, failed = false) {
-  const head = (extra = '') => `<div class="board-head"><h3>Today's ${game?.mode === 'hdaily' ? 'history ' : ''}leaderboard</h3>${extra}</div>`;
+  const head = (extra = '') => `<div class="board-head"><h3>Today's ${game?.mode === 'daily' ? '' : DAILIES[game.mode].board + ' '}leaderboard</h3>${extra}</div>`;
   if (failed) {
     return `${head()}<p class="board-note">The leaderboard couldn't load. Your score is saved and will be added when you're back online.</p>`;
   }
   if (!board) return `${head()}<p class="board-note"><span class="spin-compass small" aria-hidden="true"></span>Finding your place among today's explorers…</p>`;
+  if (game.mode === 'tdaily' && !board.themed_ready) {
+    return `${head()}<p class="board-note">Themed leaderboards are being set up. Your score is saved on this device.</p>`;
+  }
   const { players, top, mine } = board;
   const others = players - 1;
   const pct = mine && others > 0 ? Math.floor((mine.beaten / others) * 100) : null;

@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 
@@ -608,6 +608,36 @@ for (const p of prompts) {
     console.log(`FAIL ${p.id}: its best-known answer is too obscure (${p.best} < ${need}): "${p.text}"`);
   }
 }
+// The third daily has its own schedule, covers every weekday and keeps
+// seven prompts in rotation without a repeat inside a fortnight.
+{
+  const launch = THEME_DAILY_FROM;
+  const labels = ['Capitals', 'Rivers and lakes', 'Wars and battles', 'Cities', 'Famous people',
+    'Islands and mountains', 'Empires and former states'];
+  const otherDailies = (list) => Array.from({ length: 20 }, (_, i) =>
+    [dailyPrompts(list, i + 1), historyDailyPrompts(list, i + 1)].map((day) => day.map((p) => p.id)));
+  const original = otherDailies(prompts.slice());
+  const reverse = prompts.slice().reverse();
+  const seen = new Map();
+  assert.deepEqual(themeDailyPrompts(prompts, launch - 1), []);
+  for (let d = launch; d < launch + 366; d++) {
+    const set = themeDailyPrompts(prompts, d);
+    assert.equal(themeDailyLabel(d), labels[(d - launch) % 7]);
+    assert.equal(new Set(set.map((p) => p.id)).size, 7, `themed daily ${d}`);
+    assert.deepEqual(set.map((p) => p.id), themeDailyPrompts(reverse, d).map((p) => p.id));
+    for (const p of set) {
+      assert.ok((p.since || 1) <= d && !(p.retired && d >= p.retired), p.id);
+      assert.ok(!seen.has(p.id) || d - seen.get(p.id) >= 14, `themed prompt repeated: ${p.id}`);
+      seen.set(p.id, d);
+    }
+  }
+  assert.deepEqual(otherDailies(prompts), original);
+  assert.deepEqual(themeDailyPrompts(prompts, launch).map((p) => p.id), [
+    'h-formercap-AS', 'ci-regcap-MX', 'ci-regcap-CN', 'h-formercap-AF',
+    'ci-capital-OC', 'ci-regcap-IN', 'ci-regcap-CA',
+  ]);
+}
+
 // Retired prompts are never asked from their day on, and never in Free roam.
 {
   const retired = prompts.filter((p) => p.retired);

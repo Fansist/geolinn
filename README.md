@@ -31,6 +31,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Spelling doesn't have to be perfect.** Accents and capitals are optional, and the game reads close misspellings (*Phillipines*, *Misisipi*, *Kenia*), sound-alikes (*Strassbourg*, *Chekoslovakia*) and a person's surname on its own (*Beethoven*, *Curie*). Typos are matched against the answers to the prompt in front of you first, so a misspelling counts as the answer it is closest to: *Bismark* is Otto von Bismarck on a German chancellor prompt, not the city in North Dakota, and *Swedan* is Sudan on an Africa prompt but Sweden on a Europe one. When you type a real place that doesn't fit, it says what it read your answer as, so you can tell a wrong answer from a typo.
 - The **daily expedition** is the same for everyone and changes at midnight local time. The **History daily** (from day 3) is a second daily round of seven history prompts: two people, a lost country or empire, a historic place, a battle, a war and an event, each from a different family of prompts. Each daily has its own share text, streak and stats. **Free roam** deals random prompts from the topics you pick.
 - From day 6, new questions cover FIFA World Cup and Olympic host countries, Caribbean island countries and U.S. presidents by their years in office. Sources are FIFA's and the IOC's editions, the UN M49 regions and the Miller Center's presidential histories.
+- **Themed daily** begins on 21 December 2026. It has seven questions, a separate logbook and leaderboard, and a different topic each weekday: capitals, rivers and lakes, wars and battles, cities, famous people, islands and mountains, and empires and former states.
 - **Where and when:** after each answer, a small world map pins your answer (or shades its countries), marks the most common answers and puts an X on the buried treasure. Anything with dates (people, wars, battles, events, lost countries) also gets a timeline against the common answers and the treasure.
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
 - **Challenge a friend:** after any round, *Challenge a friend* copies a link with the same seven prompts and your answers. Your friend plays them and sees both routes side by side, and can challenge you back. The link carries everything; nothing is stored on a server.
@@ -117,6 +118,8 @@ node tools/test-core.mjs      # engine checks (add --show for score distribution
 To use your own project, run `supabase/schema.sql` in its SQL editor, follow the comments in it to add your Resend key and addresses, and change the two values in `js/crowd.js`.
 
 On an existing project, paste the section of `supabase/schema.sql` starting at “Rejected guesses and Monday’s UTC digest” through its `commit;` into the SQL editor. It reuses the existing Resend settings. Once a digest arrives, try likely valid guesses against their prompts, confirm them against a source, then add aliases or answers and matching regressions.
+
+Apply the “Themed leaderboard” section through its `commit;` on an existing project to enable score submissions for the third daily.
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
 

@@ -199,56 +199,6 @@ as $$
       'Marmot','Puffin','Camel','Tortoise','Gecko','Osprey','Kestrel','Badger','Mapmaker','Lantern'])
 $$;
 
-create or replace function public.day_board(p_mode text, p_day int, p_device uuid default null)
-returns json
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with s as (
-    select name, score, device, created_at from private.daily_scores where mode = p_mode and day = p_day
-  ),
-  me as (select score from s where device = p_device)
-  select json_build_object(
-    'players', (select count(*) from s),
-    'top', coalesce((select json_agg(json_build_object('name', t.name, 'score', t.score, 'me', t.device = p_device))
-                     from (select * from s order by score desc, created_at asc limit 10) t), '[]'::json),
-    'mine', (select json_build_object(
-               'score', me.score,
-               'rank', 1 + (select count(*) from s where s.score > me.score),
-               'beaten', (select count(*) from s where s.score < me.score))
-             from me)
-  )
-$$;
-revoke all on function public.day_board(text, int, uuid) from public;
-grant execute on function public.day_board(text, int, uuid) to anon, authenticated;
-
--- The first score of the day counts. Days are numbered from 2026-12-15 (day 1).
-create or replace function public.submit_score(p_mode text, p_day int, p_device uuid, p_score int, p_name text)
-returns json
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_today int := (current_date - date '2026-12-15') + 1;
-begin
-  if p_device is null or p_mode not in ('daily', 'history')
-     or p_score is null or p_score < 0 or p_score > 1050
-     or p_day is null or p_day < v_today - 1 or p_day > v_today + 1
-     or not private.valid_explorer_name(p_name) then
-    raise exception 'invalid score' using errcode = '22023';
-  end if;
-  insert into private.daily_scores (mode, day, device, score, name)
-  values (p_mode, p_day, p_device, p_score, p_name)
-  on conflict do nothing;
-  return public.day_board(p_mode, p_day, p_device);
-end;
-$$;
-revoke all on function public.submit_score(text, int, uuid, int, text) from public;
-grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
-
 create or replace function public.rename_explorer(p_device uuid, p_name text)
 returns boolean
 language plpgsql
@@ -465,5 +415,68 @@ revoke all on function public.answer_counts_for(text[]) from public;
 grant execute on function public.answer_counts_for(text[]) to anon, authenticated;
 drop policy if exists "Anyone can read answer counts" on public.answer_counts;
 revoke all on public.answer_counts from public, anon, authenticated;
+
+commit;
+
+-- Themed leaderboard. Apply from here through COMMIT on an existing project.
+begin;
+alter table private.daily_scores drop constraint if exists daily_scores_mode_check;
+alter table private.daily_scores add constraint daily_scores_mode_check
+  check (mode in ('daily', 'history', 'themed'));
+
+create or replace function public.day_board(p_mode text, p_day int, p_device uuid default null)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with s as (
+    select name, score, device, created_at from private.daily_scores where mode = p_mode and day = p_day
+  ),
+  me as (select score from s where device = p_device),
+  board as (select json_build_object(
+    'players', (select count(*) from s),
+    'top', coalesce((select json_agg(json_build_object('name', t.name, 'score', t.score, 'me', t.device = p_device))
+                     from (select * from s order by score desc, created_at asc limit 10) t), '[]'::json),
+    'mine', (select json_build_object(
+               'score', me.score,
+               'rank', 1 + (select count(*) from s where s.score > me.score),
+               'beaten', (select count(*) from s where s.score < me.score))
+             from me)
+  ) as payload)
+  select case when p_mode = 'themed'
+    then (payload::jsonb || '{"themed_ready":true}'::jsonb)::json
+    else payload end
+  from board
+$$;
+revoke all on function public.day_board(text, int, uuid) from public;
+grant execute on function public.day_board(text, int, uuid) to anon, authenticated;
+
+-- The first score of the day counts. Days are numbered from 2026-12-15 (day 1).
+create or replace function public.submit_score(p_mode text, p_day int, p_device uuid, p_score int, p_name text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_today int := (current_date - date '2026-12-15') + 1;
+begin
+  if p_device is null or p_mode not in ('daily', 'history', 'themed')
+     or (p_mode = 'themed' and p_day < 7) -- Themed launch: 2026-12-21
+     or p_score is null or p_score < 0 or p_score > 1050
+     or p_day is null or p_day < v_today - 1 or p_day > v_today + 1
+     or not private.valid_explorer_name(p_name) then
+    raise exception 'invalid score' using errcode = '22023';
+  end if;
+  insert into private.daily_scores (mode, day, device, score, name)
+  values (p_mode, p_day, p_device, p_score, p_name)
+  on conflict do nothing;
+  return public.day_board(p_mode, p_day, p_device);
+end;
+$$;
+revoke all on function public.submit_score(text, int, uuid, int, text) from public;
+grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
 
 commit;

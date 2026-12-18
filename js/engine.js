@@ -870,6 +870,48 @@ export function historyDailyPrompts(prompts, day) {
   return cache.days[day - HISTORY_DAILY_FROM];
 }
 
+// Each weekday has its own pool. These families are part of the schedule:
+// add new eligible families only with a future start day.
+export const THEME_DAILY_FROM = 7; // Monday, 21 December 2026
+const CAPITAL_FAMILIES = ['ci-capital', 'ci-regional', 'us-capital', 'h-formercap'];
+const THEMED_WEEK = [
+  { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part'] },
+  { label: 'Capitals', families: CAPITAL_FAMILIES },
+  { label: 'Rivers and lakes', families: ['n-river', 'n-river-country', 'n-lake', 'n-lake-country'] },
+  { label: 'Wars and battles', matches: (p) => ['wars', 'battles'].includes(historyTheme(p.family)) },
+  { label: 'Cities', matches: (p) => (p.cat === 'cities' && !CAPITAL_FAMILIES.includes(p.family)) || p.family.startsWith('us-city') },
+  { label: 'Famous people', matches: (p) => historyTheme(p.family) === 'people' },
+  { label: 'Islands and mountains', families: ['n-island', 'n-range', 'n-mountain', 'n-high', 'n-volcano', 'c-island', 'c-island-regions'] },
+];
+const themeForDay = (day) => THEMED_WEEK[new Date(LAUNCH + (day - 1) * 86400000).getUTCDay()];
+export const themeDailyLabel = (day) => themeForDay(day).label;
+export const themeDayNumber = (day) => day - THEME_DAILY_FROM + 1;
+const themeCache = new WeakMap();
+
+/** Replay the themed rotation independently. Least recently seen prompts go first. */
+export function themeDailyPrompts(prompts, day) {
+  if (day < THEME_DAILY_FROM) return [];
+  let cache = themeCache.get(prompts);
+  if (!cache) {
+    const pools = new Map(THEMED_WEEK.map((t) => [
+      t, prompts.filter((p) => t.families?.includes(p.family) || t.matches?.(p)),
+    ]));
+    cache = { days: [], pools, lastPlayed: new Map() };
+    themeCache.set(prompts, cache);
+  }
+  while (cache.days.length < themeDayNumber(day)) {
+    const n = THEME_DAILY_FROM + cache.days.length;
+    const candidates = cache.pools.get(themeForDay(n))
+      .filter((p) => (p.since || 1) <= n && isLive(p, n))
+      .map((p) => ({ p, prev: cache.lastPlayed.get(p.id) ?? 0, tie: hash('geolinn:theme:' + n + ':' + p.id) }));
+    candidates.sort((a, b) => a.prev - b.prev || a.tie - b.tie || (a.p.id < b.p.id ? -1 : 1));
+    const picks = candidates.slice(0, PROMPTS_PER_GAME).map(({ p }) => p);
+    for (const p of picks) cache.lastPlayed.set(p.id, n);
+    cache.days.push(shuffle(picks, rng(hash('geolinn:theme-order:' + n))));
+  }
+  return cache.days[themeDayNumber(day) - 1];
+}
+
 /** Random prompts for free play, avoiding recently seen ones where possible. */
 export function randomPrompts(prompts, cats, count, recent = new Set(), random = Math.random) {
   const day = dayNumber();

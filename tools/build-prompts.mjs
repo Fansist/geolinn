@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dayNumber, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, CONTINENTS } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
@@ -481,31 +481,24 @@ for (const p of prompts) {
 }
 // Freeze the categories that are already live (see the note at the top).
 const outFile = path.join(dataDir, 'prompts.json');
+const lastOut = Math.max(1, Math.floor((Date.now() - LAUNCH) / 86400000) + 1) + 1;
 const before = !process.argv.includes('--unfreeze') && fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : [];
 const frozenCats = new Set(before.map((p) => p.cat));
 const fresh = new Map(kept.map((p) => [p.id, p]));
 const beforeIds = new Set(before.map((b) => b.id));
-// A family is in use once its start day has come. (Every daily already out,
-// and tomorrow's, is checked below to come out the same.)
-const familySince = new Map();
-for (const b of before) familySince.set(b.family, Math.min(familySince.get(b.family) ?? Infinity, b.since ?? 1));
-const historyFamilies = new Set(before.filter((b) => b.cat === 'history').map((b) => b.family));
-// The History daily uses every history family from its first day.
-const inUse = (family) => familySince.has(family)
-  && (familySince.get(family) <= dayNumber() || (historyFamilies.has(family) && dayNumber() >= HISTORY_DAILY_FROM));
-// New prompts join a frozen category only as a new family with a start day,
-// or in a family whose start day hasn't come yet. Others are held back: a new
-// member would change its family's share of days, and so dailies already out.
-const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && p.since && !inUse(p.family));
+// Only new families can add prompts to a frozen category, after the release horizon.
+const familiesBefore = new Set(before.map((p) => p.family));
+const joining = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id)
+  && p.since > lastOut && !familiesBefore.has(p.family));
 const heldBack = kept.filter((p) => frozenCats.has(p.cat) && !beforeIds.has(p.id) && !joining.includes(p)).map((p) => p.id);
 
 // The days already out (and tomorrow's) can't change. From the day after,
 // prompts can be reworded or retired.
-const lastOut = dayNumber() + 1;
 const released = new Set();
 if (before.length) {
   for (let d = 1; d <= lastOut; d++) for (const p of dailyPrompts(before, d)) released.add(p.id);
   for (let d = HISTORY_DAILY_FROM; d <= lastOut; d++) for (const p of historyDailyPrompts(before, d)) released.add(p.id);
+  for (let d = THEME_DAILY_FROM; d <= lastOut; d++) for (const p of themeDailyPrompts(before, d)) released.add(p.id);
 }
 // Prompts whose wording was a trap or too narrow, fixed before any daily used
 // them. Id, category and family stay the same, so the schedule does too.
@@ -587,16 +580,23 @@ for (const p of kept) {
 }
 // Every daily already out, and tomorrow's, must come out exactly as before.
 if (before.length) {
-  for (let d = 1; d <= dayNumber() + 1; d++) {
+  for (let d = 1; d <= lastOut; d++) {
     const was = dailyPrompts(before, d).map((p) => p.id).join(' ');
     const now = dailyPrompts(kept, d).map((p) => p.id).join(' ');
     if (was !== now) throw new Error(`daily #${d} would change:\n  ${was}\n  ${now}`);
   }
-  for (let d = HISTORY_DAILY_FROM; d <= dayNumber() + 1; d++) {
+  for (let d = HISTORY_DAILY_FROM; d <= lastOut; d++) {
     const was = historyDailyPrompts(before, d).map((p) => p.id).join(' ');
     const now = historyDailyPrompts(kept, d).map((p) => p.id).join(' ');
     // Before the History daily existed, there was nothing to keep the same.
     if (was && was !== now) throw new Error(`History daily for day ${d} would change:\n  ${was}\n  ${now}`);
+  }
+  for (let d = THEME_DAILY_FROM; d <= lastOut; d++) {
+    const was = themeDailyPrompts(before, d).map((p) => p.id).join(' ');
+    const now = themeDailyPrompts(kept, d).map((p) => p.id).join(' ');
+    if (was !== now) throw new Error(`Themed daily for day ${d} would change:
+  ${was}
+  ${now}`);
   }
 }
 fs.writeFileSync(outFile, JSON.stringify(kept, null, 0));
