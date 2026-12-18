@@ -5,6 +5,8 @@
 // Everything here fails soft: if the network is down, the game scores from
 // its estimates alone and sends any answers it owes later.
 
+import { normalize } from './text.js';
+
 const API = 'https://tagwbpsjgxopitjgjshu.supabase.co/rest/v1/rpc/';
 // A publishable key: it is meant to be public. The database only lets it read
 // counts and add answers through `submit_answer`.
@@ -17,6 +19,7 @@ const FRESH_MS = 60_000;
 const BATCH = 10;
 
 const cache = new Map(); // prompt id -> { counts: Map(answer key -> players), at }
+let rejectedEnabled = false; // advertised by the answer-counts RPC after migration
 const inflight = new Map(); // prompt id -> Promise
 
 function read(name, fallback) {
@@ -91,6 +94,7 @@ export function loadCounts(ids, { maxAge = FRESH_MS, timeout = 5000 } = {}) {
     const part = need.slice(i, i + BATCH);
     const p = call('answer_counts_for', { p_prompts: part }, timeout)
       .then((json) => {
+        rejectedEnabled = json?.__rejected === true;
         const at = Date.now();
         for (const id of part) cache.set(id, { counts: new Map(json?.[id] || []), at });
       })
@@ -145,6 +149,23 @@ export function submitAnswer(promptId, answerKey) {
 if (typeof window !== 'undefined') {
   setTimeout(flush, 1500);
   window.addEventListener('online', flush);
+}
+
+/** Send a rejected guess for review. Keep the spelling for the weekly digest. */
+export function submitRejected(prompt, guess) {
+  const sample = guess.slice(0, 60).trim();
+  if (!normalize(sample)) return;
+  const send = () => {
+    if (!rejectedEnabled) return;
+    return call('submit_rejected', {
+      p_device: deviceId(),
+      p_prompt: prompt.id,
+      p_guess: sample,
+      p_prompt_text: prompt.text,
+    }).catch(() => {});
+  };
+  if (inflight.has(prompt.id)) return inflight.get(prompt.id).then(send);
+  return send();
 }
 
 /**

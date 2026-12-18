@@ -107,10 +107,13 @@ node tools/test-core.mjs      # engine checks (add --show for score distribution
 `js/crowd.js` holds the Supabase project URL and its publishable key. That key is meant to be public: visitors can only call these functions, and can't read or change the tables directly:
 
 - `submit_answer` and `answer_counts_for`: add one answer per device per prompt, and read the counts. Nobody can see who answered.
+- `submit_rejected`: counts rejected guesses by prompt and normalised spelling, with one original spelling. A random device number limits submissions to 60 per hour. The guess counts are kept separately from device numbers. A Monday UTC digest emails the 50 most common rejected guesses from the previous seven UTC days.
 - `submit_report`: stores a problem report and emails it through [Resend](https://resend.com/), at most 10 an hour per device. The Resend key is kept in Supabase Vault and the addresses in a private settings table, so neither is in this repository.
 - `submit_score`, `day_board` and `rename_explorer`: the daily leaderboards. Only the first score per device per day counts, scores must be possible (0 to 1,050) and for today, and names must be made from the word lists in `js/names.js`.
 
 To use your own project, run `supabase/schema.sql` in its SQL editor, follow the comments in it to add your Resend key and addresses, and change the two values in `js/crowd.js`.
+
+On an existing project, paste the section of `supabase/schema.sql` starting at “Rejected guesses and Monday’s UTC digest” through its `commit;` into the SQL editor. It reuses the existing Resend settings. Once a digest arrives, try likely valid guesses against their prompts, confirm them against a source, then add aliases or answers and matching regressions.
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
 

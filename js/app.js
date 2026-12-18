@@ -9,7 +9,7 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
@@ -250,6 +250,7 @@ function prefetchRest() {
 // ----------------------------------------------------------------- games
 
 let game = null; // the game being played
+let roundDeadline = null; // monotonic clock, even between animation frames
 let timer = null; // requestAnimationFrame handle
 let countdown = null; // setInterval handle on the summary screen
 let revealAt = 0;
@@ -440,6 +441,7 @@ function persist() {
 }
 
 function stopTimer() {
+  roundDeadline = null;
   if (timer) cancelAnimationFrame(timer);
   timer = null;
   clearTimeout(countTimer);
@@ -703,6 +705,7 @@ function startTimer(seconds) {
   stopTimer();
   const total = ROUND_SECONDS * 1000;
   const end = performance.now() + seconds * 1000;
+  roundDeadline = end;
   const route = $('#route');
   const fill = $('#route-fill');
   const pin = $('#route-pin');
@@ -744,6 +747,10 @@ function onGuess(raw) {
   const input = $('#guess');
   const feedback = $('#feedback');
   if (!guess || !liveRound) return;
+  if (roundDeadline !== null && performance.now() >= roundDeadline) {
+    endRound(null, 'time');
+    return;
+  }
   const p = byId.get(game.ids[game.idx]);
   const k = key(guess);
   if (game.guesses.some((g) => key(g) === k)) {
@@ -758,6 +765,7 @@ function onGuess(raw) {
     return;
   }
   if (m.status === 'empty') return;
+  if (m.status === 'wrong' || m.status === 'unknown') submitRejected(p, guess);
   game.guesses.push(guess);
   persist();
   let msg;

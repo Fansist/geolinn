@@ -12,12 +12,6 @@ create table public.answer_counts (
 comment on table public.answer_counts is 'Geolinn: number of players who gave each answer (normalised name key) to each prompt.';
 
 alter table public.answer_counts enable row level security;
-create policy "Anyone can read answer counts"
-  on public.answer_counts for select
-  to anon, authenticated
-  using (true);
-revoke insert, update, delete, truncate on public.answer_counts from anon, authenticated;
-grant select on public.answer_counts to anon, authenticated;
 
 -- One row per device and prompt, so replays and repeat submissions don't count twice.
 -- Kept in a schema the API does not expose.
@@ -62,32 +56,8 @@ begin
 end;
 $$;
 
--- Counts for up to 10 prompts in one call: { "prompt-id": [["answerkey", n], ...], ... }, most common first.
-create or replace function public.answer_counts_for(p_prompts text[])
-returns json
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select coalesce(json_object_agg(p.id, coalesce(c.rows, '[]'::json)), '{}'::json)
-  from (select distinct unnest(p_prompts[1:10]) as id) p
-  left join lateral (
-    select json_agg(json_build_array(t.answer_key, t.n) order by t.n desc) as rows
-    from (
-      select a.answer_key, a.n
-      from public.answer_counts a
-      where a.prompt_id = p.id
-      order by a.n desc
-      limit 3000
-    ) t
-  ) c on true;
-$$;
-
 revoke all on function public.submit_answer(uuid, text, text) from public;
-revoke all on function public.answer_counts_for(text[]) from public;
 grant execute on function public.submit_answer(uuid, text, text) to anon, authenticated;
-grant execute on function public.answer_counts_for(text[]) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Problem reports (emailed through Resend) and daily leaderboards.
@@ -296,3 +266,204 @@ end;
 $$;
 revoke all on function public.rename_explorer(uuid, text) from public;
 grant execute on function public.rename_explorer(uuid, text) to anon, authenticated;
+
+-- Rejected guesses and Monday's UTC digest. Apply from here through COMMIT on
+-- an existing Geolinn project. Uses the same Vault key and settings as reports.
+begin;
+create extension if not exists pg_cron;
+
+create table if not exists private.rejected_guesses (
+  prompt_id text not null,
+  guess text not null,
+  prompt_text text,
+  sample text not null,
+  n bigint not null default 1,
+  first_seen timestamptz not null,
+  last_seen timestamptz not null,
+  primary key (prompt_id, guess)
+);
+
+-- Daily totals keep the exact previous seven UTC days available for the digest.
+create table if not exists private.rejected_guess_days (
+  day date not null,
+  prompt_id text not null,
+  guess text not null,
+  n bigint not null default 1,
+  primary key (day, prompt_id, guess),
+  foreign key (prompt_id, guess) references private.rejected_guesses
+);
+
+-- Only timestamps are associated with a device. Expired entries are purged
+-- every five minutes and are disregarded immediately by the rate check.
+create table if not exists private.rejected_limits (
+  device uuid primary key,
+  attempts timestamptz[] not null,
+  last_seen timestamptz not null
+);
+create index if not exists rejected_limits_seen on private.rejected_limits (last_seen);
+
+alter table private.rejected_guesses enable row level security;
+alter table private.rejected_guess_days enable row level security;
+alter table private.rejected_limits enable row level security;
+revoke all on private.rejected_guesses, private.rejected_guess_days, private.rejected_limits from public, anon, authenticated;
+
+-- Keep in step with normalize() in js/text.js.
+create or replace function private.normalize_rejected_guess(p_guess text)
+returns text language plpgsql immutable strict
+set search_path = ''
+as $$
+declare
+  v_guess text := lower(p_guess);
+begin
+  v_guess := replace(replace(replace(replace(v_guess, 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'þ', 'th');
+  v_guess := translate(v_guess, 'øłđðıħ', 'olddih');
+  v_guess := regexp_replace(normalize(v_guess, NFD), U&'[\0300-\036F]', '', 'g');
+  v_guess := replace(v_guess, '&', ' and ');
+  v_guess := regexp_replace(v_guess, '[''’‘'||chr(96)||'ʻʼ´.]', '', 'g');
+  v_guess := trim(regexp_replace(v_guess collate "C", '[^a-z0-9]+', ' ', 'g'));
+  v_guess := regexp_replace(v_guess, '\mst\M', 'saint', 'g');
+  v_guess := regexp_replace(v_guess, '\mste\M', 'sainte', 'g');
+  v_guess := regexp_replace(v_guess, '\mmt\M', 'mount', 'g');
+  v_guess := regexp_replace(v_guess, '\mft\M', 'fort', 'g');
+  v_guess := regexp_replace(v_guess, '\mn\M', 'north', 'g');
+  v_guess := regexp_replace(v_guess, '\ms\M', 'south', 'g');
+  return rtrim(left(regexp_replace(v_guess, '^the ', ''), 60));
+end;
+$$;
+
+create or replace function public.submit_rejected(
+  p_device uuid, p_prompt text, p_guess text, p_prompt_text text default null
+)
+returns boolean language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := clock_timestamp();
+  v_sample text := trim(left(regexp_replace(p_guess, '[[:cntrl:]]+', ' ', 'g'), 60));
+  v_guess text := private.normalize_rejected_guess(v_sample);
+  v_prompt_text text := nullif(trim(left(regexp_replace(p_prompt_text, '[[:cntrl:]]+', ' ', 'g'), 200)), '');
+begin
+  if p_device is null or p_prompt is null or p_prompt !~ '^[A-Za-z0-9-]{1,40}$'
+     or length(coalesce(p_guess, '')) > 60 or length(coalesce(p_prompt_text, '')) > 200 then
+    raise exception 'invalid rejected guess' using errcode = '22023';
+  end if;
+  if coalesce(v_guess, '') = '' then
+    return false;
+  end if;
+
+  -- The upsert locks the device row, so simultaneous submissions share its limit.
+  insert into private.rejected_limits as lim (device, attempts, last_seen)
+  values (p_device, array[v_now], v_now)
+  on conflict (device) do update set
+    attempts = array(
+      select t from unnest(lim.attempts || v_now) as a(t)
+      where t > v_now - interval '1 hour' order by t
+    ),
+    last_seen = greatest(lim.last_seen, v_now)
+  where cardinality(lim.attempts) < 60 or lim.attempts[1] <= v_now - interval '1 hour';
+  if not found then
+    return false;
+  end if;
+
+  insert into private.rejected_guesses as g (prompt_id, guess, prompt_text, sample, first_seen, last_seen)
+  values (p_prompt, v_guess, v_prompt_text, v_sample, v_now, v_now)
+  on conflict (prompt_id, guess) do update set
+    n = g.n + 1,
+    prompt_text = coalesce(g.prompt_text, excluded.prompt_text),
+    first_seen = least(g.first_seen, excluded.first_seen),
+    last_seen = greatest(g.last_seen, excluded.last_seen);
+
+  insert into private.rejected_guess_days as d (day, prompt_id, guess)
+  values ((v_now at time zone 'UTC')::date, p_prompt, v_guess)
+  on conflict (day, prompt_id, guess) do update set n = d.n + 1;
+  return true;
+end;
+$$;
+revoke all on function public.submit_rejected(uuid, text, text, text) from public;
+grant execute on function public.submit_rejected(uuid, text, text, text) to anon, authenticated;
+
+create or replace function private.email_rejected_digest()
+returns bigint language plpgsql
+set search_path = ''
+as $$
+declare
+  v_day date := (now() at time zone 'UTC')::date;
+  v_key text;
+  v_to text;
+  v_from text;
+  v_body text;
+begin
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'geolinn_resend_key';
+  select value into v_to from private.settings where name = 'report_to';
+  select value into v_from from private.settings where name = 'report_from';
+  if v_key is null or v_to is null or v_from is null then
+    raise exception 'Geolinn digest needs the same Vault key and addresses as problem reports';
+  end if;
+
+  select string_agg(
+    format('%s | %s | %s', g.n, coalesce(r.prompt_text, g.prompt_id), r.sample),
+    E'\n' order by g.n desc, g.prompt_id, g.guess
+  ) into v_body
+  from (
+    select prompt_id, guess, sum(n) as n
+    from private.rejected_guess_days
+    where day >= v_day - 7 and day < v_day
+    group by prompt_id, guess
+    order by n desc, prompt_id, guess
+    limit 50
+  ) g
+  join private.rejected_guesses r using (prompt_id, guess);
+
+  return net.http_post(
+    url := 'https://api.resend.com/emails',
+    headers := jsonb_build_object(
+      'Authorization', 'Bearer ' || v_key,
+      'Content-Type', 'application/json',
+      'Idempotency-Key', 'geolinn-rejected-' || v_day::text
+    ),
+    body := jsonb_build_object(
+      'from', v_from, 'to', jsonb_build_array(v_to),
+      'subject', 'Geolinn weekly rejected guesses',
+      'text', format('Seven UTC days through %s%s%s', v_day - 1, E'\n\n',
+        coalesce('Count | Prompt | Guess' || E'\n' || v_body, 'No rejected guesses recorded.'))
+    )
+  );
+end;
+$$;
+revoke all on function private.email_rejected_digest() from public, anon, authenticated;
+
+-- pg_cron uses UTC on Supabase. These named jobs can be applied again safely.
+select cron.schedule('geolinn-rejected-weekly', '0 0 * * 1', 'select private.email_rejected_digest()');
+select cron.schedule('geolinn-rejected-rate-cleanup', '*/5 * * * *',
+  $$delete from private.rejected_limits where last_seen <= now() - interval '1 hour'$$);
+
+-- Counts for up to 10 prompts in one call: { "prompt-id": [["answerkey", n], ...], ... }, most common first.
+create or replace function public.answer_counts_for(p_prompts text[])
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(p.id, coalesce(c.rows, '[]'::json)), '{}'::jsonb)
+    || '{"__rejected":true}'::jsonb
+  from (select distinct unnest(p_prompts[1:10]) as id) p
+  left join lateral (
+    select json_agg(json_build_array(t.answer_key, t.n) order by t.n desc) as rows
+    from (
+      select a.answer_key, a.n
+      from public.answer_counts a
+      where a.prompt_id = p.id
+      order by a.n desc
+      limit 3000
+    ) t
+  ) c on true
+  where p.id ~ '^[A-Za-z0-9-]{1,40}$';
+$$;
+
+revoke all on function public.answer_counts_for(text[]) from public;
+grant execute on function public.answer_counts_for(text[]) to anon, authenticated;
+drop policy if exists "Anyone can read answer counts" on public.answer_counts;
+revoke all on public.answer_counts from public, anon, authenticated;
+
+commit;
