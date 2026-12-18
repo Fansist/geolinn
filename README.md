@@ -123,6 +123,17 @@ Apply the “Themed leaderboard” section through its `commit;` on an existing 
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
 
+## Email setup for account sync
+
+Account sync requires the owner to verify delivery of six-digit email codes before it can be released.
+
+1. In Resend, verify a sending domain and create a sending API key for it.
+2. In Supabase, enable custom SMTP under **Authentication → SMTP Settings**. Set the sender to an address on that domain and set the sender name to **Geolinn**.
+3. Set the SMTP host to `smtp.resend.com`, the port to `465`, the username to `resend` and the password to the Resend sending key. Save these values in the dashboard.
+4. In **Authentication → Email Templates → Magic Link**, put `{{ .Token }}` in the email template and set the email OTP length to six digits. Send a test code to an address outside the Supabase project team.
+
+[Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Supabase email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Resend SMTP](https://resend.com/docs/send-with-smtp)
+
 ## Rebuilding the data
 
 The raw datasets are not stored in the repository. To rebuild `data/`:
