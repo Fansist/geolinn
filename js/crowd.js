@@ -7,10 +7,11 @@
 
 import { normalize } from './text.js';
 
-const API = 'https://tagwbpsjgxopitjgjshu.supabase.co/rest/v1/rpc/';
+export const SUPABASE_URL = 'https://tagwbpsjgxopitjgjshu.supabase.co';
+const API = `${SUPABASE_URL}/rest/v1/rpc/`;
 // A publishable key: it is meant to be public. The database only lets it read
 // counts and add answers through `submit_answer`.
-const KEY = 'sb_publishable_qrFFziQNJNO7PatMbuQFlg_-53H3kdw';
+export const KEY = 'sb_publishable_qrFFziQNJNO7PatMbuQFlg_-53H3kdw';
 
 const DEVICE_KEY = 'geolinn:device';
 const SENT_KEY = 'geolinn:sent';
@@ -47,7 +48,7 @@ function uuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-function deviceId() {
+export function deviceId() {
   let id = read(DEVICE_KEY, null);
   if (!id) {
     id = uuid();
@@ -189,17 +190,25 @@ export async function sendReport({ prompt = null, promptText = null, answer = nu
 
 // ------------------------------------------------------------ leaderboards
 
+// Signed in, every device posts under the account's one leaderboard id, so an
+// account has one entry per day. Signed out, each device posts under its own.
+let boardDevice = null;
+export function setBoardId(id) {
+  boardDevice = typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+const boardId = () => boardDevice || deviceId();
+
 /** Post today's score (the first one counts) and get the day's board back. */
 export function submitScore(board, day, score, name) {
-  return call('submit_score', { p_mode: board, p_day: day, p_device: deviceId(), p_score: score, p_name: name }, 8000);
+  return call('submit_score', { p_mode: board, p_day: day, p_device: boardId(), p_score: score, p_name: name }, 8000);
 }
 
 /** A day's board: { players, top: [{ name, score, me }], mine: { score, rank, beaten } | null }. */
 export function fetchBoard(board, day) {
-  return call('day_board', { p_mode: board, p_day: day, p_device: deviceId() }, 6000);
+  return call('day_board', { p_mode: board, p_day: day, p_device: boardId() }, 6000);
 }
 
 /** Change this device's name on today's (and yesterday's) boards. */
 export function renameExplorer(name) {
-  return call('rename_explorer', { p_device: deviceId(), p_name: name }, 6000);
+  return call('rename_explorer', { p_device: boardId(), p_name: name }, 6000);
 }

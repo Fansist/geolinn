@@ -187,6 +187,18 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-account" aria-labelledby="account-title">
+    <form class="dlg" id="account-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="account-title" tabindex="-1">Your progress on every device</h2>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="this.closest('dialog').close()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body account-body" id="account-body"></div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

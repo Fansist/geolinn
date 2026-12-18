@@ -10,7 +10,9 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId } from './crowd.js';
+import { signedInEmail, validEmail, sendCode, verifyCode, loadProgress, saveProgress, deleteAccount, signOut } from './account.js';
+import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
@@ -79,14 +81,17 @@ function defaultStore() {
     daily: {},
     hdaily: {},
     tdaily: {},
-    stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
-    tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
-    hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {} },
+    // scores: day -> total; at: day -> when it was finished (to keep the first result across devices)
+    stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     free: { cats: [...ALL_CATS], recent: [] },
     challenge: null, // a friend's challenge waiting to be played
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
     passport: emptyPassport(), // everything you have named, and badges
+    boardId: null, // signed in: the account's leaderboard id, shared by all its devices
+    syncFolded: {}, // signed in: other devices' answer tallies already counted in the passport
   };
 }
 
@@ -105,6 +110,7 @@ function loadStore() {
       hdaily: saved.hdaily || {},
       tdaily: saved.tdaily || {},
       boardSent: saved.boardSent || {},
+      syncFolded: saved.syncFolded || {},
       passport: normalizePassport(saved.passport),
     };
   } catch {
@@ -113,6 +119,13 @@ function loadStore() {
 }
 
 const store = loadStore();
+
+// Account sync state (see "account and sync" below); declared early because save() uses it.
+const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'stats', 'hstats', 'tstats', 'passport'];
+const SYNC_DELAY = 15000;
+let syncTimer = null;
+let syncing = null;
+const syncInfo = { at: 0, error: null };
 
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
@@ -125,6 +138,7 @@ function save() {
   } catch {
     /* private mode: the game still works, it just won't remember */
   }
+  scheduleSync();
 }
 
 // ------------------------------------------------------------------ data
@@ -564,6 +578,8 @@ function renderHome() {
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
 
+      ${accountLineHtml()}
+
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
@@ -916,6 +932,7 @@ function recordDaily() {
   if (s.scores[game.day] != null) return;
   const total = sum(game.results.map((r) => r.points));
   s.scores[game.day] = total;
+  s.at = { ...s.at, [game.day]: Date.now() };
   s.played += 1;
   s.streak = s.lastDay === game.day - 1 ? s.streak + 1 : 1;
   s.maxStreak = Math.max(s.maxStreak, s.streak);
@@ -923,6 +940,7 @@ function recordDaily() {
   s.best = Math.max(s.best, total);
   save();
   postScore(game.mode, game.day, total).catch(() => {});
+  scheduleSync(1500);
 }
 
 function estPill(players) {
@@ -1585,7 +1603,9 @@ function openStats(mode = statsMode) {
     </div>
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
     ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
-    <p class="small" style="margin-top:16px">Your logbook is stored in this browser only.</p>`;
+    <p class="small" style="margin-top:16px">${signedInEmail()
+    ? 'Your logbook is saved to your account and follows you to every device you sign in on.'
+    : 'Your logbook is stored in this browser only. <button type="button" class="btn-link" data-action="account">Sign in</button> to keep it on every device.'}</p>`;
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
 
@@ -1618,6 +1638,344 @@ function toggleTheme() {
   save();
 }
 
+// ------------------------------------------------------- account and sync
+
+// Signed in, progress is merged with the account's copy (js/sync-merge.js) when
+// the game opens, when a daily ends, a few seconds after other changes, and
+// when the tab is hidden or shown again. Never during a round: the game in
+// play must not change under the player.
+
+
+const roundInProgress = () => liveRound || !!(game && isDaily(game.mode) && game.idx < game.ids.length);
+
+function syncedPart() {
+  const out = {};
+  for (const k of SYNCED) out[k] = store[k];
+  return out;
+}
+
+function scheduleSync(ms = SYNC_DELAY) {
+  if (!signedInEmail()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow(), ms);
+}
+
+/** Sync now (or join the sync already running). Resolves true when the account is up to date. */
+function syncNow() {
+  if (!syncing) syncing = runSync().finally(() => { syncing = null; });
+  return syncing;
+}
+
+function applyMerged(state, folded) {
+  const before = stableJson(syncedPart());
+  for (const k of SYNCED) store[k] = state[k];
+  store.passport = normalizePassport(store.passport);
+  store.syncFolded = folded;
+  setBoardId(store.boardId);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    /* private mode */
+  }
+  return before !== stableJson(syncedPart());
+}
+
+async function runSync() {
+  if (!signedInEmail()) return false;
+  clearTimeout(syncTimer);
+  if (roundInProgress()) {
+    scheduleSync(SYNC_DELAY);
+    return false;
+  }
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const cloud = await loadProgress();
+      if (!signedInEmail()) return false;
+      if (roundInProgress()) {
+        scheduleSync(SYNC_DELAY);
+        return false;
+      }
+      const { state, folded } = mergeProgress({ ...syncedPart(), syncFolded: store.syncFolded }, cloud?.state || null, deviceId());
+      const changed = applyMerged(state, folded);
+      if (changed) afterSyncChange();
+      if (cloud && stableJson(cloud.state) === stableJson(state)) return syncDone();
+      const version = await saveProgress(state, cloud?.version || 0);
+      if (version != null) return syncDone();
+      // Another device saved first: load its copy and merge again.
+    }
+    throw new Error('busy');
+  } catch (err) {
+    syncInfo.error = err;
+    if (!signedInEmail()) {
+      // The account was signed out or deleted elsewhere.
+      store.boardId = null;
+      setBoardId(null);
+    }
+    refreshAccountDialog();
+    if (signedInEmail()) scheduleSync(60000);
+    return false;
+  }
+}
+
+function syncDone() {
+  syncInfo.at = Date.now();
+  syncInfo.error = null;
+  refreshAccountDialog();
+  return true;
+}
+
+/** Progress arrived from another device: refresh what's on screen. */
+function afterSyncChange() {
+  flushScores();
+  if (!game && document.querySelector('.screen.home')) renderHome();
+  if ($('#dlg-stats').open) openStats();
+  if ($('#dlg-passport').open) openPassport();
+}
+
+/** Signed out: this device starts fresh. The progress stays in the account. */
+function clearSyncedProgress() {
+  const base = defaultStore();
+  for (const k of SYNCED) store[k] = base[k];
+  store.syncFolded = {};
+  setBoardId(null);
+  save();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (signedInEmail()) syncNow();
+});
+
+if (signedInEmail()) setBoardId(store.boardId);
+
+// The account dialog: email, then code, then signed in.
+let acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
+
+function accountLineHtml() {
+  const email = signedInEmail();
+  return email
+    ? `<p class="account-line"><span>Progress saved to your account</span> <button type="button" class="btn-link" data-action="account">Account</button></p>`
+    : `<p class="account-line"><span>Play on more than one device?</span> <button type="button" class="btn-link" data-action="account">Keep your progress everywhere</button></p>`;
+}
+
+const PRIVACY_NOTE = `
+  <details class="account-privacy">
+    <summary>What we keep, and why</summary>
+    <p>We keep your email address so we can send you sign-in codes. We keep your game progress: daily results and streaks, your passport stamps and badges, and your made-up explorer name. That's all.</p>
+    <p>We don't ask for your name, we never show your email to other players, and we don't use it for anything else. Leaderboards only ever show your made-up explorer name. Your progress is stored with Supabase, the service that runs Geolinn's database, and sign-in emails are sent through Resend.</p>
+    <p>You can delete your account and everything saved in it at any time with <b>Delete my data</b>. If you're a student, check with a parent, guardian or teacher before you sign in.</p>
+  </details>`;
+
+function agoText(ms) {
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  return m < 60 ? `${plural(m, 'minute')} ago` : `${plural(Math.round(m / 60), 'hour')} ago`;
+}
+
+function accountHtml() {
+  const email = signedInEmail();
+  const err = acct.error ? `<p class="report-error" role="alert">${esc(acct.error)}</p>` : '<p class="report-error" role="alert"></p>';
+  if (email && acct.view === 'delete') {
+    return `
+      <p class="lede">Delete your account?</p>
+      <p>This deletes your account and the progress saved in it, on every device. It can't be undone.</p>
+      <p class="small">Progress on this device stays in this browser, as it was before you signed in.</p>
+      ${err}
+      <div class="report-actions">
+        <button type="button" class="btn btn-danger" data-action="account-delete-confirm" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Deleting…' : 'Delete my data'}</button>
+        <button type="button" class="btn btn-ghost" data-action="account-cancel">Keep my account</button>
+      </div>`;
+  }
+  if (email && acct.view === 'signout') {
+    return `
+      <p class="lede">Your latest progress isn't saved yet</p>
+      <p>Geolinn couldn't reach your account just now. If you sign out, anything you played since it last saved won't be in your account.</p>
+      ${err}
+      <div class="report-actions">
+        <button type="button" class="btn btn-primary" data-action="account-signout">Try again</button>
+        <button type="button" class="btn btn-ghost" data-action="account-signout-anyway">Sign out anyway</button>
+      </div>`;
+  }
+  if (email) {
+    const status = syncing ? 'Saving…'
+      : syncInfo.error ? "Couldn't reach your account. It will try again."
+        : syncInfo.at ? `Saved ${agoText(syncInfo.at)}` : 'Not saved yet on this visit';
+    return `
+      <p class="account-who"><span class="eyebrow">Signed in as</span> <b>${esc(email)}</b></p>
+      <p>Your passport, streaks and daily results are saved to your account. Sign in with the same email on another device and they follow you there.</p>
+      <p class="account-status" aria-live="polite">${esc(status)}</p>
+      <div class="report-actions">
+        <button type="button" class="btn btn-ghost" data-action="account-sync" ${syncing ? 'disabled' : ''}>Save now</button>
+        <button type="button" class="btn btn-ghost" data-action="account-signout">Sign out</button>
+      </div>
+      <p class="small">Signing out removes your progress from this device. It stays in your account for next time.</p>
+      <p><button type="button" class="btn-link account-delete" data-action="account-delete">Delete my data</button></p>
+      ${PRIVACY_NOTE}`;
+  }
+  if (acct.view === 'code') {
+    const wait = Math.max(0, Math.ceil((acct.resendAt - Date.now()) / 1000));
+    return `
+      <p>We sent a 6-digit code to <b>${esc(acct.email)}</b>. It can take a minute to arrive, so check your spam folder too.</p>
+      <label class="report-field">
+        <span>Sign-in code</span>
+        <input type="text" id="account-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" spellcheck="false" required>
+      </label>
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Checking…' : 'Sign in'}</button>
+        <button type="button" class="btn btn-ghost" data-action="account-back">Use another email</button>
+      </div>
+      <p class="small"><button type="button" class="btn-link" data-action="account-resend" ${wait ? 'disabled' : ''}>${wait ? `Send a new code in ${wait}s` : 'Send a new code'}</button></p>`;
+  }
+  return `
+    <p>Sign in with your email to keep your passport, streaks and daily results on every device you play on. You don't need an account to play.</p>
+    <label class="report-field">
+      <span>Email</span>
+      <input type="email" id="account-email" name="email" autocomplete="email" maxlength="254" spellcheck="false" value="${esc(acct.email)}" required>
+    </label>
+    ${err}
+    <div class="report-actions">
+      <button type="submit" class="btn btn-primary" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Sending…' : 'Email me a code'}</button>
+    </div>
+    <p class="small">We'll email you a 6-digit code. No password needed. Progress already on this device is added to your account.</p>
+    ${PRIVACY_NOTE}`;
+}
+
+let resendTick = null;
+function showAccount(patch = {}) {
+  acct = { ...acct, ...patch };
+  const body = $('#account-body');
+  const hadFocus = document.activeElement?.id;
+  const keepOpen = body.querySelector('details[open]');
+  body.innerHTML = accountHtml();
+  if (keepOpen) body.querySelector('details')?.setAttribute('open', '');
+  clearInterval(resendTick);
+  if (!signedInEmail() && acct.view === 'code' && acct.resendAt > Date.now()) {
+    resendTick = setInterval(() => {
+      const btn = body.querySelector('[data-action="account-resend"]');
+      const wait = Math.ceil((acct.resendAt - Date.now()) / 1000);
+      if (!btn || !$('#dlg-account').open) return clearInterval(resendTick);
+      btn.disabled = wait > 0;
+      btn.textContent = wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code';
+      if (wait <= 0) clearInterval(resendTick);
+    }, 1000);
+  }
+  const focus = hadFocus && body.querySelector(`#${hadFocus}`);
+  if (focus) focus.focus();
+}
+
+function refreshAccountDialog() {
+  if ($('#dlg-account').open && !acct.busy) showAccount();
+}
+
+function openAccount() {
+  if (signedInEmail()) acct.view = 'in';
+  else if (acct.view !== 'code') acct.view = 'email';
+  acct.error = '';
+  acct.busy = false;
+  showAccount();
+  if (!$('#dlg-account').open) $('#dlg-account').showModal();
+  if (!signedInEmail()) $(acct.view === 'code' ? '#account-code' : '#account-email')?.focus();
+}
+
+function codeError(err) {
+  if (err.message === 'offline') return "Couldn't reach Geolinn. Check your connection and try again.";
+  if (err.status === 429) return 'Too many tries. Wait a minute, then try again.';
+  return null;
+}
+
+async function requestCode(email) {
+  acct.email = email;
+  showAccount({ busy: true, error: '' });
+  try {
+    await sendCode(email);
+    showAccount({ view: 'code', busy: false, error: '', resendAt: Date.now() + 60000 });
+    $('#account-code')?.focus();
+  } catch (err) {
+    showAccount({ busy: false, error: codeError(err) || "Couldn't send a code to that address. Check it and try again." });
+  }
+}
+
+$('#account-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (acct.busy || signedInEmail()) return;
+  if (acct.view === 'code') {
+    const code = ($('#account-code')?.value || '').replace(/\s+/g, '');
+    if (!/^\d{6,10}$/.test(code)) {
+      showAccount({ error: 'Type the 6-digit code from the email.' });
+      $('#account-code')?.focus();
+      return;
+    }
+    showAccount({ busy: true, error: '' });
+    try {
+      await verifyCode(acct.email, code);
+      acct = { view: 'in', email: '', error: '', busy: false, resendAt: 0 };
+      showAccount();
+      toast('Signed in. Your progress is saved to your account.');
+      await syncNow();
+      if (!game) renderHome();
+    } catch (err) {
+      showAccount({ busy: false, error: codeError(err) || "That code didn't work. Check it, or send a new one." });
+      $('#account-code')?.focus();
+    }
+    return;
+  }
+  const email = ($('#account-email')?.value || '').trim();
+  if (!validEmail(email)) {
+    showAccount({ email, error: 'Type your email address, for example name@example.com.' });
+    $('#account-email')?.focus();
+    return;
+  }
+  requestCode(email);
+});
+
+async function accountSync() {
+  showAccount();
+  const p = syncNow();
+  showAccount();
+  await p;
+  showAccount();
+}
+
+async function accountSignOut(anyway) {
+  if (!anyway) {
+    showAccount({ busy: true });
+    const ok = await syncNow();
+    acct.busy = false;
+    if (!ok && signedInEmail()) {
+      showAccount({ view: 'signout', error: '' });
+      return;
+    }
+  }
+  clearTimeout(syncTimer);
+  await signOut();
+  clearSyncedProgress();
+  syncInfo.at = 0;
+  syncInfo.error = null;
+  acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
+  $('#dlg-account').close();
+  renderHome();
+  toast('Signed out. Your progress is safe in your account.');
+}
+
+async function accountDelete() {
+  showAccount({ busy: true, error: '' });
+  try {
+    await deleteAccount();
+    clearTimeout(syncTimer);
+    store.boardId = null;
+    store.syncFolded = {};
+    setBoardId(null);
+    save();
+    acct = { view: 'email', email: '', error: '', busy: false, resendAt: 0 };
+    $('#dlg-account').close();
+    if (!game) renderHome();
+    toast('Your account and its saved progress are deleted.');
+  } catch (err) {
+    showAccount({ busy: false, error: err.message === 'offline' ? "Couldn't reach Geolinn. Check your connection and try again." : "Couldn't delete your data just now. Try again in a moment." });
+  }
+}
+
 // ---------------------------------------------------------------- events
 
 document.addEventListener('click', (ev) => {
@@ -1635,7 +1993,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action)) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('account')) return;
   switch (action) {
     case 'home':
       persist();
@@ -1709,6 +2067,33 @@ document.addEventListener('click', (ev) => {
       break;
     case 'theme':
       toggleTheme();
+      break;
+    case 'account':
+      openAccount();
+      break;
+    case 'account-back':
+      showAccount({ view: 'email', error: '' });
+      break;
+    case 'account-resend':
+      requestCode(acct.email);
+      break;
+    case 'account-sync':
+      accountSync();
+      break;
+    case 'account-signout':
+      accountSignOut(false);
+      break;
+    case 'account-signout-anyway':
+      accountSignOut(true);
+      break;
+    case 'account-delete':
+      showAccount({ view: 'delete', error: '' });
+      break;
+    case 'account-delete-confirm':
+      accountDelete();
+      break;
+    case 'account-cancel':
+      showAccount({ view: 'in', error: '' });
       break;
     default:
   }
@@ -1941,6 +2326,7 @@ function loadFailed(err) {
     renderHome();
     prefetchRest();
     flushScores();
+    if (signedInEmail()) syncNow();
     if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
       try {
         localStorage.setItem('geolinn:seen-help', '1');
