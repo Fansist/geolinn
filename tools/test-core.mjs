@@ -808,6 +808,18 @@ if (hasHistory && hasEvents) {
     for (const [en, tr] of Object.entries(d.strings || {})) if (holes(en) !== holes(tr)) { bad++; if (bad < 4) console.log(`FAIL ${code}: placeholders differ in "${en}"`); }
     failures += bad;
     if (Object.keys(d.strings || {}).length < 400) { failures++; console.log(`FAIL ${code}: only ${Object.keys(d.strings || {}).length} strings`); }
+    // Every question and hint, in every language.
+    const qfile = path.join(root, 'lang', `${code}-prompts.json`);
+    if (!fs.existsSync(qfile)) { failures++; console.log(`FAIL missing lang/${code}-prompts.json`); continue; }
+    const q = JSON.parse(fs.readFileSync(qfile, 'utf8'));
+    let gaps = 0;
+    for (const p of prompts) {
+      for (const text of [p.text, p.hint].filter(Boolean)) {
+        const tr = q[text];
+        if (typeof tr !== 'string' || !tr.trim() || /\{|\}|¦|undefined/.test(tr)) { gaps++; if (gaps < 4) console.log(`FAIL ${code}: "${text}" -> ${tr}`); }
+      }
+    }
+    failures += gaps;
   }
 }
 

@@ -99,8 +99,10 @@ js/nickname.js               nickname and group-name rules (rude words, allowed 
 js/tapmap.js                 the world map map questions are answered on: zoom, pan and tap
 js/i18n.js                   the language picker and the translation of every screen
 lang/*.json                  built translations, one file per language (from tools/i18n/)
+lang/*-prompts.json          every question and hint in each language (from tools/i18n/prompts/)
 tools/i18n/*.mjs             translation tables: one row per English text, one column per language
 tools/i18n/help/*.html       the How to play page in each language
+tools/i18n/prompts/*.mjs     question parts: verbs, what to name, places, conditions, hints
 tools/build-lang.mjs         checks the translation tables and writes lang/*.json
 supabase/schema.sql          the database tables and functions
 data/*.json                  generated atlas, prompt catalogue and world outlines
@@ -205,10 +207,10 @@ The daily rotation is replayed from day 1, so changing a category's prompts woul
 
 ## Languages
 
-The game's menus and messages are in English, Spanish, Portuguese, French, German,
-Indonesian, Russian, Greek, Hindi and Hebrew (right to left). It picks the language of
-the browser the first time and remembers the player's choice from the globe button.
-Questions and answers are still in English; translating those is the next step.
+The game's menus, messages and questions are in English, Spanish, Portuguese, French,
+German, Indonesian, Russian, Greek, Hindi and Hebrew (right to left). It picks the
+language of the browser the first time and remembers the player's choice from the globe
+button. Answers are still typed and shown in English; translating those is the next step.
 
 Every English text the game shows is a row in `tools/i18n/*.mjs`, with one column per
 language in the order `en, es, pt, fr, de, id, ru, el, hi, he`. Texts with numbers or names
@@ -219,8 +221,26 @@ in them use `{name}` placeholders, and sentences that contain links or bold word
 node tools/build-lang.mjs    # checks every row and rewrites lang/*.json
 ```
 
-It stops with an error if a translation is missing or drops a placeholder. To add a
-language, add a column to every table, a `tools/i18n/help/<code>.html` page, the code and
+It stops with an error if a translation is missing or drops a placeholder.
+
+Questions aren't listed one by one. `tools/i18n/prompts/grammar.mjs` builds each one from
+parts, and `node tools/build-lang.mjs` writes every question and its hint to
+`lang/<code>-prompts.json`:
+
+- `verbs.mjs`: "Name …" and "Tap …".
+- `heads.mjs`: what to name ("a city", "a battle fought"), with the grammatical gender
+  where German and Russian need it.
+- `places.mjs`: countries, continents, regions and US states, one line each; rules per
+  language derive the "in", "from" and "with" forms (`dans le`, `в штате`, `στην`).
+- `mods.mjs`: conditions such as "starting with {L}", "with red on its flag" or "in the 1800s".
+- `phrases.mjs`: whole phrases that don't split into those parts ("a US president").
+- `hints.mjs`: the small line under each question.
+
+A new question that the parts can't build makes the build stop and name it; add its
+missing part or a whole phrase.
+
+To add a language, add a column to every table (the question parts included), a
+`tools/i18n/help/<code>.html` page, the code and
 name to `LANGS` in `js/i18n.js`, and its font (if it needs one) to `FONTS` there.
 
 Open the game with `?i18n-collect` and call `__i18nMissing()` in the browser console

@@ -80,14 +80,33 @@ for (const lang of LANGS) {
   else problems.push(`no help for ${lang}`);
 }
 
+// Questions and their hints, built from the phrase tables in tools/i18n/prompts.
+const { promptText, hintText } = await import('./i18n/prompts/grammar.mjs');
+const promptFile = JSON.parse(fs.readFileSync(path.join(root, 'data', 'prompts.json'), 'utf8'));
+const allPrompts = promptFile.prompts || promptFile;
+const questions = Object.fromEntries(LANGS.map((lang) => [lang, {}]));
+for (const p of allPrompts) {
+  for (const lang of LANGS) {
+    const text = promptText(p.text, lang);
+    if (!text) problems.push(`no ${lang} for the question "${p.text}" (${p.id})`);
+    else questions[lang][p.text] = text;
+    if (!p.hint) continue;
+    const hint = hintText(p.hint, lang);
+    if (!hint) problems.push(`no ${lang} for the hint "${p.hint}" (${p.id})`);
+    else questions[lang][p.hint] = hint;
+  }
+}
+
 if (problems.length) {
-  console.error(problems.join('\n'));
+  console.error([...new Set(problems)].join('\n'));
   process.exit(1);
 }
 fs.mkdirSync(path.join(root, 'lang'), { recursive: true });
 for (const lang of LANGS) {
   fs.writeFileSync(path.join(root, 'lang', `${lang}.json`), JSON.stringify(out[lang]));
+  fs.writeFileSync(path.join(root, 'lang', `${lang}-prompts.json`), JSON.stringify(questions[lang]));
   const o = out[lang];
   console.log(lang, Object.keys(o.strings).length, 'strings,', o.patterns.length, 'patterns,',
-    Object.keys(o.html).length, 'sentences,', o.htmlPatterns.length, 'sentence patterns');
+    Object.keys(o.html).length, 'sentences,', o.htmlPatterns.length, 'sentence patterns,',
+    Object.keys(questions[lang]).length, 'questions and hints');
 }
