@@ -12,6 +12,7 @@ import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 import { streakState } from '../js/streaks.js';
 import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
+import { fits, factLine, sentences } from '../js/facts.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -991,6 +992,37 @@ if (hasHistory && hasEvents) {
   ];
   for (const [id, guess, expected] of cases) check(id, guess, expected);
   assert.notEqual(byId.get('h-whs-PL').rule.gem, 'Auschwitz-Birkenau State Museum');
+}
+
+// A fact with each answer: the Wikipedia article must be about this answer.
+{
+  const names = { countryName: (a2) => ({ US: 'United States', UG: 'Uganda', KE: 'Kenya', TZ: 'Tanzania', BR: 'Brazil', PE: 'Peru', CO: 'Colombia', GE: 'Georgia', DE: 'Germany' })[a2] || a2, stateName: (c) => ({ ND: 'North Dakota', GA: 'Georgia', MS: 'Mississippi' })[c] || c };
+  const art = (title, description, extract, coordinates) => ({ type: 'standard', title, description, extract, coordinates });
+  const country = { kind: 'country', name: 'Georgia', lat: 42.3, lon: 43.4, area: 69700, ccs: ['GE'] };
+  assert.ok(fits(country, art('Georgia (country)', 'Country in the Caucasus', 'Georgia is a country in the Caucasus.', { lat: 42, lon: 43.5 }), names));
+  assert.ok(!fits(country, art('Georgia (U.S. state)', 'U.S. state', 'Georgia is a state in the Southeastern United States.', { lat: 32.9, lon: -83.4 }), names), 'US Georgia is not the country');
+  assert.ok(!fits(country, { type: 'disambiguation', title: 'Georgia', extract: 'Georgia may refer to:' }, names), 'disambiguation pages never count');
+  const russia = { kind: 'country', name: 'Russia', lat: 60, lon: 100, area: 17098246, ccs: ['RU'] };
+  assert.ok(fits(russia, art('Russia', 'Country in Eastern Europe and North Asia', 'Russia is a country.', { lat: 55.75, lon: 37.62 }), names), 'big countries pinned at the capital');
+  const lake = { kind: 'lake', name: 'Lake Victoria', ccs: ['UG', 'KE', 'TZ'] };
+  assert.ok(fits(lake, art('Lake Victoria', 'Lake in Africa', 'Lake Victoria is one of the African Great Lakes.'), names));
+  const amazon = { kind: 'river', name: 'Amazon', ccs: ['BR', 'PE', 'CO'] };
+  assert.ok(fits(amazon, art('Amazon River', 'Largest river in South America', 'The Amazon River is the largest river by discharge.'), names));
+  const missRiver = { kind: 'river', name: 'Mississippi', ccs: ['US'] };
+  assert.ok(!fits(missRiver, art('Mississippi', 'U.S. state', 'Mississippi is a state in the Southeastern region of the United States. It is named after the Mississippi River.'), names), 'the state is not the river');
+  const obama = { kind: 'person', name: 'Barack Obama', born: 1961 };
+  assert.ok(fits(obama, art('Barack Obama', 'President of the United States from 2009 to 2017', 'Barack Hussein Obama II is an American politician who was the 44th president.'), names));
+  const otto = { kind: 'person', name: 'Bismarck', born: 1815, died: 1898 };
+  assert.ok(!fits(otto, art('Bismarck', 'Capital of North Dakota', 'Bismarck is the capital city of North Dakota.', { lat: 46.8, lon: -100.8 }), names), 'a city named after a person is not the person');
+  const city = { kind: 'city', name: 'Bismarck', cc: 'US', admin1: 'ND', lat: 46.81, lon: -100.78 };
+  assert.ok(fits(city, art('Bismarck, North Dakota', 'Capital of North Dakota', 'Bismarck is the capital of North Dakota.', { lat: 46.81, lon: -100.78 }), names));
+  assert.ok(!fits({ ...city, lat: 50.5, lon: 11 }, art('Bismarck, North Dakota', 'Capital of North Dakota', 'Bismarck is the capital of North Dakota.', { lat: 46.81, lon: -100.78 }), names), 'a city far from its namesake');
+  const battle = { kind: 'battle', name: 'Battle of Hastings', start: 1066 };
+  assert.ok(fits(battle, art('Battle of Hastings', '1066 battle', 'The Battle of Hastings was fought on 14 October 1066.'), names));
+  assert.deepEqual(sentences('St. Louis is a city in Missouri, U.S. It sits on the Mississippi.'), ['St. Louis is a city in Missouri, U.S.', 'It sits on the Mississippi.']);
+  assert.equal(factLine('Paris (French pronunciation: [paʁi] listen) is the capital of France. It has 2 million people.'), 'Paris is the capital of France. It has 2 million people.');
+  assert.ok(factLine('x '.repeat(400)).length <= 260);
+  console.log('facts: namesakes rejected, real articles accepted');
 }
 
 // Timing of a heavy prompt.

@@ -20,6 +20,7 @@ import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
+import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '10';
@@ -1302,6 +1303,34 @@ function fillWhere(result, p, groups, sm, tier) {
   if (!worldReady()) loadWorld(worldUrl()).then(draw).catch(() => {});
 }
 
+const BOOK_SVG = `
+  <svg class="fact-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5c-.8 0-1.5.5-1.5 1.2V5.5Z" fill="currentColor" opacity=".18"/>
+    <path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.5 1.5 1.2V5.5Z" fill="currentColor" opacity=".18"/>
+    <path d="M12 6.5C10.6 5 8.4 4.3 5.5 4.3 4.7 4.3 4 5 4 5.8v12.6c0 .5.4.8.9.8 3-.1 5.3.6 7.1 2.3 1.8-1.7 4.1-2.4 7.1-2.3.5 0 .9-.3.9-.8V5.8c0-.8-.7-1.5-1.5-1.5-2.9 0-5.1.7-6.5 2.2Zm0 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+  </svg>`;
+
+/** Names Wikipedia articles use, for checking that an article is about this answer. */
+function factContext() {
+  return {
+    countryName: (a2) => atlas?.countryBy2.get(a2)?.name || a2,
+    stateName: (code) => atlas?.stateByCode.get(code)?.name || code,
+  };
+}
+
+/** Fill the reveal's fact line once Wikipedia answers, if it's still on screen. */
+function showFact(result, groups) {
+  const el = $('#fact');
+  const e = result.answer ? groups.get(key(result.answer))?.e : null;
+  if (!el || !e) return;
+  factFor(e, factContext()).then((f) => {
+    if (!f || !el.isConnected) return;
+    el.innerHTML = `${BOOK_SVG}<span>${esc(f.text)}${f.url
+      ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}</span>`;
+    el.hidden = false;
+  });
+}
+
 function renderReveal(result, p, groups) {
   const tier = tierOfResult(result);
   // The practice coach has done its job once the answer is in.
@@ -1335,6 +1364,7 @@ function renderReveal(result, p, groups) {
     text = `
       <h3>${esc(result.answer)}</h3>
       <p class="desc">${esc(cap(result.desc))}${typedNote}</p>
+      <p class="fact" id="fact" hidden></p>
       <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
       ${result.players ? `<p class="share said">${result.said
         ? `${plural(result.said, 'other player')} said ${esc(result.answer)} too.`
@@ -1374,6 +1404,7 @@ function renderReveal(result, p, groups) {
       </div>
     </div>`;
   fillWhere(result, p, groups, sm, tier);
+  showFact(result, groups);
   const stage = $('#journey');
   // Close the on-screen keyboard and bring the map into view.
   document.activeElement?.blur?.();
