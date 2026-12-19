@@ -20,7 +20,7 @@ import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '9';
+const DATA_VERSION = '10';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 

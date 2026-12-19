@@ -27,14 +27,20 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
 }
 
 export function applyHistoryAudit(history) {
-  corrected(history.people, HISTORY_AUDIT.people, () => '');
+  corrected(history.people, HISTORY_AUDIT.people, (r) => r.born);
   history.people.rows = history.people.rows.filter((row) => row[2]);
-  corrected(history.states, HISTORY_AUDIT.states, () => '');
+  corrected(history.states, HISTORY_AUDIT.states, (r) => r.start);
   corrected(history.sites, HISTORY_AUDIT.sites, (r) => r.ccs);
   history.sites.rows = history.sites.rows.filter((row) => row[2]);
 }
 
 export function applyEventAudit(events) {
+  // Atrocities filed as military operations: left out like the rest, by name.
+  const leftOut = new Set(Object.entries(EVENT_AUDIT).filter(([, fix]) => fix.exclude).map(([name]) => name));
+  if (leftOut.size) {
+    events.rows = events.rows.filter((row) => !leftOut.has(row[0]));
+    events.excluded = [...new Set([...(events.excluded || []), ...leftOut])].sort();
+  }
   const phases = /^Cold War \(\d{4}–\d{4}\)$/;
   corrected(events, EVENT_AUDIT, (r) => r.start, (r) => {
     if (phases.test(r.name)) {

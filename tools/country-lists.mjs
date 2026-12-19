@@ -46,7 +46,7 @@ export const MONARCHIES = [
 // 1963) and states that formed by splitting from no one.
 export const INDEPENDENCE = {
   '1940s': codes('LBN ISL PHL JOR SYR IND PAK LKA MMR ISR IDN PRK KOR'),
-  '1950s': codes('LBY KHM SDN MAR TUN GHA GIN'),
+  '1950s': codes('LBY KHM LAO SDN MAR TUN GHA MYS GIN'), // Laos 1953, Malaya 1957
   '1960s': codes(`CMR SEN TGO MDG COD SOM BEN NER BFA CIV TCD CAF COG GAB MLI NGA MRT CYP SLE TZA KWT BDI RWA DZA JAM TTO UGA WSM
     KEN MWI ZMB MLT GMB MDV SGP BWA LSO GUY BRB MUS SWZ GNQ NRU`),
   '1970s': codes(`FJI TON BHR QAT ARE BGD BHS GRD GNB MOZ CPV STP AGO COM SUR PNG SYC DJI SLB TUV DMA LCA KIR VCT`),
@@ -115,6 +115,6 @@ export const FLAG_SYMBOLS = {
 
 // Second capitals, and capitals better known by another spelling.
 export const MORE_CAPITALS = {
-  BOL: ['La Paz'], LKA: ['Sri Jayawardenepura Kotte'], SWZ: ['Mbabane'], CIV: ['Abidjan'], BEN: ['Cotonou'], NLD: ['The Hague'],
+  BOL: ['La Paz'], LKA: ['Sri Jayawardenepura Kotte'], SWZ: ['Mbabane'], CIV: ['Abidjan'], SMR: ['San Marino'], BEN: ['Cotonou'], NLD: ['The Hague'],
   MNG: ['Ulaanbaatar'], GRD: ["Saint George's"], ATG: ["St. John's"], ISL: ['Reykjavík'],
 };

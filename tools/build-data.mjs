@@ -18,8 +18,29 @@ import { supplement } from './supplement.mjs';
 
 // world-countries files some official languages under a dialect's name, and
 // keeps Russian for three countries where it lost official status in the 1990s.
-const LANGUAGE_NAMES = { 'Austro-Bavarian German': 'German', 'Swiss German': 'German' };
-const NOT_OFFICIAL = { Russian: new Set(['AZE', 'TKM', 'UZB']) };
+const LANGUAGE_NAMES = { 'Austro-Bavarian German': 'German', 'Swiss German': 'German', Moldavian: 'Romanian' };
+// Checked by hand against each country's constitution or language law: these
+// are recognised or regional languages, not official at the national level.
+const NOT_OFFICIAL = {
+  Russian: new Set(['AZE', 'TKM', 'UZB']),
+  Arabic: new Set(['ISR']), // "special status" since 2018
+  'Guaraní': new Set(['ARG']), // only in Corrientes
+  Spanish: new Set(['BLZ']), 'Belizean Creole': new Set(['BLZ']),
+  English: new Set(['MYS']),
+  Slovak: new Set(['CZE']),
+  French: new Set(['LBN']),
+  ...Object.fromEntries(['Afrikaans', 'German', 'Herero', 'Khoekhoe', 'Kwangali', 'Lozi', 'Ndonga', 'Tswana'].map((l) => [l, new Set(['NAM'])])), // only English in Namibia
+};
+// GeoNames lags for a few countries near a prompt's line (World Bank, 2024, rounded).
+const POP_FIXES = { DJI: 1170000, EGY: 116500000, COD: 109300000, VNM: 101000000, COL: 52900000 };
+// South Sudan is in Eastern Africa in the UN's regions.
+const SUBREGION_FIXES = { SSD: 'Eastern Africa' };
+// Made official after the source was written.
+const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
+// Currencies the source gets wrong: Zimbabwe uses the US dollar and the ZiG,
+// Palestine the shekel and the Jordanian dinar, Micronesia the US dollar;
+// Cambodia's riel is its only legal tender.
+const CURRENCY_FIXES = { ZWE: ['USD', 'ZWG'], PSE: ['ILS', 'JOD'], FSM: ['USD'], KHM: ['KHR'] };
 function officialLanguages(c) {
   const out = [];
   for (const raw of Object.values(c.languages || {})) {
@@ -27,6 +48,7 @@ function officialLanguages(c) {
     if (NOT_OFFICIAL[name]?.has(c.cca3) || out.includes(name)) continue;
     out.push(name);
   }
+  for (const name of MORE_OFFICIAL[c.cca3] || []) if (!out.includes(name)) out.push(name);
   return out;
 }
 
@@ -169,12 +191,13 @@ const countries = wc
     const isCountry = c.unMember || COUNTRY_EXTRA.includes(c.cca3);
     const nep = neAdminBy3.get(c.cca3) || {};
     const gn = gnCountries[c.cca2] || {};
-    const pop = gn.population || nep.POP_EST || 0;
+    const pop = POP_FIXES[c.cca3] || gn.population || nep.POP_EST || 0;
     const gdp = nep.GDP_MD || 0;
     let fame = 9 * Math.log10(Math.max(pop, 1000)) + 7 * Math.log10(Math.max(gdp, 10)) - 28 + (COUNTRY_FAME_BOOST[c.cca3] || 0);
     if (!isCountry) fame -= 15;
     const currencies = Object.keys(c.currencies || {});
     if (c.cca3 === 'BGR') currencies.splice(0, currencies.length, 'EUR'); // Bulgaria adopted the euro on 1 Jan 2026
+    if (CURRENCY_FIXES[c.cca3]) currencies.splice(0, currencies.length, ...CURRENCY_FIXES[c.cca3]);
     const alt = (c.altSpellings || []).filter((a) => a.length > 2 || ['UK', 'US'].includes(a));
     const aliases = cleanAliases(c.name.common, [
       c.name.official, ...alt, ...neNames(nep), ...(MANUAL_COUNTRY_ALIASES[c.cca3] || []),
@@ -186,13 +209,13 @@ const countries = wc
       a3: c.cca3,
       kind: isCountry ? 'country' : 'territory',
       continents: COUNTRY_CONTINENTS[c.cca2] || (CONT[c.cca2] ? [CONT[c.cca2]] : []),
-      subregion: c.subregion || '',
+      subregion: SUBREGION_FIXES[c.cca3] || c.subregion || '',
       borders: c.borders || [],
       landlocked: !!c.landlocked,
       languages: officialLanguages(c),
       currencies,
       capital: c.capital || [],
-      area: Math.round(c.area || 0),
+      area: c.area > 0 && c.area < 1 ? c.area : Math.round(c.area || 0), // Vatican City: 0.49 km²
       pop,
       lat: round(c.latlng?.[0] ?? 0, 1),
       lon: round(c.latlng?.[1] ?? 0, 1),
@@ -410,6 +433,8 @@ const FEATURE_CONTINENTS = {
   'river:Nile': ['AF'], 'river:Volga': ['EU'], 'river:Tigris': ['AS'], 'river:Euphrates': ['AS'],
   'river:Dnieper': ['EU'], 'river:Don': ['EU'], 'river:Neva': ['EU'], 'river:Ob': ['AS'], 'river:Lena': ['AS'],
   'river:Yenisey': ['AS'], 'river:Amur': ['AS'], 'river:Daugava': ['EU'],
+  // Thrace and European Russia, not Asia.
+  'river:Maritsa': ['EU'], 'river:Tundzha': ['EU'], 'river:Ergene': ['EU'], 'river:Arda': ['EU'], 'river:Oka': ['EU'], 'lake:Durusu': ['EU'],
   'bay:Gulf of Finland': ['EU'], 'bay:Gulf of Aqaba': ['AS'], 'strait:Kerch Strait': ['EU'], 'strait:Strait of Tiran': ['AS'],
   'peninsula:Sinai Peninsula': ['AS'], 'peninsula:Kamchatka Peninsula': ['AS'], 'peninsula:Anatolia': ['AS'],
   'peninsula:Gallipoli': ['EU'], 'peninsula:Kola Peninsula': ['EU'], 'peninsula:Taymyr Peninsula': ['AS'],
