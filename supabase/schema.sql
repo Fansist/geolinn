@@ -756,3 +756,284 @@ end;
 $$;
 revoke all on function private.email_rejected_digest() from public, anon, authenticated;
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Friend groups. A player makes a group, shares its six-character code, and
+-- everyone in it sees each other's daily scores under nicknames they choose.
+-- Members are leaderboard ids (the device id, or the sync code's board id),
+-- never shown to anyone. Apply from here through COMMIT on an existing project.
+-- ---------------------------------------------------------------------------
+begin;
+
+-- Nicknames and group names: the same rules as js/nickname.js, whose regular
+-- expressions are copied here (tools/test-core.mjs checks they match).
+create or replace function private.valid_label(p text, p_max int)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  part_re constant text := 'f+u+c+k+|f+v+c+k+|f+c+u+k+|p+h+u+c+k+|(?<!o)s+h+i+t+|(?<!s)c+u+n+t+|b+i+t+c+h+|b+i+a+t+c+h+|n+i+g+g+|f+a+g+g+o+t+|f+a+g+o+t+|w+h+o+r+e+|s+l+u+t+|p+o+r+n+|p+e+n+i+s+|v+a+g+i+n+a+|d+i+l+d+o+|j+i+z+z+|(?<!s)w+a+n+k+|t+w+a+t+|r+e+t+a+r+d+|h+i+t+l+e+r+|p+u+s+s+y+|a+s+s+h+o+l+e+|a+r+s+e+h+o+l+e+|d+i+c+k+h+e+a+d+|b+a+s+t+a+r+d+|b+o+l+l+o+c+k+|c+o+c+k+s+u+c+k+|b+l+o+w+j+o+b+|h+a+n+d+j+o+b+|b+o+o+b+|s+e+x+y+|k+k+k+|t+r+a+n+n+y+|i+n+c+e+s+t+|p+e+d+o+p+h+i+l+|p+a+e+d+o+p+h+i+l+|m+o+l+e+s+t+|k+i+l+l+y+o+u+r+s+e+l+f+|c+u+m+s+h+o+t+|j+e+r+k+o+f+f+|m+a+s+t+u+r+b+a+t+|o+r+g+a+s+m+|e+j+a+c+u+l+a+t+|t+e+s+t+i+c+l+e+|s+c+r+o+t+u+m+|x+x+x+|s+k+a+n+k+|t+e+r+r+o+r+i+s+t+|t+i+t+t+i+e+s+';
+  word_re constant text := '^(?:a+s+s+|a+r+s+e+|a+n+a+l+|a+n+u+s+|c+u+m+|c+o+c+k+|d+i+c+k+|d+i+k+|f+a+g+|s+e+x+|t+i+t+|t+i+t+t+y+|r+a+p+e+|r+a+p+e+d+|r+a+p+i+n+g+|r+a+p+i+s+t+|f+k+|f+c+k+|s+t+f+u+|w+t+f+|k+y+s+|h+o+e+|p+i+s+s+|p+i+s+s+e+d+|s+p+i+c+|c+h+i+n+k+|g+o+o+k+|c+o+o+n+|d+y+k+e+|h+o+m+o+|p+a+k+i+|n+e+g+r+o+|t+a+r+d+|p+r+i+c+k+|k+n+o+b+|m+i+n+g+e+|t+h+o+t+|m+i+l+f+|b+o+n+e+r+|n+a+z+i+|h+o+r+n+y+|n+u+d+e+|s+l+a+g+|i+s+i+s+|j+i+h+a+d+|k+i+k+e+|b+e+a+n+e+r+|w+e+t+b+a+c+k+|a+d+m+i+n+|m+o+d+e+r+a+t+o+r+|g+e+o+l+i+n+n+)s*$';
+  v text;
+  letters text;
+  w text;
+begin
+  if p is null or char_length(p) < 1 or char_length(p) > p_max
+     or p <> btrim(p) or p ~ '^[._''-]' or p ~ '  ' then
+    return false;
+  end if;
+  -- Letters of any alphabet, their accents and vowel signs, digits, and a few separators.
+  if regexp_replace(p, '[ ._''-]', '', 'g')
+     !~ '^([[:alpha:][:digit:]]|[\u0300-\u036f\u0590-\u05ff\u0600-\u06ff\u0900-\u0dff\u0e00-\u0e7f])+$' then
+    return false;
+  end if;
+  -- Invisible or direction-changing characters, and pictures.
+  if p ~ '[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u2600-\u27bf\U0001f000-\U0001faff]' then
+    return false;
+  end if;
+  foreach v in array array[
+    regexp_replace(normalize(lower(p), NFKD), '[\u0300-\u036f]', '', 'g'),
+    translate(regexp_replace(normalize(lower(p), NFKD), '[\u0300-\u036f]', '', 'g'), '0134578@$!', 'oieastbasi')
+  ] loop
+    letters := regexp_replace(v, '[^a-z]', '', 'g');
+    if letters ~ part_re or letters ~ word_re then
+      return false;
+    end if;
+    foreach w in array regexp_split_to_array(v, '[^a-z]+') loop
+      if w <> '' and w ~ word_re then
+        return false;
+      end if;
+    end loop;
+  end loop;
+  return true;
+end;
+$$;
+revoke all on function private.valid_label(text, int) from public, anon, authenticated;
+
+create table if not exists private.groups (
+  code       text        primary key check (code ~ '^[A-HJ-KM-NP-Z2-9]{6}$'),
+  name       text        not null,
+  created_by uuid        not null,
+  created_at timestamptz not null default now(),
+  active_at  timestamptz not null default now()
+);
+create index if not exists groups_created_by on private.groups (created_by, created_at);
+alter table private.groups enable row level security;
+revoke all on private.groups from anon, authenticated;
+
+create table if not exists private.group_members (
+  code      text        not null references private.groups (code) on delete cascade,
+  member    uuid        not null,
+  nick      text        not null,
+  joined_at timestamptz not null default now(),
+  primary key (code, member)
+);
+create unique index if not exists group_members_nick on private.group_members (code, lower(nick));
+create index if not exists group_members_member on private.group_members (member);
+alter table private.group_members enable row level security;
+revoke all on private.group_members from anon, authenticated;
+
+-- Joins that named no group, to slow down anyone guessing codes.
+create table if not exists private.group_misses (
+  member uuid        not null,
+  at     timestamptz not null default now()
+);
+create index if not exists group_misses_member on private.group_misses (member, at);
+alter table private.group_misses enable row level security;
+revoke all on private.group_misses from anon, authenticated;
+
+-- A member's groups: [{ code, name, nick, members }].
+create or replace function public.my_groups(p_member uuid)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(json_agg(json_build_object(
+    'code', g.code, 'name', g.name, 'nick', m.nick,
+    'members', (select count(*) from private.group_members x where x.code = g.code)
+  ) order by m.joined_at), '[]'::json)
+  from private.group_members m join private.groups g on g.code = m.code
+  where m.member = p_member
+$$;
+revoke all on function public.my_groups(uuid) from public;
+grant execute on function public.my_groups(uuid) to anon, authenticated;
+
+-- Make a group and join it. Returns { code, name } or { error }.
+create or replace function public.create_group(p_member uuid, p_name text, p_nick text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text;
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_bytes bytea;
+begin
+  if p_member is null then
+    return json_build_object('error', 'invalid');
+  end if;
+  if not private.valid_label(p_name, 24) then
+    return json_build_object('error', 'name_invalid');
+  end if;
+  if not private.valid_label(p_nick, 16) then
+    return json_build_object('error', 'nick_invalid');
+  end if;
+  if (select count(*) from private.group_members where member = p_member) >= 10 then
+    return json_build_object('error', 'too_many_groups');
+  end if;
+  if (select count(*) from private.groups where created_by = p_member and created_at > now() - interval '1 day') >= 5 then
+    return json_build_object('error', 'too_many_new');
+  end if;
+  loop
+    v_bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_code := '';
+    for i in 0..5 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(v_bytes, i) % 31), 1);
+    end loop;
+    exit when not exists (select 1 from private.groups where code = v_code);
+  end loop;
+  insert into private.groups (code, name, created_by) values (v_code, p_name, p_member);
+  insert into private.group_members (code, member, nick) values (v_code, p_member, p_nick);
+  return json_build_object('code', v_code, 'name', p_name);
+end;
+$$;
+revoke all on function public.create_group(uuid, text, text) from public;
+grant execute on function public.create_group(uuid, text, text) to anon, authenticated;
+
+-- Join a group by its code. Returns { code, name, members } or { error }.
+create or replace function public.join_group(p_member uuid, p_code text, p_nick text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_name text;
+begin
+  if p_member is null then
+    return json_build_object('error', 'invalid');
+  end if;
+  if (select count(*) from private.group_misses where member = p_member and at > now() - interval '1 hour') >= 20 then
+    return json_build_object('error', 'too_many_tries');
+  end if;
+  select name into v_name from private.groups where code = v_code;
+  if v_name is null then
+    insert into private.group_misses (member) values (p_member);
+    return json_build_object('error', 'no_group');
+  end if;
+  if exists (select 1 from private.group_members where code = v_code and member = p_member) then
+    return json_build_object('code', v_code, 'name', v_name,
+      'members', (select count(*) from private.group_members where code = v_code));
+  end if;
+  if not private.valid_label(p_nick, 16) then
+    return json_build_object('error', 'nick_invalid');
+  end if;
+  if (select count(*) from private.group_members where member = p_member) >= 10 then
+    return json_build_object('error', 'too_many_groups');
+  end if;
+  if (select count(*) from private.group_members where code = v_code) >= 50 then
+    return json_build_object('error', 'group_full');
+  end if;
+  if exists (select 1 from private.group_members where code = v_code and lower(nick) = lower(p_nick)) then
+    return json_build_object('error', 'nick_taken');
+  end if;
+  insert into private.group_members (code, member, nick) values (v_code, p_member, p_nick);
+  return json_build_object('code', v_code, 'name', v_name,
+    'members', (select count(*) from private.group_members where code = v_code));
+end;
+$$;
+revoke all on function public.join_group(uuid, text, text) from public;
+grant execute on function public.join_group(uuid, text, text) to anon, authenticated;
+
+-- Change your nickname in a group. Returns { ok } or { error }.
+create or replace function public.set_group_nick(p_member uuid, p_code text, p_nick text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.valid_label(p_nick, 16) then
+    return json_build_object('error', 'nick_invalid');
+  end if;
+  if exists (select 1 from private.group_members
+             where code = p_code and lower(nick) = lower(p_nick) and member <> p_member) then
+    return json_build_object('error', 'nick_taken');
+  end if;
+  update private.group_members set nick = p_nick where code = p_code and member = p_member;
+  return json_build_object('ok', found);
+end;
+$$;
+revoke all on function public.set_group_nick(uuid, text, text) from public;
+grant execute on function public.set_group_nick(uuid, text, text) to anon, authenticated;
+
+-- Leave a group; the last one out deletes it.
+create or replace function public.leave_group(p_member uuid, p_code text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from private.group_members where code = p_code and member = p_member;
+  delete from private.groups g where g.code = p_code
+    and not exists (select 1 from private.group_members m where m.code = g.code);
+  return json_build_object('ok', true);
+end;
+$$;
+revoke all on function public.leave_group(uuid, text) from public;
+grant execute on function public.leave_group(uuid, text) to anon, authenticated;
+
+-- A day's scores in one group, for its members only:
+-- { code, name, rows: [{ nick, score, me }] }, players first, best first.
+create or replace function public.group_board(p_member uuid, p_code text, p_mode text, p_day int)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name text;
+begin
+  select g.name into v_name from private.groups g
+  join private.group_members m on m.code = g.code and m.member = p_member
+  where g.code = p_code;
+  if v_name is null then
+    return json_build_object('error', 'not_member');
+  end if;
+  update private.groups set active_at = now() where code = p_code and active_at < now() - interval '1 hour';
+  return json_build_object('code', p_code, 'name', v_name, 'rows', (
+    select coalesce(json_agg(json_build_object('nick', r.nick, 'score', r.score, 'me', r.member = p_member)
+                    order by r.score desc nulls last, lower(r.nick)), '[]'::json)
+    from (
+      select m.nick, m.member, s.score
+      from private.group_members m
+      left join private.daily_scores s on s.device = m.member and s.mode = p_mode and s.day = p_day
+      where m.code = p_code
+    ) r
+  ));
+end;
+$$;
+revoke all on function public.group_board(uuid, text, text, int) from public;
+grant execute on function public.group_board(uuid, text, text, int) to anon, authenticated;
+
+-- Every night: forget missed codes after a day, and groups nobody has opened in 180 days.
+create or replace function private.trim_groups()
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from private.group_misses where at < now() - interval '1 day';
+  delete from private.groups where active_at < now() - interval '180 days';
+$$;
+revoke all on function private.trim_groups() from public, anon, authenticated;
+select cron.unschedule('geolinn-trim-groups') where exists (select 1 from cron.job where jobname = 'geolinn-trim-groups');
+select cron.schedule('geolinn-trim-groups', '23 3 * * *', 'select private.trim_groups()');
+
+commit;

@@ -212,3 +212,17 @@ export function fetchBoard(board, day) {
 export function renameExplorer(name) {
   return call('rename_explorer', { p_device: boardId(), p_name: name }, 6000);
 }
+
+// ------------------------------------------------------------ friend groups
+
+// Members are known by the leaderboard id, so a sync code's devices share
+// their groups. Each call resolves to the server's JSON, which carries
+// { error } when it refuses (a taken nickname, an unknown code).
+const member = () => boardId();
+export const myGroups = () => call('my_groups', { p_member: member() }, 6000);
+export const createGroup = (name, nick) => call('create_group', { p_member: member(), p_name: name, p_nick: nick }, 8000);
+export const joinGroup = (code, nick) => call('join_group', { p_member: member(), p_code: code, p_nick: nick }, 8000);
+export const setGroupNick = (code, nick) => call('set_group_nick', { p_member: member(), p_code: code, p_nick: nick }, 8000);
+export const leaveGroup = (code) => call('leave_group', { p_member: member(), p_code: code }, 8000);
+/** One day's scores in a group: { code, name, rows: [{ nick, score, me }] }. */
+export const groupBoard = (code, board, day) => call('group_board', { p_member: member(), p_code: code, p_mode: board, p_day: day }, 6000);

@@ -13,6 +13,7 @@ import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 import { streakState } from '../js/streaks.js';
 import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
+import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -1044,6 +1045,24 @@ if (hasHistory && hasEvents) {
   const hastings = otd.days['10-14'].find(([n]) => n === 'Battle of Hastings');
   assert.ok(hastings, 'Hastings on 14 October (its Julian date, not Wikidata\'s Gregorian 20th)');
   console.log('on this day: 366 dates, each bonus prompt accepts its event');
+}
+
+// Friend groups: nicknames, and the database using the same rules.
+{
+  const ok = ['Nitsan', 'Scunthorpe', 'Montenegro', 'Pakistan', 'Dickens', 'Essex', 'Cassandra', 'Therapist', 'Speedo',
+    'Basement', 'Cockatoo', 'Knight', 'Niger', 'Yoshitaka', 'Ελένη', 'प्रिया', 'נועה', 'Иван', 'Zoë', "O'Neil", 'J. R.', 'Explorer_7'];
+  const bad = ['fuck', 'FuUuCk', 'f u c k', 'sh1t', 'b1tch', 'Dick', 'd.i.c.k', 'A55', 'N1gg3r', 'pussycat', 'Admin', 'c0ck',
+    'motherfucker', 'cunt', 'nazi', 'kkk', 'sexy boy'];
+  for (const n of ok) assert.equal(nameProblem(n), null, `${n} should be allowed`);
+  for (const n of bad) assert.notEqual(nameProblem(n), null, `${n} should be refused`);
+  for (const n of [' x', 'a  b', '<b>', 'x'.repeat(17), 'Hi\u202e', '\u{1F600}', '€uro']) assert.notEqual(nameProblem(n), null, JSON.stringify(n));
+  const sql = fs.readFileSync(path.join(root, 'supabase', 'schema.sql'), 'utf8');
+  assert.ok(sql.includes(`part_re constant text := '${PART_SOURCE}';`), 'schema.sql has the same rude-word parts as js/nickname.js');
+  assert.ok(sql.includes(`word_re constant text := '${WORD_SOURCE}';`), 'schema.sql has the same rude words as js/nickname.js');
+  assert.equal(cleanGroupCode(' k7m-4qx '), 'K7M4QX');
+  assert.equal(cleanGroupCode('IO1L00'), null);
+  assert.equal(showGroupCode('K7M4QX'), 'K7M-4QX');
+  console.log('friend groups: nicknames checked, database rules match');
 }
 
 // Timing of a heavy prompt.

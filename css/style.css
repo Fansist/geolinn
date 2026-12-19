@@ -5761,3 +5761,172 @@ button.otd-card:active {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------- friend groups */
+
+.friends-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--sea) 10%, var(--card)), var(--card) 65%);
+  transition: transform 0.15s var(--ease), border-color 0.15s;
+}
+
+button.friends-card {
+  cursor: pointer;
+}
+
+button.friends-card:hover {
+  border-color: var(--sea);
+}
+
+button.friends-card:active {
+  transform: scale(0.99);
+}
+
+.friends-card.has-groups {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+}
+
+.friends-art {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.friends-art .pal {
+  stroke: var(--accent);
+}
+
+.friends-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.friends-text > b {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.friends-text > span:last-child {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.group-links {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.group-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-link:hover {
+  border-color: var(--sea);
+}
+
+.group-link b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-link span {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.group-title span {
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.group-tabs {
+  margin: 0 0 12px;
+}
+
+.group-list .waiting {
+  color: var(--ink-faint);
+}
+
+.group-list .tbd {
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.group-invite {
+  margin: 16px 0 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.group-code {
+  margin: 4px 0 8px;
+}
+
+.group-points {
+  margin: 8px 0 14px;
+  padding-left: 1.2em;
+  color: var(--ink-soft);
+}
+
+.report-field small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 420px) {
+  .friends-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .friends-card .soon-go {
+    display: none;
+  }
+}

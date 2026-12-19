@@ -43,6 +43,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **On this day:** the home screen marks an anniversary each day (*1066 · Battle of Hastings* on 14 October) with one bonus question it answers, such as *Name a battle fought in the United Kingdom in the Middle Ages*. The bonus doesn't touch scores, streaks or leaderboards; the card shows your answer once you've played it. `tools/build-onthisday.mjs` picks up to three events per date from `data/events.json` (so nothing left out of the game appears), using the days Wikidata gives them, with dates before 1582 converted back to the Julian calendar they're known by. The bonus prompt is the best fit for the event (the war a battle was part of, then its country and century) without giving away the prompt's treasure. Each year shows a different one of a date's events.
 - **A fact with each answer:** under each answer, the first line or two of its Wikipedia article, with a link to the rest. The browser fetches the summary of that one article from Wikipedia's REST API. Names are often shared (Georgia, Bismarck, the Mississippi), so `js/facts.js` checks the article against what the game knows about the answer: how far its map pin is from the answer's coordinates, its kind of thing (a river, a U.S. state), its years and its countries. Disambiguation pages and namesakes are skipped; if no article fits, no fact is shown.
 - **Where and when:** after each answer, a small world map pins your answer (or shades its countries), marks the most common answers and puts an X on the buried treasure. Anything with dates (people, wars, battles, events, lost countries) also gets a timeline against the common answers and the treasure.
+- **Friend groups:** anyone can make a group and share its six-character code (`K7M-4QX`) or an invite link (`?g=K7M4QX`). Members pick a nickname for each group and see a leaderboard of the group's scores for each daily, including who hasn't played yet. Nicknames (up to 16 characters) and group names (up to 24) are checked against a list of rude words, in the browser (`js/nickname.js`) and again in the database (see *Friend groups* below).
 - **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
 - **Challenge a friend:** after any round, *Challenge a friend* copies a link with the same seven prompts and your answers. Your friend plays them and sees both routes side by side, and can challenge you back. The link carries everything; nothing is stored on a server.
@@ -92,6 +93,7 @@ js/geo.js                    the Equal Earth map projection
 js/where.js                  the map and timeline shown after each answer
 js/passport.js               the explorer's passport: stamps, collections and badges
 js/facts.js                  the Wikipedia fact under each answer, checked against the answer
+js/nickname.js               nickname and group-name rules (rude words, allowed characters), group codes
 supabase/schema.sql          the database tables and functions
 data/*.json                  generated atlas, prompt catalogue and world outlines
 tools/build-data.mjs         builds data/ from the raw open datasets
@@ -144,6 +146,15 @@ On an existing project, paste the section of `supabase/schema.sql` starting at �
 Apply the “Themed leaderboard” section through its `commit;` on an existing project to enable score submissions for the third daily.
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.
+
+## Friend groups
+
+The "Friend groups" section of `supabase/schema.sql` (apply it through its `commit;` on an existing project) adds three private tables and six functions:
+
+- `create_group`, `join_group`, `set_group_nick`, `leave_group` and `my_groups`: members are the player's leaderboard id (their device, or their sync code's first device), which no one else ever sees. Codes are 6 characters from an alphabet without look-alike letters (about 900 million codes). A group holds up to 50 people, a player can be in 10 groups and make 5 a day, and 20 wrong codes in an hour stop further tries for that hour. A group is deleted when its last member leaves.
+- `group_board`: the group's scores for one daily, best first, then the members who haven't played. Only members can read it. Scores come from the normal daily leaderboard, so they follow its rules.
+- `private.valid_label`: the same rude-word and character rules as `js/nickname.js` (the test suite checks the two match). Names may use letters from any script, digits, single spaces and `. _ ' -`.
+- A nightly job (`private.trim_groups`, 03:23 UTC) deletes groups nobody has opened for 180 days and the wrong-code records after a day.
 
 ## Sync codes
 

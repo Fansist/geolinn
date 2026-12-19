@@ -108,6 +108,7 @@
         <p><strong>Strengths and weak spots:</strong> your passport shows your average points per prompt by topic and continent, your strongest and weakest, and a button to practise your weakest topic in Free roam.</p>
         <h3>More to explore</h3>
         <ul class="small-list">
+          <li><strong>Friend groups:</strong> make a group, share its code or invite link, and see each other's daily scores under nicknames only the group sees. Up to 50 people a group, with no account or email.</li>
           <li><strong>On this day:</strong> each day, the home screen marks a battle, war or event that happened on that date, with one bonus question about it. It's just for fun: it doesn't change your score, streak or leaderboard place.</li>
           <li><strong>A fact with each answer:</strong> after you answer, a line from Wikipedia tells you about it, with a link to the full article. Your browser asks Wikipedia for that one article; Geolinn checks that it's really about your answer, and shows nothing if it isn't sure.</li>
           <li><strong>Yesterday's results:</strong> the day after a daily, see how your answers ended up once everyone had played: how many others said the same, the most popular answer, and who dug up the treasure.</li>
@@ -214,6 +215,18 @@
         </button>
       </header>
       <div class="dlg-body account-body" id="sync-body"></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-groups" aria-labelledby="groups-title">
+    <form class="dlg" id="groups-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="groups-title" tabindex="-1">Friends</h2>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="this.closest('dialog').close()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body groups-body" id="groups-body"></div>
     </form>
   </dialog>
 

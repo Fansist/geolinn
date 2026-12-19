@@ -10,7 +10,9 @@ import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_
 import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId } from './crowd.js';
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId,
+  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard } from './crowd.js';
+import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
@@ -614,6 +616,8 @@ function renderHome() {
 
       <div id="otd-slot"></div>
 
+      ${groupsCardHtml()}
+
       <button type="button" class="card soon-card" data-action="blitz">
         ${STOPWATCH_SVG}
         <span class="soon-text">
@@ -645,6 +649,7 @@ function renderHome() {
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
   fillOnThisDay();
+  refreshGroups();
 }
 
 // ------------------------------------------------------------- on this day
@@ -723,6 +728,348 @@ function recordOnThisDay(result) {
   store.otd[dayNumber()] = { id: result.id, answer: result.answer, tier: result.tier, points: result.points };
   for (const d of Object.keys(store.otd)) if (Number(d) < dayNumber() - 30) delete store.otd[d];
   save();
+}
+
+// ----------------------------------------------------------- friend groups
+
+const FRIENDS_SVG = `
+  <svg class="friends-art" viewBox="0 0 48 48" aria-hidden="true">
+    <circle cx="17" cy="16" r="6"/><path d="M6 38c0-7 5-12 11-12s11 5 11 12"/>
+    <circle cx="33" cy="18" r="5" class="pal"/><path d="M27 29c2-2 4-3 6-3 5 0 9 4 9 11" class="pal"/>
+  </svg>`;
+
+const GROUP_ERRORS = {
+  name_invalid: 'Please pick a different group name.',
+  nick_invalid: 'Please pick a different nickname.',
+  nick_taken: 'Someone in this group already uses that nickname. Try another.',
+  no_group: "There's no group with that code. Check it and try again.",
+  group_full: 'That group is full: groups have up to 50 people.',
+  too_many_groups: "You're in 10 groups already. Leave one to join another.",
+  too_many_new: "You've made 5 groups today. Try again tomorrow.",
+  too_many_tries: 'Too many codes that didn\'t work. Try again in an hour.',
+  not_member: "You're not in this group any more.",
+  invalid: 'Something went wrong. Try again.',
+};
+
+let groupsUi = { view: 'start', code: null, mode: 'daily', error: '', busy: false, board: null, prefill: '' };
+
+function myGroupList() {
+  return Array.isArray(store.groups) ? store.groups : [];
+}
+
+/** Ask the server which groups this player is in, and redraw the home card. */
+async function refreshGroups() {
+  try {
+    const list = await myGroups();
+    if (!Array.isArray(list)) return;
+    const before = JSON.stringify(myGroupList());
+    store.groups = list.map(({ code, name, nick, members }) => ({ code, name, nick, members }));
+    if (JSON.stringify(store.groups) !== before) {
+      save();
+      const slot = $('#groups-card');
+      if (slot) slot.outerHTML = groupsCardHtml();
+    }
+  } catch {
+    /* offline: keep the last list */
+  }
+}
+
+function groupsCardHtml() {
+  const list = myGroupList();
+  if (!list.length) {
+    return `
+      <button type="button" class="card friends-card" id="groups-card" data-action="groups">
+        ${FRIENDS_SVG}
+        <span class="friends-text">
+          <span class="eyebrow">Friends</span>
+          <b>Play with friends</b>
+          <span>Make a group, share its code, and see each other's daily scores.</span>
+        </span>
+        <span class="soon-go" aria-hidden="true">Start</span>
+      </button>`;
+  }
+  return `
+    <article class="card friends-card has-groups" id="groups-card">
+      ${FRIENDS_SVG}
+      <div class="friends-text">
+        <span class="eyebrow">Your groups</span>
+        <ul class="group-links">${list.map((g) => `
+          <li><button type="button" class="group-link" data-action="group-open" data-code="${esc(g.code)}">
+            <b>${esc(g.name)}</b><span>${plural(g.members, 'explorer')}</span>
+          </button></li>`).join('')}
+        </ul>
+        <button type="button" class="btn-link" data-action="groups">Make or join another group</button>
+      </div>
+    </article>`;
+}
+
+/** The dailies a group board can show today: [mode, label]. */
+function groupModes() {
+  const day = dayNumber();
+  return Object.keys(DAILIES).filter((m) => DAILIES[m].pick(day).length).map((m) => [m, DAILIES[m].short]);
+}
+
+const inviteLink = (code) => `${location.origin}${location.pathname}?g=${code}`;
+
+function groupsPrivacy() {
+  return `
+    <details class="account-privacy">
+      <summary>Who can see what</summary>
+      <p>Only people in the group see its name, the nicknames in it and each member's score for the day. Your answers aren't shown, and nobody outside the group can see it.</p>
+      <p>Anyone with the code can join, so share it only with people you know. Groups nobody opens for six months are deleted, and the last person to leave a group deletes it.</p>
+    </details>`;
+}
+
+function groupsHtml() {
+  const u = groupsUi;
+  const err = u.error ? `<p class="report-error" role="alert">${esc(u.error)}</p>` : '';
+  const nickField = (value = '') => `
+    <label class="report-field">
+      <span>Your nickname in the group</span>
+      <input type="text" id="group-nick" maxlength="${NICK_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(value)}" required>
+      <small>Up to ${NICK_MAX} characters. Your friends see this next to your score.</small>
+    </label>`;
+  if (u.view === 'make') {
+    return `
+      <p>Give your group a name, and choose what your friends will see you as.</p>
+      <label class="report-field">
+        <span>Group name</span>
+        <input type="text" id="group-name" maxlength="${GROUP_NAME_MAX}" autocomplete="off" spellcheck="false" placeholder="The Map Club" required>
+      </label>
+      ${nickField(myGroupList()[0]?.nick || '')}
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Making it…' : 'Make the group'}</button>
+        <button type="button" class="btn btn-ghost" data-action="groups-back">Back</button>
+      </div>`;
+  }
+  if (u.view === 'join') {
+    return `
+      <p>Type the code a friend sent you, or open their invite link.</p>
+      <label class="report-field">
+        <span>Group code</span>
+        <input type="text" id="group-code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M-4QX" value="${esc(u.prefill)}" required>
+      </label>
+      ${nickField(myGroupList()[0]?.nick || '')}
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Joining…' : 'Join the group'}</button>
+        <button type="button" class="btn btn-ghost" data-action="groups-back">Back</button>
+      </div>
+      ${groupsPrivacy()}`;
+  }
+  const g = myGroupList().find((x) => x.code === u.code);
+  if (u.view === 'nick' && g) {
+    return `
+      <p>Change your nickname in <b>${esc(g.name)}</b>.</p>
+      ${nickField(g.nick)}
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" class="btn btn-ghost" data-action="group-open" data-code="${esc(g.code)}">Back</button>
+      </div>`;
+  }
+  if (u.view === 'leave' && g) {
+    return `
+      <p class="lede">Leave ${esc(g.name)}?</p>
+      <p>You'll stop seeing its scores, and your nickname leaves the group. You can join again with the code.${g.members <= 1 ? ' You\'re the last one in it, so the group will be deleted.' : ''}</p>
+      ${err}
+      <div class="report-actions">
+        <button type="button" class="btn btn-danger" data-action="group-leave-confirm" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Leaving…' : 'Leave the group'}</button>
+        <button type="button" class="btn btn-ghost" data-action="group-open" data-code="${esc(g.code)}">Stay</button>
+      </div>`;
+  }
+  if (u.view === 'board' && g) {
+    const modes = groupModes();
+    const tabs = modes.length > 1 ? `
+      <div class="segmented group-tabs" role="group" aria-label="Which daily">${modes.map(([m, label]) => `
+        <button type="button" class="seg ${m === u.mode ? 'on' : ''}" aria-pressed="${m === u.mode}" data-action="group-mode" data-mode="${m}">${esc(label)}</button>`).join('')}
+      </div>` : '';
+    let list;
+    if (!u.board) list = '<p class="board-note"><span class="spin-compass small" aria-hidden="true"></span>Loading today\'s scores…</p>';
+    else if (u.board.error) list = `<p class="board-note">${esc(GROUP_ERRORS[u.board.error] || GROUP_ERRORS.invalid)}</p>`;
+    else {
+      let rank = 0;
+      let prev = null;
+      const rows = u.board.rows.map((r, i) => {
+        if (r.score == null) return `<li class="${r.me ? 'me' : ''} waiting"><span class="rk"></span><span class="nm">${esc(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><span class="tbd">not yet</span></li>`;
+        if (r.score !== prev) rank = i + 1;
+        prev = r.score;
+        return `<li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${esc(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
+      }).join('');
+      const played = u.board.rows.filter((r) => r.score != null).length;
+      const mine = u.board.rows.find((r) => r.me);
+      const daily = DAILIES[u.mode];
+      const done = store[daily.stats].scores[dayNumber()] != null;
+      list = `
+        <p class="board-beat">${played ? `${plural(played, 'explorer')} of ${fmt(u.board.rows.length)} played today's ${esc(daily.short.toLowerCase())} expedition.` : 'Nobody has played today\'s expedition yet.'}</p>
+        <ol class="board-list group-list">${rows}</ol>
+        ${mine && mine.score == null && !done ? `<p class="board-note"><button type="button" class="btn btn-primary btn-small" data-action="group-play" data-mode="${u.mode}">Play today's ${esc(daily.short.toLowerCase())} expedition</button></p>` : ''}
+        ${mine && mine.score == null && done ? '<p class="board-note">Your score will show here once it reaches the leaderboard.</p>' : ''}`;
+    }
+    return `
+      <p class="group-title"><b>${esc(g.name)}</b> <span>${plural(g.members, 'explorer')}</span></p>
+      ${tabs}
+      ${list}
+      ${err}
+      <div class="group-invite">
+        <span class="eyebrow">Invite friends</span>
+        <p class="sync-code group-code">${showGroupCode(g.code)}</p>
+        <div class="report-actions">
+          <button type="button" class="btn btn-ghost" data-action="group-copy">Copy invite link</button>
+          ${navigator.share ? '<button type="button" class="btn btn-ghost" data-action="group-share">Share</button>' : ''}
+        </div>
+      </div>
+      <p class="sync-links">You're <b>${esc(g.nick)}</b> here. <button type="button" class="btn-link" data-action="group-nick">Change nickname</button> · <button type="button" class="btn-link account-delete" data-action="group-leave">Leave group</button></p>
+      ${myGroupList().length > 1 ? `<p class="small">Your other groups: ${myGroupList().filter((x) => x.code !== g.code).map((x) => `<button type="button" class="btn-link" data-action="group-open" data-code="${esc(x.code)}">${esc(x.name)}</button>`).join(' · ')}</p>` : ''}
+      ${groupsPrivacy()}`;
+  }
+  return `
+    <p>Make a group for your family, friends or class, share its code, and see everyone's scores on the day's expeditions side by side.</p>
+    <ul class="group-points">
+      <li>Everyone picks a nickname; only the group sees it.</li>
+      <li>No account or email. Up to 50 people a group, and you can be in 10 groups.</li>
+    </ul>
+    ${err}
+    <div class="report-actions">
+      <button type="button" class="btn btn-primary" data-action="group-make">Make a group</button>
+      <button type="button" class="btn btn-ghost" data-action="group-join">Join with a code</button>
+    </div>
+    ${groupsPrivacy()}`;
+}
+
+function showGroups(patch = {}) {
+  groupsUi = { ...groupsUi, ...patch };
+  const body = $('#groups-body');
+  const typed = {};
+  for (const id of ['group-name', 'group-nick', 'group-code']) if ($(`#${id}`)) typed[id] = $(`#${id}`).value;
+  body.innerHTML = groupsHtml();
+  for (const [id, v] of Object.entries(typed)) if ($(`#${id}`) && patch.view === undefined) $(`#${id}`).value = v;
+  const t = $('#groups-title');
+  const g = myGroupList().find((x) => x.code === groupsUi.code);
+  t.textContent = groupsUi.view === 'board' && g ? 'Group scores' : groupsUi.view === 'make' ? 'Make a group'
+    : groupsUi.view === 'join' ? 'Join a group' : 'Friends';
+}
+
+function openGroups(patch = {}) {
+  groupsUi = { view: 'start', code: null, mode: 'daily', error: '', busy: false, board: null, prefill: '', ...patch };
+  showGroups({});
+  if (!$('#dlg-groups').open) $('#dlg-groups').showModal();
+  if (groupsUi.view === 'board') loadGroupBoard();
+  else setTimeout(() => $('#groups-body input')?.focus(), 50);
+}
+
+async function loadGroupBoard() {
+  const { code, mode } = groupsUi;
+  try {
+    const board = await groupBoard(code, DAILIES[mode].board, dayNumber());
+    if (groupsUi.code !== code || groupsUi.mode !== mode || groupsUi.view !== 'board') return;
+    if (board?.error === 'not_member') {
+      store.groups = myGroupList().filter((x) => x.code !== code);
+      save();
+    } else if (Array.isArray(board?.rows)) {
+      // Keep the home card's member count and name up to date.
+      store.groups = myGroupList().map((x) => (x.code === code ? { ...x, name: board.name, members: board.rows.length } : x));
+      save();
+    }
+    showGroups({ board: board || { error: 'invalid' } });
+  } catch {
+    if (groupsUi.code === code) showGroups({ board: { error: 'invalid' }, error: offlineText });
+  }
+}
+
+function openGroupBoard(code, mode = null) {
+  const daily = mode && isDaily(mode) ? mode : 'daily';
+  openGroups({ view: 'board', code, mode: daily });
+}
+
+function rememberGroup(g, nick) {
+  const list = myGroupList().filter((x) => x.code !== g.code);
+  list.push({ code: g.code, name: g.name, nick, members: g.members || 1 });
+  store.groups = list;
+  save();
+  const card = $('#groups-card');
+  if (card) card.outerHTML = groupsCardHtml();
+}
+
+$('#groups-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const u = groupsUi;
+  if (u.busy) return;
+  const nick = tidyName($('#group-nick')?.value);
+  const nickProblem = nameProblem(nick, NICK_MAX);
+  try {
+    if (u.view === 'make') {
+      const name = tidyName($('#group-name')?.value);
+      const problem = nameProblem(name, GROUP_NAME_MAX);
+      if (problem) return showGroups({ error: `Group name: ${problem}` });
+      if (nickProblem) return showGroups({ error: `Nickname: ${nickProblem}` });
+      showGroups({ busy: true, error: '' });
+      const res = await createGroup(name, nick);
+      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
+      rememberGroup({ ...res, members: 1 }, nick);
+      toast('Group made. Send your friends the invite link.');
+      openGroupBoard(res.code);
+    } else if (u.view === 'join') {
+      const code = cleanGroupCode($('#group-code')?.value);
+      if (!code) return showGroups({ error: 'A group code has 6 letters and numbers, like K7M-4QX.' });
+      if (nickProblem) return showGroups({ error: `Nickname: ${nickProblem}` });
+      showGroups({ busy: true, error: '' });
+      const res = await joinGroup(code, nick);
+      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
+      const already = myGroupList().find((x) => x.code === res.code);
+      rememberGroup(res, already?.nick || nick);
+      toast(`You're in ${res.name}.`);
+      openGroupBoard(res.code);
+      refreshGroups();
+    } else if (u.view === 'nick') {
+      if (nickProblem) return showGroups({ error: nickProblem });
+      showGroups({ busy: true, error: '' });
+      const res = await setGroupNick(u.code, nick);
+      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
+      store.groups = myGroupList().map((x) => (x.code === u.code ? { ...x, nick } : x));
+      save();
+      openGroupBoard(u.code, u.mode);
+    }
+  } catch {
+    showGroups({ busy: false, error: offlineText });
+  }
+});
+
+/** Copy text; false if the browser refused. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function leaveThisGroup() {
+  const code = groupsUi.code;
+  showGroups({ busy: true, error: '' });
+  try {
+    await leaveGroup(code);
+    store.groups = myGroupList().filter((x) => x.code !== code);
+    save();
+    const card = $('#groups-card');
+    if (card) card.outerHTML = groupsCardHtml();
+    toast('You left the group.');
+    openGroups();
+  } catch {
+    showGroups({ busy: false, error: offlineText });
+  }
+}
+
+/** An invite link (?g=CODE): open the join form with the code filled in. */
+function readGroupLink() {
+  const params = new URLSearchParams(location.search);
+  const code = cleanGroupCode(params.get('g'));
+  if (!params.has('g')) return null;
+  params.delete('g');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  return code;
 }
 
 // ------------------------------------------------------ yesterday's results
@@ -2467,6 +2814,52 @@ document.addEventListener('click', (ev) => {
     case 'otd':
       startOnThisDay().catch(loadFailed);
       break;
+    case 'groups':
+      openGroups();
+      break;
+    case 'group-make':
+      showGroups({ view: 'make', error: '' });
+      $('#group-name')?.focus();
+      break;
+    case 'group-join':
+      showGroups({ view: 'join', error: '' });
+      $('#group-code')?.focus();
+      break;
+    case 'groups-back':
+      showGroups({ view: 'start', error: '', busy: false });
+      break;
+    case 'group-open':
+      if ($('#dlg-groups').open) {
+        showGroups({ view: 'board', code: el.dataset.code, board: null, error: '', busy: false });
+        loadGroupBoard();
+      } else openGroupBoard(el.dataset.code, el.dataset.mode);
+      break;
+    case 'group-mode':
+      showGroups({ mode: el.dataset.mode, board: null, error: '' });
+      loadGroupBoard();
+      break;
+    case 'group-nick':
+      showGroups({ view: 'nick', error: '' });
+      $('#group-nick')?.focus();
+      break;
+    case 'group-leave':
+      showGroups({ view: 'leave', error: '' });
+      break;
+    case 'group-leave-confirm':
+      leaveThisGroup();
+      break;
+    case 'group-copy':
+      copyText(inviteLink(groupsUi.code)).then((ok) => toast(ok ? 'Invite link copied' : `Your invite code is ${showGroupCode(groupsUi.code)}`));
+      break;
+    case 'group-share': {
+      const g = myGroupList().find((x) => x.code === groupsUi.code);
+      navigator.share?.({ title: 'Geolinn', text: `Join my Geolinn group${g ? ` "${g.name}"` : ''} and let's compare scores on the daily expedition.`, url: inviteLink(groupsUi.code) }).catch(() => {});
+      break;
+    }
+    case 'group-play':
+      $('#dlg-groups').close();
+      startDaily(el.dataset.mode).catch(loadFailed);
+      break;
     case 'blitz':
       renderBlitzSoon();
       window.scrollTo({ top: 0 });
@@ -2629,7 +3022,15 @@ function boardBodyHtml(board, failed = false) {
     ${head(`<span class="eyebrow">${plural(players, 'explorer')}</span>`)}
     <p class="board-beat">${line}</p>
     <ol class="board-list">${rows}${meRow}</ol>
-    <p class="board-name">You're on the board as <b>${esc(explorerName())}</b>. <button type="button" class="btn-link" data-action="rename">New name</button></p>`;
+    <p class="board-name">You're on the board as <b>${esc(explorerName())}</b>. <button type="button" class="btn-link" data-action="rename">New name</button></p>
+    ${groupLinksHtml(game.mode)}`;
+}
+
+/** On the results screen: how did your groups do? */
+function groupLinksHtml(mode) {
+  const list = myGroupList();
+  if (!list.length) return '<p class="board-name"><button type="button" class="btn-link" data-action="groups">Compare scores with friends in a group</button></p>';
+  return `<p class="board-name group-jump">See your group${list.length > 1 ? 's' : ''}: ${list.map((g) => `<button type="button" class="btn-link" data-action="group-open" data-code="${esc(g.code)}" data-mode="${mode}">${esc(g.name)}</button>`).join(' · ')}</p>`;
 }
 
 async function loadBoard() {
@@ -2757,8 +3158,12 @@ function loadFailed(err) {
   try {
     await loadData();
     readChallengeLink();
+    const groupCode = readGroupLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
-    if (isNewPlayer()) await startPractice().catch(() => renderHome());
+    if (groupCode !== null) {
+      renderHome();
+      openGroups({ view: 'join', prefill: groupCode ? showGroupCode(groupCode) : '' });
+    } else if (isNewPlayer()) await startPractice().catch(() => renderHome());
     else {
       renderHome();
       noticeFreezes();
