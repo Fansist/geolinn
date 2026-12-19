@@ -5476,3 +5476,149 @@ dialog.dlg-all {
   padding: 0 16px;
   font-size: 0.9rem;
 }
+
+/* ------------------------------------------------- yesterday's results */
+
+.yday-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, var(--card)), var(--card) 60%);
+  transition: transform 0.15s var(--ease), border-color 0.15s;
+}
+
+.yday-card:hover {
+  border-color: var(--gold);
+}
+
+.yday-card:active {
+  transform: scale(0.99);
+}
+
+.yday-art {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.yday-art .sun {
+  fill: var(--gold);
+  stroke: none;
+}
+
+.yday-text {
+  display: grid;
+  gap: 1px;
+}
+
+.yday-text b {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.yday-text > span:last-child {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 420px) {
+  .yday-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .yday-card .soon-go {
+    display: none;
+  }
+}
+
+.yday .hero p b {
+  color: var(--ink);
+}
+
+.yday .segmented {
+  margin-bottom: 12px;
+}
+
+.yday-list {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.yday-row {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.yday-q {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.yday-q b {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.yday-you {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.yday-you svg {
+  width: 30px;
+  height: 30px;
+}
+
+.yday-you small {
+  color: var(--ink-faint);
+}
+
+.yday-you em {
+  font-style: normal;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.yday-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.yday-more svg {
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  vertical-align: -4px;
+}

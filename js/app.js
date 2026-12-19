@@ -609,6 +609,8 @@ function renderHome() {
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
       ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
 
+      ${yesterdayCardHtml()}
+
       <button type="button" class="card soon-card" data-action="blitz">
         ${STOPWATCH_SVG}
         <span class="soon-text">
@@ -639,6 +641,114 @@ function renderHome() {
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
+}
+
+// ------------------------------------------------------ yesterday's results
+
+/** Yesterday's dailies this player finished: [mode, saved game]. */
+function yesterdayGames() {
+  const y = dayNumber() - 1;
+  return Object.keys(DAILIES)
+    .map((mode) => [mode, store[mode][y]])
+    .filter(([, g]) => g?.ids?.length && g.idx >= g.ids.length && g.results?.length);
+}
+
+function yesterdayCardHtml() {
+  const games = yesterdayGames();
+  if (!games.length) return '';
+  // From the scores at the time: the answer fewest players were expected to give.
+  const all = games.flatMap(([, g]) => g.results).filter((r) => r.answer);
+  const rarest = all.sort((a, b) => (a.share ?? 1) - (b.share ?? 1))[0];
+  return `
+    <button type="button" class="card yday-card" data-action="yesterday">
+      <svg class="yday-art" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M8 38h32M12 38V20l12-8 12 8v18"/><path d="M20 38v-9h8v9"/><circle cx="35" cy="11" r="5" class="sun"/>
+      </svg>
+      <span class="yday-text">
+        <span class="eyebrow">Yesterday's results are in</span>
+        <b>See how your answers ended up</b>
+        <span>${rarest ? `Did anyone else say ${esc(rarest.answer)}?` : 'Now that everyone has played.'}</span>
+      </span>
+      <span class="soon-go" aria-hidden="true">Open</span>
+    </button>`;
+}
+
+/** How yesterday's prompts ended, from the real answer counts. */
+async function renderYesterday(mode) {
+  const games = yesterdayGames();
+  if (!games.length) return renderHome();
+  const [m, g] = games.find(([x]) => x === mode) || games[0];
+  stopTimer();
+  stopCountdown();
+  game = null;
+  app.innerHTML = loadingHtml('Counting everyone\'s answers…');
+  await ensureAtlas(g.ids);
+  await loadCounts(g.ids, { maxAge: 0, timeout: 8000 });
+  if (game || !app.querySelector('.loading')) return; // the player went somewhere else meanwhile
+  let players = 0;
+  let found = 0;
+  let rarest = null;
+  const rows = g.results.map((r) => {
+    const p = byId.get(r.id);
+    if (!p) return '';
+    const groups = liveGroups(p);
+    const counts = countsFor(p.id);
+    const total = groups.players || 0;
+    players = Math.max(players, total);
+    const sm = summarize(atlas, ruleFor(p), groups, r.answer ? key(r.answer) : null);
+    const said = r.answer && counts ? counts.get(key(r.answer)) || 0 : 0;
+    const gemKey = p.rule.gem ? key(p.rule.gem) : null;
+    const gemN = gemKey && counts ? counts.get(gemKey) || 0 : 0;
+    if (r.answer && total && (!rarest || said / total < rarest.share)) rarest = { name: r.answer, said, total, share: said / total };
+    if (r.tier === 'gem') found += 1;
+    // With real players, "most said" is the real count; before that, the estimate.
+    let top = sm.top[0];
+    if (total && counts) {
+      let best = null;
+      for (const [k, n] of counts) if (groups.has(k) && (!best || n > best[1])) best = [k, n];
+      if (best) top = { name: groups.get(best[0]).name, share: best[1] / total };
+    }
+    const tier = tierOfResult(r);
+    return `
+      <li class="yday-row" data-tier="${tier.id}">
+        <div class="yday-q"><span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span><b>${esc(p.text)}</b></div>
+        <div class="yday-you">
+          ${tierIcon(tier.id, 'tinted')}
+          <span>${r.answer
+    ? `You said <b>${esc(r.answer)}</b>${total ? `: ${said <= 1 ? 'nobody else did' : `${plural(said - 1, 'other player')} did too`} <small>(${said && total ? oddsShort(said / total) : 'new'})</small>` : ''}`
+    : '<i>No answer</i>'}</span>
+          <em>${r.points} pts</em>
+        </div>
+        <div class="yday-more">
+          ${top ? `<span>Most said: <b>${esc(top.name)}</b> ${total ? `(${Math.round(top.share * 100)}%)` : ''}</span>` : ''}
+          ${p.rule.gem ? `<span>${tierIcon('gem', 'tinted')} Treasure: <b>${esc(p.rule.gem)}</b>${total ? (gemN ? `, dug up by ${plural(gemN, 'player')}` : '. Nobody dug it up') : ''}</span>` : ''}
+        </div>
+      </li>`;
+  }).join('');
+  const tabs = games.length > 1 ? `<div class="segmented" role="group" aria-label="Which daily">${games.map(([x]) => `
+    <button type="button" class="seg ${x === m ? 'on' : ''}" data-action="yesterday" data-mode="${x}" aria-pressed="${x === m}">${DAILIES[x].label}</button>`).join('')}</div>` : '';
+  const total = sum(g.results.map((r) => r.points));
+  app.innerHTML = `
+    <section class="screen yday">
+      <button class="btn-link back-link" data-action="home">← Back to today</button>
+      <div class="hero">
+        <span class="eyebrow">${esc(DAILIES[m].title)} #${DAILIES[m].num(dayNumber() - 1)} · how it ended</span>
+        <h1>Yesterday's results</h1>
+        <p>${players ? `${plural(players, 'explorer')} played. ` : ''}You scored <b>${total}</b>${found ? ` and dug up ${plural(found, 'treasure')}` : ''}.${rarest && rarest.said <= Math.max(3, rarest.total * 0.02)
+    ? ` Your rarest find was <b>${esc(rarest.name)}</b>: ${rarest.said <= 1 ? 'nobody else said it' : `only ${plural(rarest.said - 1, 'other player')} said it`}.` : ''}</p>
+      </div>
+      ${tabs}
+      <ol class="yday-list">${rows}</ol>
+      ${players ? '' : '<p class="meta">No player counts could be loaded, so this shows the estimates.</p>'}
+      <button class="btn btn-primary" data-action="home">On to today's expedition</button>
+    </section>`;
+  window.scrollTo({ top: 0 });
+}
+
+function oddsShort(share) {
+  if (share >= 0.095) return `${Math.round(share * 100)}%`;
+  if (share >= 0.001) return `1 in ${fmt(Math.round(1 / share))}`;
+  return 'under 1 in 1,000';
 }
 
 const STOPWATCH_SVG = `
@@ -2230,6 +2340,9 @@ document.addEventListener('click', (ev) => {
       if (journey) journey.skip();
       else if (store.challenge) startChallenge().catch(loadFailed);
       else startDaily().catch(loadFailed);
+      break;
+    case 'yesterday':
+      renderYesterday(el.dataset.mode).catch(loadFailed);
       break;
     case 'blitz':
       renderBlitzSoon();
