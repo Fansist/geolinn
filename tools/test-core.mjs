@@ -11,6 +11,7 @@ import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 import { streakState } from '../js/streaks.js';
+import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -862,6 +863,17 @@ if (hasHistory && hasEvents) {
   const more = { ...r3.state, syncFolded: r3.folded, passport: { ...r3.state.passport, n: r3.state.passport.n + 3 } };
   assert.equal(mergeProgress(more, r3.state, A).state.passport.n, 15);
   assert.deepEqual(streaksOf([1, 2, 3, 5, 6]), { longest: 3, current: 2, last: 6 });
+}
+
+// Explorer ranks: lifetime distance from every daily.
+{
+  assert.equal(lifetimeKm({ 1: 300, 2: 450 }, { 3: 250 }, null), 10000);
+  assert.equal(explorerRank(0).rank.name, 'Stowaway');
+  assert.equal(explorerRank(40075).rank.name, 'Circumnavigator');
+  assert.equal(explorerRank(40074).rank.name, 'Scout');
+  const top = explorerRank(5e6);
+  assert.deepEqual([top.level, top.next, top.progress], [EXPLORER_RANKS.length, null, 1]);
+  for (let i = 1; i < EXPLORER_RANKS.length; i++) assert.ok(EXPLORER_RANKS[i].km > EXPLORER_RANKS[i - 1].km);
 }
 
 // Streak freezes: one per 7 days in a row, at most 2, used up by a missed day.

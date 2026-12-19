@@ -19,6 +19,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
+import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '10';
@@ -631,6 +632,8 @@ function renderHome() {
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
 
+      ${rankLineHtml()}
+
       ${syncLineHtml()}
 
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
@@ -712,6 +715,40 @@ function freezeHtml(mode = 'daily') {
   const { bank } = streakOf(mode);
   if (!bank) return '';
   return `<em class="freeze" title="A streak freeze saves your streak if you miss a day">${ICE_SVG}${bank} freeze${bank === 1 ? '' : 's'}</em>`;
+}
+
+// ---------------------------------------------------------- explorer rank
+
+const myKm = () => lifetimeKm(...Object.values(DAILIES).map((d) => store[d.stats].scores));
+
+function rankLineHtml() {
+  const km = myKm();
+  const r = explorerRank(km);
+  return `
+    <button type="button" class="rank-line" data-action="passport">
+      ${rankInsignia(r.level)}
+      <span class="rank-line-text"><span class="eyebrow">Explorer rank</span><b>${esc(r.rank.name)}</b></span>
+      <span class="rank-line-km">${fmtKm(km)}<small>${r.next ? `${fmtKm(r.toNext)} to ${esc(r.next.name)}` : 'Top rank'}</small></span>
+    </button>`;
+}
+
+function rankCardHtml() {
+  const km = myKm();
+  const r = explorerRank(km);
+  const ladder = EXPLORER_RANKS.map((x, i) => `
+    <li class="${i + 1 < r.level ? 'past' : i + 1 === r.level ? 'now' : ''}">${rankInsignia(i + 1)}<b>${esc(x.name)}</b><span>${x.km ? fmtKm(x.km) : 'Start'}</span></li>`).join('');
+  return `
+    <section class="rank-card">
+      ${rankInsignia(r.level)}
+      <div class="rank-main">
+        <span class="eyebrow">Explorer rank ${r.level} of ${EXPLORER_RANKS.length}</span>
+        <h3>${esc(r.rank.name)}</h3>
+        <p>${esc(r.rank.note)}</p>
+        <div class="rank-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(r.progress * 100)}" aria-label="Progress to the next rank"><span style="width:${(r.progress * 100).toFixed(1)}%"></span></div>
+        <p class="rank-km"><b>${fmtKm(km)}</b> travelled on daily expeditions${r.next ? ` · ${fmtKm(r.toNext)} to <b>${esc(r.next.name)}</b>` : ''}</p>
+      </div>
+    </section>
+    <details class="rank-ladder"><summary>All explorer ranks</summary><ol>${ladder}</ol></details>`;
 }
 
 /** Tell the player once when a freeze has saved one of their streaks. */
@@ -1057,7 +1094,7 @@ function openPassport() {
   };
   const countries = atlas?.byKind?.get?.('country')?.length || 197;
   const draw = () => {
-    $('#passport-body').innerHTML = passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries } });
+    $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries } });
   };
   draw();
   if (!worldReady()) loadWorld(worldUrl()).then(() => $('#dlg-passport').open && draw()).catch(() => {});
@@ -1068,6 +1105,7 @@ function recordDaily() {
   const s = store[DAILIES[game.mode].stats];
   if (s.scores[game.day] != null) return;
   const total = sum(game.results.map((r) => r.points));
+  const before = explorerRank(myKm()).level;
   s.scores[game.day] = total;
   s.at = { ...s.at, [game.day]: Date.now() };
   s.played += 1;
@@ -1079,6 +1117,8 @@ function recordDaily() {
     setTimeout(() => toast(`${FREEZE_EVERY} days in a row: you earned a streak freeze. It saves your streak if you miss a day.`), 1600);
   }
   s.best = Math.max(s.best, total);
+  const after = explorerRank(myKm());
+  if (after.level > before) setTimeout(() => toast(`New explorer rank: ${after.rank.name}. ${after.rank.note}`), 2600);
   save();
   postScore(game.mode, game.day, total).catch(() => {});
   scheduleSync(1500);

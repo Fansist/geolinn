@@ -5169,3 +5169,198 @@ dialog.dlg-all {
   height: 18px;
   margin-top: 2px;
 }
+
+/* ------------------------------------------------------ explorer ranks */
+
+.rank-insignia {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.rank-insignia .ri-rays {
+  fill: var(--gold);
+  stroke: color-mix(in srgb, var(--gold) 60%, var(--ink));
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.rank-insignia .ri-ring {
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 2;
+}
+
+.rank-insignia .ri-ring.thin {
+  stroke-width: 1;
+  stroke-dasharray: 2 2.4;
+}
+
+.rank-insignia .ri-hub {
+  fill: var(--ink);
+}
+
+.rank-line {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--gold) 7%, var(--card));
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank-line:hover {
+  border-color: var(--gold);
+}
+
+.rank-line .rank-insignia {
+  width: 38px;
+  height: 38px;
+}
+
+.rank-line-text {
+  display: grid;
+}
+
+.rank-line-text b {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.rank-line-km {
+  display: grid;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-line-km small {
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+}
+
+.rank-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 4px 0 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--gold) 50%, var(--line));
+  background: color-mix(in srgb, var(--gold) 9%, var(--card));
+}
+
+.rank-card > .rank-insignia {
+  width: 64px;
+  height: 64px;
+}
+
+.rank-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rank-main h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+}
+
+.rank-main p {
+  margin: 2px 0 8px;
+  color: var(--ink-soft);
+}
+
+.rank-main .rank-km {
+  margin: 6px 0 0;
+  font-size: 0.86rem;
+}
+
+.rank-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  overflow: hidden;
+}
+
+.rank-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gold), var(--accent));
+}
+
+.rank-ladder {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+}
+
+.rank-ladder summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  padding: 4px 0;
+}
+
+.rank-ladder ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.rank-ladder li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-faint);
+}
+
+.rank-ladder li .rank-insignia {
+  width: 26px;
+  height: 26px;
+  opacity: 0.45;
+}
+
+.rank-ladder li.past,
+.rank-ladder li.now {
+  color: var(--ink);
+}
+
+.rank-ladder li.past .rank-insignia,
+.rank-ladder li.now .rank-insignia {
+  opacity: 1;
+}
+
+.rank-ladder li.now {
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  font-weight: 700;
+}
+
+.rank-ladder li span {
+  font-variant-numeric: tabular-nums;
+}
+
+.dlg-body .rank-main h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
