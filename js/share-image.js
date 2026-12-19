@@ -3,7 +3,7 @@ import { ICON, tierIcon } from './art.js';
 const SIZE = 1080;
 const SITE = 'fansist.github.io/geolinn/';
 
-async function asImage(svg, color, ink, paper) {
+export async function asImage(svg, color, ink, paper) {
   const markup = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" ')
     .replaceAll('currentColor', color)
     .replaceAll('var(--icon-line, var(--ink, #26221c))', ink)

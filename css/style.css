@@ -6123,3 +6123,73 @@ button.friends-card:active {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------ run video */
+
+.dlg-video {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.vid-frame {
+  position: relative;
+  width: min(100%, calc((100dvh - 290px) * 9 / 16), 320px);
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.vid-frame canvas,
+.vid-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vid-frame [hidden] {
+  display: none;
+}
+
+.vid-progress {
+  height: 6px;
+  margin: 14px auto 0;
+  max-width: 320px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line-soft);
+}
+
+.vid-progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--sea);
+  transition: width 0.2s linear;
+}
+
+.vid-progress[hidden] {
+  display: none;
+}
+
+.vid-note {
+  margin: 12px auto 0;
+  max-width: 340px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.vid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.vid-actions [hidden] {
+  display: none;
+}

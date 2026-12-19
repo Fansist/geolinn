@@ -21,6 +21,7 @@ import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
+import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
@@ -2156,6 +2157,7 @@ function renderSummary(fromPlay = false) {
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
           <button type="button" class="btn btn-ghost" id="share-image" disabled>Share image</button>
+          <button type="button" class="btn btn-ghost" data-action="run-video">Make a video</button>
           <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
           ${!daily
             ? '<button class="btn btn-accent" data-action="again">Play again</button>'
@@ -2229,12 +2231,17 @@ async function share() {
   }
 }
 
-function prepareShareImage(km) {
-  const button = $('#share-image');
+/** How the share image and video name the round: its expedition and day. */
+function shareRoundLabel() {
   const daily = isDaily(game.mode);
   const mode = game.mode === 'tdaily' ? DAILIES.tdaily.title + ' · ' + themeDailyLabel(game.day) : daily ? DAILIES[game.mode].title
-    : game.mode === 'challenge' ? 'Challenge' : 'Free roam';
-  const day = daily ? dailyNum() : dayNumber();
+    : game.mode === 'challenge' ? 'Challenge' : game.mode === 'practice' ? 'Practice' : 'Free roam';
+  return { mode, day: daily ? dailyNum() : dayNumber() };
+}
+
+function prepareShareImage(km) {
+  const button = $('#share-image');
+  const { mode, day } = shareRoundLabel();
   const tiers = game.results.map(tierOfResult);
   // Draw before the click so browsers can share the file on the user gesture.
   makeShareImage({ mode, day, distance: fmtKm(km), tiers }).then((file) => {
@@ -2247,6 +2254,102 @@ function prepareShareImage(km) {
     button.addEventListener('click', () => toast("Couldn't create the result image"));
   });
 }
+
+// ------------------------------------------------------------ run video
+// A vertical video of the round for Shorts, Reels and TikTok. It records in
+// real time on a canvas in a dialog, so the player watches it being made, then
+// plays the finished file and offers to share or save it.
+
+let runVideo = null; // { stop, file, url } for the video being made or shown
+
+function runVideoInfo() {
+  const total = sum(game.results.map((r) => r.points));
+  const km = total * KM_PER_POINT;
+  return {
+    ...shareRoundLabel(),
+    km,
+    reached: regionAt(km).name,
+    rank: rankFor(total).name,
+    steps: game.results.map((r) => ({
+      prompt: byId.get(r.id)?.text || '',
+      answer: r.answer,
+      missed: r.how === 'time' ? 'Out of time' : 'Gave up',
+      tier: tierOfResult(r),
+      points: r.points,
+      odds: r.answer && typeof r.share === 'number' && r.share > 0 ? shareLine(r.share) : '',
+    })),
+  };
+}
+
+function clearRunVideo() {
+  if (!runVideo) return;
+  runVideo.stop.abort();
+  if (runVideo.url) URL.revokeObjectURL(runVideo.url);
+  runVideo = null;
+  const player = $('#vid-player');
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+}
+
+function openRunVideo() {
+  if (!game?.results?.length) return;
+  if (!videoType()) {
+    toast("This browser can't record video. Try Chrome, Edge or Safari.");
+    return;
+  }
+  clearRunVideo();
+  const stop = new AbortController();
+  runVideo = { stop, file: null, url: null };
+  const canvas = $('#vid-canvas');
+  const player = $('#vid-player');
+  const bar = $('#vid-bar');
+  const note = $('#vid-note');
+  const share = $('#vid-share');
+  const again = $('#vid-again');
+  canvas.hidden = false;
+  player.hidden = true;
+  share.disabled = true;
+  again.hidden = true;
+  bar.style.width = '0%';
+  $('#vid-progress').hidden = false;
+  const run = runVideoInfo();
+  const seconds = Math.round(videoSeconds(run.steps.length));
+  note.textContent = `Recording your ${seconds}-second video. Keep this tab open.`;
+  if (!$('#dlg-video').open) $('#dlg-video').showModal();
+  recordRunVideo(canvas, run, {
+    signal: stop.signal,
+    onProgress: (f) => {
+      bar.style.width = `${Math.round(f * 100)}%`;
+    },
+  }).then((file) => {
+    if (runVideo?.stop !== stop) return;
+    runVideo.file = file;
+    runVideo.url = URL.createObjectURL(file);
+    player.src = runVideo.url;
+    canvas.hidden = true;
+    player.hidden = false;
+    player.play().catch(() => {});
+    $('#vid-progress').hidden = true;
+    share.disabled = false;
+    again.hidden = false;
+    const mb = (file.size / 1e6).toFixed(1);
+    note.textContent = `Ready: a ${seconds}-second ${file.name.endsWith('.mp4') ? 'MP4' : 'WebM'} video (${mb} MB). Post it as a Short, Reel or TikTok.`;
+  }, (error) => {
+    if (error.name === 'AbortError' || runVideo?.stop !== stop) return;
+    $('#vid-progress').hidden = true;
+    again.hidden = false;
+    note.textContent = error.message === 'hidden'
+      ? 'Recording stopped because the tab was hidden. Try again and keep this tab open.'
+      : "Couldn't record the video in this browser.";
+  });
+}
+
+$('#dlg-video').addEventListener('close', clearRunVideo);
+$('#vid-again').addEventListener('click', openRunVideo);
+$('#vid-share').addEventListener('click', async () => {
+  if (runVideo?.file && await shareResultFile(runVideo.file)) toast('Video downloaded');
+});
 
 // ---------------------------------------------------------- every answer
 // A dialog listing every valid answer to one prompt, most common first, with
@@ -2913,6 +3016,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'challenge-link':
       if (game) shareChallenge();
+      break;
+    case 'run-video':
+      openRunVideo();
       break;
     case 'report': {
       const r = game?.results[Number(el.dataset.i)];

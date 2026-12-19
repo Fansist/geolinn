@@ -115,6 +115,7 @@
           <li><strong>Yesterday's results:</strong> the day after a daily, see how your answers ended up once everyone had played: how many others said the same, the most popular answer, and who dug up the treasure.</li>
           <li><strong>Map and timeline:</strong> after each answer, see where it is, where most people went and where the treasure was buried.</li>
           <li><strong>Share image:</strong> share or download a square picture of your route from the results screen.</li>
+          <li><strong>Make a video:</strong> record a short vertical video of your run from the results screen, ready to post as a Short, Reel or TikTok.</li>
           <li><strong>Challenge a friend:</strong> send a link to the same seven prompts and compare routes.</li>
           <li><strong>Leaderboards:</strong> see how many explorers you beat today, under a made-up explorer name.</li>
           <li><strong>Passport:</strong> the book button in the top bar keeps every place you've named, a map that fills in, and badges.</li>
@@ -170,6 +171,29 @@
         <ol class="all-list" id="all-list" aria-label="Every valid answer, most common first"></ol>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="dlg-video" class="dlg-video" aria-labelledby="video-title">
+    <form method="dialog" class="dlg">
+      <header class="dlg-head">
+        <h2 id="video-title" tabindex="-1" autofocus>Video of your run</h2>
+        <button class="icon-btn" value="close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="dlg-body">
+        <div class="vid-frame">
+          <canvas id="vid-canvas" width="720" height="1280" aria-label="Your run, being recorded"></canvas>
+          <video id="vid-player" playsinline muted loop controls hidden></video>
+        </div>
+        <div class="vid-progress" id="vid-progress" aria-hidden="true"><span id="vid-bar"></span></div>
+        <p class="vid-note" id="vid-note" role="status"></p>
+        <div class="vid-actions">
+          <button type="button" class="btn btn-primary" id="vid-share" disabled>Share video</button>
+          <button type="button" class="btn btn-ghost" id="vid-again" hidden>Record again</button>
+        </div>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="dlg-report" aria-labelledby="report-title">
