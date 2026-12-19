@@ -1025,6 +1025,27 @@ if (hasHistory && hasEvents) {
   console.log('facts: namesakes rejected, real articles accepted');
 }
 
+// On this day: every date has an anniversary whose bonus prompt accepts it.
+{
+  const otd = read('onthisday.json');
+  const byId = new Map(prompts.map((p) => [p.id, p]));
+  assert.equal(Object.keys(otd.days).length, 366);
+  for (const [day, list] of Object.entries(otd.days)) {
+    assert.ok(list.length >= 1, `no anniversary on ${day}`);
+    for (const [name, year, , id] of list) {
+      const p = byId.get(id);
+      assert.ok(p && !p.retired, `${day}: prompt ${id} missing or retired`);
+      assert.ok(Number.isInteger(year) && year <= 2026, `${day}: ${name} year ${year}`);
+      const groups = answerGroups(atlas, compileRule(p.rule));
+      assert.ok(groups.has(key(name)), `${day}: ${name} is not an answer to "${p.text}"`);
+      assert.notEqual(key(p.rule.gem || ''), key(name), `${day}: ${name} gives away the treasure of ${id}`);
+    }
+  }
+  const hastings = otd.days['10-14'].find(([n]) => n === 'Battle of Hastings');
+  assert.ok(hastings, 'Hastings on 14 October (its Julian date, not Wikidata\'s Gregorian 20th)');
+  console.log('on this day: 366 dates, each bonus prompt accepts its event');
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);

@@ -40,6 +40,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Explorer ranks:** the total distance of all your dailies moves you up ten ranks, from *Stowaway* to *Living legend* (1,000,000 km), with an insignia, a progress bar and the full ladder in the passport.
 - **Strengths and weak spots:** the passport shows your average points per prompt by topic and continent once you've played at least 4 of each, your best and worst, and a button to practise your weakest topic in Free roam.
 - **Yesterday's results:** the day after you play a daily, a home-screen card shows how it ended once everyone had played: how many players there were, how many others gave each of your answers, the most popular answer to each prompt and who dug up its treasure.
+- **On this day:** the home screen marks an anniversary each day (*1066 · Battle of Hastings* on 14 October) with one bonus question it answers, such as *Name a battle fought in the United Kingdom in the Middle Ages*. The bonus doesn't touch scores, streaks or leaderboards; the card shows your answer once you've played it. `tools/build-onthisday.mjs` picks up to three events per date from `data/events.json` (so nothing left out of the game appears), using the days Wikidata gives them, with dates before 1582 converted back to the Julian calendar they're known by. The bonus prompt is the best fit for the event (the war a battle was part of, then its country and century) without giving away the prompt's treasure. Each year shows a different one of a date's events.
 - **A fact with each answer:** under each answer, the first line or two of its Wikipedia article, with a link to the rest. The browser fetches the summary of that one article from Wikipedia's REST API. Names are often shared (Georgia, Bismarck, the Mississippi), so `js/facts.js` checks the article against what the game knows about the answer: how far its map pin is from the answer's coordinates, its kind of thing (a river, a U.S. state), its years and its countries. Disambiguation pages and namesakes are skipped; if no article fits, no fact is shown.
 - **Where and when:** after each answer, a small world map pins your answer (or shades its countries), marks the most common answers and puts an X on the buried treasure. Anything with dates (people, wars, battles, events, lost countries) also gets a timeline against the common answers and the treasure.
 - **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
@@ -98,6 +99,7 @@ tools/fetch-history.mjs      downloads the raw history data from Wikidata (Engli
 tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
+tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
 tools/must-accept-more.mjs   the same, for the history prompts that join on day 10
 tools/country-lists.mjs      hand-curated country lists: groups, monarchies, independence, coasts, flags
@@ -174,6 +176,7 @@ node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 mi
 node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder
 node tools/build-prompts.mjs
+node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-history   # asks Wikidata for exact days
 node tools/test-core.mjs
 ```
 

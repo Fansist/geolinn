@@ -5666,3 +5666,98 @@ dialog.dlg-all {
 @media (prefers-reduced-motion: reduce) {
   .fact { animation: none; }
 }
+
+/* ------------------------------------------------------------ on this day */
+
+.otd-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 10%, var(--card)), var(--card) 65%);
+  transition: transform 0.15s var(--ease), border-color 0.15s;
+}
+
+button.otd-card {
+  cursor: pointer;
+}
+
+button.otd-card:hover {
+  border-color: var(--accent);
+}
+
+button.otd-card:active {
+  transform: scale(0.99);
+}
+
+.otd-card.is-done {
+  grid-template-columns: auto 1fr;
+  background: var(--card);
+}
+
+.otd-art {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.otd-art .sheet {
+  fill: color-mix(in srgb, var(--gold) 22%, var(--card));
+}
+
+.otd-art .seal {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.otd-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.otd-event {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.otd-event b {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.otd-text > span:last-child {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.otd-note {
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+.otd-note::before {
+  background: var(--accent);
+}
+
+@media (max-width: 420px) {
+  .otd-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .otd-card .soon-go {
+    display: none;
+  }
+}

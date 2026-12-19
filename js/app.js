@@ -23,7 +23,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '10';
+const DATA_VERSION = '11';
 const ROUND_SECONDS = 30;
 const ALL_CATS = Object.keys(CATEGORIES);
 
@@ -612,6 +612,8 @@ function renderHome() {
 
       ${yesterdayCardHtml()}
 
+      <div id="otd-slot"></div>
+
       <button type="button" class="card soon-card" data-action="blitz">
         ${STOPWATCH_SVG}
         <span class="soon-text">
@@ -642,6 +644,85 @@ function renderHome() {
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
+  fillOnThisDay();
+}
+
+// ------------------------------------------------------------- on this day
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+let otdFile = null;
+
+function loadOnThisDay() {
+  otdFile ||= fetch(new URL(`../data/onthisday.json?v=${DATA_VERSION}`, import.meta.url))
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+  return otdFile;
+}
+
+/** Today's anniversary: { name, year, began, prompt }, a different one each year. */
+function otdPick(file, date = new Date()) {
+  const mmdd = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const list = (file?.days?.[mmdd] || []).filter((row) => byId.has(row[3]));
+  if (!list.length) return null;
+  const [name, year, began, prompt] = list[(((date.getFullYear() - 2026) % list.length) + list.length) % list.length];
+  return { name, year, began: !!began, prompt, date: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
+}
+
+const yearText = (y) => (y < 0 ? `${-y} BC` : String(y));
+
+const SCROLL_SVG = `
+  <svg class="otd-art" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M13 9h22a4 4 0 0 1 4 4v22a4 4 0 0 0 4 4H17a4 4 0 0 1-4-4V9Z" class="sheet"/>
+    <path d="M13 9a4 4 0 0 0-8 0v4h8"/>
+    <path d="M39 35a4 4 0 0 0 4 4"/>
+    <path d="M19 17h14M19 23h14M19 29h9"/>
+    <circle cx="33" cy="30" r="4.5" class="seal"/>
+  </svg>`;
+
+async function fillOnThisDay() {
+  const slot = $('#otd-slot');
+  const file = await loadOnThisDay();
+  const pick = otdPick(file);
+  if (!pick || !slot?.isConnected) return;
+  const p = byId.get(pick.prompt);
+  const done = store.otd?.[dayNumber()];
+  const event = `<b>${yearText(pick.year)}</b> · ${esc(pick.name)}${pick.began ? ' began' : ''}`;
+  slot.outerHTML = done
+    ? `<div class="card otd-card is-done">
+        ${SCROLL_SVG}
+        <span class="otd-text">
+          <span class="eyebrow">On this day · ${esc(pick.date)}</span>
+          <span class="otd-event">${event}</span>
+          <span>${done.answer
+    ? `Bonus answered: <b>${esc(done.answer)}</b>, ${esc(TIER_BY_ID[done.tier]?.name || '')} (${done.points} pts)`
+    : 'Bonus question: no answer this time. A new one tomorrow.'}</span>
+        </span>
+      </div>`
+    : `<button type="button" class="card otd-card" data-action="otd">
+        ${SCROLL_SVG}
+        <span class="otd-text">
+          <span class="eyebrow">On this day · ${esc(pick.date)}</span>
+          <span class="otd-event">${event}</span>
+          <span>Bonus question: ${esc(p.text)}</span>
+        </span>
+        <span class="soon-go" aria-hidden="true">Play</span>
+      </button>`;
+}
+
+async function startOnThisDay() {
+  const pick = otdPick(await loadOnThisDay());
+  if (!pick || store.otd?.[dayNumber()]) return renderHome();
+  await ensureAtlas([pick.prompt]);
+  game = { mode: 'otd', otd: pick, ids: [pick.prompt], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
+  renderPlay();
+}
+
+/** Remember today's bonus answer, keeping a month of them. */
+function recordOnThisDay(result) {
+  store.otd ||= {};
+  store.otd[dayNumber()] = { id: result.id, answer: result.answer, tier: result.tier, points: result.points };
+  for (const d of Object.keys(store.otd)) if (Number(d) < dayNumber() - 30) delete store.otd[d];
+  save();
 }
 
 // ------------------------------------------------------ yesterday's results
@@ -935,7 +1016,8 @@ function renderPlay() {
   journey = null;
   const p = byId.get(game.ids[game.idx]);
   const practice = game.mode === 'practice';
-  const label = practice ? 'Practice round'
+  const otd = game.mode === 'otd' ? game.otd : null;
+  const label = practice ? 'Practice round' : otd ? 'On this day · bonus'
     : `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
   const score = pointsSoFar();
   app.innerHTML = `
@@ -946,6 +1028,11 @@ function renderPlay() {
         <span class="coach-step">Practice round</span>
         <p><b>Name any country in Europe.</b> Famous answers like <em>France</em> score a few points. The fewer players who would think of yours, the farther it travels and the more it scores.</p>
         <button class="btn-link" type="button" data-action="practice-skip">Skip practice</button>
+      </aside>` : ''}
+      ${otd ? `
+      <aside class="coach otd-note enter" aria-label="On this day">
+        <span class="coach-step">On this day · ${esc(otd.date)}</span>
+        <p>${otd.began ? 'Began on this day' : 'On this day'} in ${yearText(otd.year)}: <b>${esc(otd.name)}</b>. Here's a bonus question about it. It doesn't count towards your score or streak.</p>
       </aside>` : ''}
       <article class="card prompt-card enter">
         <div class="prompt-meta">
@@ -1140,6 +1227,7 @@ function endRound(m, how, typed = '') {
   game.guesses = [];
   game.timeLeft = ROUND_SECONDS;
   if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
+  if (game.mode === 'otd') recordOnThisDay(result);
   persist();
   renderReveal(result, p, groups);
 }
@@ -1387,6 +1475,7 @@ function renderReveal(result, p, groups) {
           <div class="result-text">${text}${treasure}</div>
           ${game.mode === 'practice'
     ? `<button class="btn btn-primary" data-action="practice-done">${store.challenge ? 'Play your friend\'s challenge' : 'Start today\'s expedition'} →</button>`
+    : game.mode === 'otd' ? '<button class="btn btn-primary" data-action="home">Back to the map →</button>'
     : `<button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>`}
         </div>
         ${game.mode === 'practice' ? `
@@ -2374,6 +2463,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'yesterday':
       renderYesterday(el.dataset.mode).catch(loadFailed);
+      break;
+    case 'otd':
+      startOnThisDay().catch(loadFailed);
       break;
     case 'blitz':
       renderBlitzSoon();
