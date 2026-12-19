@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
@@ -29,8 +29,8 @@ if (fs.existsSync(path.join(dataDir, 'events.json'))) raw.events = read('events.
 const atlas = buildAtlas(raw);
 
 const prompts = [];
-function add(cat, family, id, text, rule, { hint = '', min = 8, since = null } = {}) {
-  prompts.push({ cat, family, id, text, hint, rule, min, since });
+function add(cat, family, id, text, rule, { hint = '', min = 8, since = null, base = null, of = null } = {}) {
+  prompts.push({ cat, family, id, text, hint, rule, min, since, base, of });
 }
 const slug = (s) => letters(s).slice(0, 24);
 const CONT_LIST = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC'];
@@ -752,6 +752,31 @@ if (raw.history && raw.events) {
   }
 }
 
+// -------------------------------------------------------------------- map
+// Tap-the-map versions of prompts whose answers are all countries: the same
+// rule, answered by tapping a country. They join the dailies on MAP_FROM
+// (one in the main daily, one in the History daily) and Free roam's Map topic.
+// Prompts about spelling and flags stay typed: the map adds nothing to them.
+const MAP_FAMILIES = new Set([
+  'c-continent', 'c-region', 'c-region-more', 'c-borders', 'c-borders-more', 'c-landlocked', 'c-island', 'c-island-regions',
+  'c-language', 'c-language-more', 'c-currency', 'c-currency-name', 'c-groups', 'c-groups-more', 'c-government',
+  'c-size', 'c-size-more', 'c-sports-hosts', 'c-coast', 'c-river-range',
+  'h-part', 'h-part-more', 'h-independence',
+]);
+{
+  const world = read('world.json');
+  // A territory can be tapped only where the map draws it.
+  const tappable = (e) => e.kind === 'country' || (e.kind === 'territory' && world.countries[e.a2]);
+  for (const p of prompts.slice()) {
+    if (!MAP_FAMILIES.has(p.family) || !p.text.startsWith('Name ')) continue;
+    const es = [...answerGroups(atlas, compileRule(p.rule)).values()].map((g) => g.e);
+    if (es.length < 3 || !es.every(tappable)) continue;
+    // Mostly microstates (no outline, only a marker) is no fun to find by tapping.
+    if (es.filter((e) => !world.countries[e.a2]).length > es.length * 0.3) continue;
+    add('map', `m-${p.family}`, `m-${p.id}`, `Tap ${p.text.slice(5)}`, { ...p.rule }, { hint: p.hint, min: 3, since: MAP_FROM, base: p.cat, of: p.id });
+  }
+}
+
 // ------------------------------------------------------------------ count
 const kept = [];
 const dropped = [];
@@ -770,7 +795,7 @@ for (const p of prompts) {
   for (const g of groups.values()) topFame = Math.max(topFame, g.e.fame);
   if (n < p.min) dropped.push(`${p.id}(${n})`);
   else if (!easyEnough(p, topFame)) obscure.push(`${p.id}(${topFame})`);
-  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined });
+  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined, base: p.base || undefined, of: p.of || undefined });
 }
 // Freeze the categories that are already live (see the note at the top).
 const outFile = path.join(dataDir, 'prompts.json');

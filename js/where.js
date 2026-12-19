@@ -26,6 +26,8 @@ export function loadWorld(url) {
 }
 
 export const worldReady = () => !!world;
+/** The loaded world outlines (data/world.json), or null. */
+export const worldData = () => world;
 
 const DATED = new Set(['war', 'battle', 'event', 'pastcountry']);
 const THIS_YEAR = new Date().getFullYear();

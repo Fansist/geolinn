@@ -17,7 +17,18 @@ export const CATEGORIES = {
   us: { label: 'USA' },
   nature: { label: 'Nature' },
   history: { label: 'History' },
+  map: { label: 'Map' },
 };
+
+/**
+ * Tap-the-map prompts (category `map`) are answered by tapping a country.
+ * Each is a version of a typed prompt (`of`), from a geography or history
+ * family (`base`); its family is the typed family's name with `m-` in front.
+ * From MAP_FROM, the main daily and the History daily each have one.
+ */
+export const MAP_FROM = 7; // Monday, 21 December 2026
+/** The typed family a family stands for: a map family counts as its typed one. */
+const baseFamily = (name) => (name.startsWith('m-') ? name.slice(2) : name);
 
 const KIND_LABELS = {
   country: 'country', territory: 'territory', state: 'US state', city: 'city', river: 'river', lake: 'lake',
@@ -662,6 +673,7 @@ export const LAUNCH = Date.UTC(2026, 11, 15);
 export const DAILY_PLANS = [
   { from: 1, plan: ['cities', 'nature', 'countries', 'us', 'cities', 'nature', 'countries'] },
   { from: 3, plan: ['cities', 'nature', 'countries', 'us', 'history', 'nature', 'countries'] },
+  { from: MAP_FROM, plan: ['cities', 'nature', 'countries', 'us', 'history', 'nature', 'map'] },
 ];
 export const dailyPlan = (day) => DAILY_PLANS.filter((p) => p.from <= day).at(-1).plan;
 export const PROMPTS_PER_GAME = DAILY_PLANS[0].plan.length;
@@ -770,7 +782,8 @@ export function dailyPrompts(prompts, day) {
     for (const cat of new Set(DAILY_PLANS.flatMap((p) => p.plan))) {
       const fams = new Map();
       for (const p of prompts) {
-        if (p.cat !== cat) continue;
+        // The main daily's map prompt is a geography one; history ones are the History daily's.
+        if (p.cat !== cat || (cat === 'map' && p.base === 'history')) continue;
         if (!fams.has(p.family)) fams.set(p.family, []);
         fams.get(p.family).push(p);
       }
@@ -816,11 +829,12 @@ export function dailyPrompts(prompts, day) {
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {
-        if (usedFams.has(f.name) || f.since > n || !liveSize(f.members, n)) continue;
+        // Never a map prompt and a typed one from the same family on one day.
+        if (usedFams.has(baseFamily(f.name)) || f.since > n || !liveSize(f.members, n)) continue;
         if (!best || f.pass < best.pass) best = f;
       }
       if (!best) continue;
-      usedFams.add(best.name);
+      usedFams.add(baseFamily(best.name));
       best.pass += 1 / (Math.pow(liveSize(best.members, n), 0.6) * familyBias(best.name, n));
       picks.push(n >= DAILY_FRESH_FROM ? nextFresh(best, n, lastSeenBefore(prompts, n)) : nextLive(best, n));
     }
@@ -839,6 +853,9 @@ export const HISTORY_DAILY_FROM = 3;
 // Every family that existed when it began (start days up to 4) is in from day one.
 const HISTORY_DAILY_BASE = 4;
 const HISTORY_SLOTS = ['people', 'people', 'lost', 'places', 'battles', 'wars', 'events'];
+// From MAP_FROM, the second people slot is a tap-the-map prompt.
+const HISTORY_SLOTS_MAP = ['people', 'map', 'lost', 'places', 'battles', 'wars', 'events'];
+const historySlots = (day) => (day >= MAP_FROM ? HISTORY_SLOTS_MAP : HISTORY_SLOTS);
 const HISTORY_THEME = {
   'h-uspres-era': 'people', 'h-leaders': 'people', 'h-rulers': 'people', 'h-people': 'people',
   'h-lost': 'lost', 'h-lost-era': 'lost', 'h-empire': 'lost', 'h-part': 'lost', 'h-formercap': 'lost',
@@ -868,7 +885,7 @@ export function historyDailyPrompts(prompts, day) {
     const themes = {};
     const fams = new Map();
     for (const p of prompts) {
-      if (p.cat !== 'history') continue;
+      if (p.cat !== 'history' && !(p.cat === 'map' && p.base === 'history')) continue;
       if (!fams.has(p.family)) fams.set(p.family, []);
       fams.get(p.family).push(p);
     }
@@ -883,7 +900,7 @@ export function historyDailyPrompts(prompts, day) {
       // Families from before the History daily began are in from its first
       // day; one added later joins on its own start day.
       const since = Math.max(HISTORY_DAILY_FROM, ...members.map((p) => ((p.since || 1) <= HISTORY_DAILY_BASE ? 1 : p.since)));
-      const theme = HISTORY_THEME[name] || 'events';
+      const theme = members[0].cat === 'map' ? 'map' : HISTORY_THEME[name] || 'events';
       (themes[theme] ||= []).push({ name, members: order, weight, pass: tieBreak / weight, since, uses: 0, joined: false });
     }
     cache = { themes, days: [] };
@@ -901,19 +918,19 @@ export function historyDailyPrompts(prompts, day) {
     }
     const used = new Set();
     const picks = [];
-    for (const theme of HISTORY_SLOTS) {
+    for (const theme of historySlots(n)) {
       const fams = cache.themes[theme];
       if (!fams?.length) continue;
       let best = null;
       for (const f of fams) {
-        if (used.has(f.name) || f.since > n || !liveSize(f.members, n)) continue;
+        if (used.has(baseFamily(f.name)) || f.since > n || !liveSize(f.members, n)) continue;
         // The main daily's history family sits out today, unless it's the only one left.
-        const score = f.pass + (avoid.has(f.name) ? 1e6 : 0);
+        const score = f.pass + (avoid.has(baseFamily(f.name)) ? 1e6 : 0);
         if (!best || score < best.score) best = { f, score };
       }
       if (!best) continue;
       const f = best.f;
-      used.add(f.name);
+      used.add(baseFamily(f.name));
       f.pass += 1 / (f.weight * Math.pow(liveSize(f.members, n) / f.members.length, 0.5));
       picks.push(n >= DAILY_FRESH_FROM ? nextFresh(f, n, lastSeenBefore(prompts, n, true)) : nextLive(f, n));
     }
@@ -983,7 +1000,8 @@ export function freeRoamPick(prompts, cats, count, state, random = Math.random, 
   state.turn = (state.turn || 0) + 1;
   const turn = state.turn;
   const catKey = [...cats].sort().join(',');
-  const pool = prompts.filter((p) => cats.includes(p.cat) && (p.since || 1) <= day && !p.retired);
+  // Map questions are in Free roam before their first daily.
+  const pool = prompts.filter((p) => cats.includes(p.cat) && ((p.since || 1) <= day || p.cat === 'map') && !p.retired);
   const start = state.starts[catKey] || 0;
   const seenAt = (p) => state.seen[p.id] || 0;
   let fresh = pool.filter((p) => seenAt(p) < start || !state.seen[p.id]);

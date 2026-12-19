@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM } from '../js/engine.js';
 import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
@@ -489,10 +489,12 @@ if (prompts.some((p) => p.cat === 'history')) {
   for (let d = HISTORY_DAILY_FROM; d <= 200; d++) {
     const h = historyDailyPrompts(prompts, d);
     assert.equal(h.length, 7, `History daily ${d} has ${h.length} prompts`);
-    assert.ok(h.every((p) => p.cat === 'history'));
-    assert.equal(new Set(h.map((p) => p.family)).size, 7, `History daily ${d} repeats a family`);
+    // History prompts, and from MAP_FROM one tap-the-map version of a history prompt.
+    assert.ok(h.every((p) => p.cat === 'history' || (d >= MAP_FROM && p.cat === 'map' && p.base === 'history')), `History daily ${d}: ${h.map((p) => p.id).join(' ')}`);
+    const fam = (p) => p.family.replace(/^m-/, '');
+    assert.equal(new Set(h.map(fam)).size, 7, `History daily ${d} repeats a family`);
     const main = new Set(dailyPrompts(prompts, d).filter((p) => p.cat === 'history').map((p) => p.family));
-    assert.ok(!h.some((p) => main.has(p.family)), `History daily ${d} shares a family with the main daily`);
+    assert.ok(!h.some((p) => main.has(fam(p))), `History daily ${d} shares a family with the main daily`);
   }
 }
 
@@ -1063,6 +1065,58 @@ if (hasHistory && hasEvents) {
   assert.equal(cleanGroupCode('IO1L00'), null);
   assert.equal(showGroupCode('K7M4QX'), 'K7M-4QX');
   console.log('friend groups: nicknames checked, database rules match');
+}
+
+// Tap-the-map prompts: every answer can be tapped, and the dailies get one each from MAP_FROM.
+{
+  const world = JSON.parse(fs.readFileSync(path.join(root, 'data', 'world.json'), 'utf8'));
+  const maps = prompts.filter((p) => p.cat === 'map');
+  assert.ok(maps.length >= 200, `only ${maps.length} map prompts`);
+  for (const p of maps) {
+    assert.ok(p.text.startsWith('Tap '), `${p.id}: ${p.text}`);
+    assert.equal(p.since, MAP_FROM, `${p.id} starts on day ${p.since}`);
+    const typed = prompts.find((x) => x.id === p.of);
+    assert.ok(typed && ['countries', 'history'].includes(p.base) && typed.cat === p.base, `${p.id}: typed version ${p.of}`);
+    assert.equal(p.family, `m-${typed.family}`, `${p.id} family`);
+    assert.equal(p.text.slice(4), typed.text.slice(5), `${p.id} words differ from ${typed.id}`);
+    for (const g of answerGroups(atlas, compileRule(p.rule)).values()) {
+      const e = g.e;
+      assert.ok(e.kind === 'country' || (e.kind === 'territory' && world.countries[e.a2]), `${p.id}: ${e.name} can't be tapped`);
+    }
+    assert.ok(!p.rule.gem || answerGroups(atlas, compileRule(p.rule)).has(key(p.rule.gem)), `${p.id}: treasure ${p.rule.gem}`);
+  }
+  for (let d = 1; d < MAP_FROM; d++) {
+    assert.ok(!dailyPrompts(prompts, d).some((p) => p.cat === 'map'), `day ${d} has a map prompt`);
+    assert.ok(!historyDailyPrompts(prompts, d).some((p) => p.cat === 'map'), `History day ${d} has a map prompt`);
+  }
+  const base = (f) => f.replace(/^m-/, '');
+  for (let d = MAP_FROM; d < MAP_FROM + 90; d++) {
+    const main = dailyPrompts(prompts, d);
+    const hist = historyDailyPrompts(prompts, d);
+    const mm = main.filter((p) => p.cat === 'map');
+    const hm = hist.filter((p) => p.cat === 'map');
+    assert.equal(mm.length, 1, `day ${d}: ${mm.length} map prompts in the main daily`);
+    assert.equal(hm.length, 1, `day ${d}: ${hm.length} map prompts in the History daily`);
+    assert.notEqual(mm[0].base, 'history', `day ${d}: the main daily's map prompt is a history one`);
+    assert.equal(hm[0].base, 'history', `day ${d}: the History daily's map prompt is ${hm[0].id}`);
+    for (const list of [main, hist]) {
+      const fams = list.map((p) => base(p.family));
+      assert.equal(new Set(fams).size, fams.length, `day ${d}: a family twice (${fams.join(' ')})`);
+    }
+    assert.equal(main.length, 7);
+    assert.equal(hist.length, 7);
+    assert.ok(!themeDailyPrompts(prompts, d).some((p) => p.cat === 'map'), `themed day ${d} has a map prompt`);
+  }
+  // Free roam offers map prompts before their first daily.
+  const dealt = freeRoamPick(prompts, ['map'], 7, {}, rng(5), MAP_FROM - 2);
+  assert.equal(dealt.length, 7);
+  assert.ok(dealt.every((p) => p.cat === 'map'));
+  // A tapped country is checked against the same rule as a typed one.
+  const border = prompts.find((p) => p.id === 'm-c-border2-ARM');
+  assert.ok(border, 'm-c-border2-ARM');
+  assert.ok(compileRule(border.rule).test(atlas.countryBy2.get('GE')), 'Georgia borders Armenia');
+  assert.ok(!compileRule(border.rule).test(atlas.countryBy2.get('RU')), 'Russia does not border Armenia');
+  console.log(`map prompts: ${maps.length}, one in each daily from day ${MAP_FROM}`);
 }
 
 // Timing of a heavy prompt.

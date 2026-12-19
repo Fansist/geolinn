@@ -16,7 +16,9 @@ import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGr
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
-import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
+import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
+import { tapMap } from './tapmap.js';
+import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
@@ -25,8 +27,12 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '11';
+const DATA_VERSION = '12';
 const ROUND_SECONDS = 30;
+// A map question gets 10 seconds more, for zooming in on small countries.
+const MAP_EXTRA = 10;
+const isMapPrompt = (p) => p?.cat === 'map';
+const roundTotal = (p) => ROUND_SECONDS + (isMapPrompt(p) ? MAP_EXTRA : 0);
 const ALL_CATS = Object.keys(CATEGORIES);
 
 const CAT_ICONS = {
@@ -35,6 +41,7 @@ const CAT_ICONS = {
   us: '<path d="m12 3.5 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8L8 13.5l-4.3-4 5.8-.7z"/>',
   nature: '<path d="m2.5 20 6.5-12 4 7 3-4.5 5.5 9.5z"/>',
   history: '<path d="M3.5 20.5h17M5 17.5h14M6.5 17.5v-7M10.2 17.5v-7M13.8 17.5v-7M17.5 17.5v-7M4 10.5h16L12 4.5z"/>',
+  map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/>',
 };
 
 // --------------------------------------------------------------- helpers
@@ -204,7 +211,7 @@ function filesFor(list) {
   for (const p of list) {
     if (!p) continue;
     // History prompts lean on history tags of countries and cities too.
-    if (p.cat === 'history') need.add('history');
+    if (p.cat === 'history' || p.base === 'history') need.add('history');
     for (const k of p.rule.kinds) if (FILE_OF_KIND[k]) need.add(FILE_OF_KIND[k]);
   }
   return need;
@@ -235,7 +242,13 @@ function loadingHtml(text) {
 
 /** Make sure the atlas holds everything these prompts need (ids or prompts). */
 async function ensureAtlas(list) {
-  const need = filesFor(list.map((x) => (typeof x === 'string' ? byId.get(x) : x)));
+  const prompts = list.map((x) => (typeof x === 'string' ? byId.get(x) : x));
+  // Map questions are answered on the world map: have it ready.
+  if (prompts.some(isMapPrompt) && !worldReady()) {
+    app.innerHTML = loadingHtml('Unfolding the map…');
+    await loadWorld(worldUrl()).catch(() => {});
+  }
+  const need = filesFor(prompts);
   if ([...need].every((f) => atlasParts.has(f))) return;
   const missing = [...need].filter((f) => !raw[f]);
   app.innerHTML = loadingHtml(missing.length ? 'Unfolding the map…' : 'Plotting the route…');
@@ -509,7 +522,7 @@ async function startPractice() {
 /** Copy the live game fields back into the stored daily record. */
 function persist() {
   if (!isDaily(game?.mode)) return;
-  Object.assign(game.state, { ids: game.ids, idx: game.idx, results: game.results, guesses: game.guesses, timeLeft: game.timeLeft });
+  Object.assign(game.state, { ids: game.ids, idx: game.idx, results: game.results, guesses: game.guesses, timeLeft: game.timeLeft, extended: game.extended || undefined });
   save();
 }
 
@@ -546,12 +559,12 @@ function dailyCardHtml(mode) {
   const saved = store[mode][day];
   const ids = dailyIds(day, mode);
   const done = saved && saved.idx >= saved.ids.length;
-  const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.timeLeft < ROUND_SECONDS);
+  const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.extended || saved.timeLeft < ROUND_SECONDS);
   const hist = mode === 'hdaily';
   const themed = mode === 'tdaily';
   const theme = themed ? themeDailyLabel(day) : null;
   const stops = ids.map((id) => byId.get(id))
-    .map((p) => `<span class="stop">${esc(hist ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
+    .map((p) => `<span class="stop">${esc(hist && p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
   const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const btn = hist ? 'btn-hist' : 'btn-primary';
   let body;
@@ -591,6 +604,7 @@ function dailyCardHtml(mode) {
 function renderHome() {
   stopTimer();
   stopCountdown();
+  dropMap();
   game = null;
   const day = dayNumber();
   const streak = currentStreak();
@@ -1357,11 +1371,19 @@ function placeholderFor(p) {
   return 'Type a place…';
 }
 
-function renderPlay() {
+function renderPlay(keepScroll = false) {
   stopCountdown();
   stopTimer();
+  dropMap();
   journey = null;
   const p = byId.get(game.ids[game.idx]);
+  const onMap = isMapPrompt(p) && worldReady();
+  // A map question's clock starts 10 seconds higher (once, even if the page is reloaded).
+  if (onMap && !game.extended && game.timeLeft >= ROUND_SECONDS - 0.01) {
+    game.timeLeft = roundTotal(p);
+    game.extended = true;
+  }
+  const total = onMap ? roundTotal(p) : ROUND_SECONDS;
   const practice = game.mode === 'practice';
   const otd = game.mode === 'otd' ? game.otd : null;
   const label = practice ? 'Practice round' : otd ? 'On this day · bonus'
@@ -1395,12 +1417,13 @@ function renderPlay() {
             <div class="route-pin" id="route-pin"></div>
           </div>
           <div class="timer-row"><span id="timer-label">Time left</span><span class="secs" id="secs">${Math.ceil(game.timeLeft)} s</span></div>
+          ${onMap ? mapRoundHtml() : `
           <form class="guess-form" id="guess-form" autocomplete="off">
             <label class="sr-only" for="guess">Your answer</label>
             <input class="guess-input" id="guess" name="guess" type="text" placeholder="${placeholderFor(p)}"
               autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60">
             <button class="btn btn-primary" type="submit">Go</button>
-          </form>
+          </form>`}
           <p class="feedback" id="feedback" aria-live="polite"></p>
           <ul class="tried" id="tried" aria-label="Answers that didn't count">${game.guesses.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
           <div class="play-foot">
@@ -1409,17 +1432,22 @@ function renderPlay() {
         </div>
       </article>
     </section>`;
-  const input = $('#guess');
-  input.focus({ preventScroll: true });
-  $('#guess-form').addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    onGuess(input.value);
-  });
+  // Start at the top (after an answer, next() scrolls up smoothly instead).
+  if (!keepScroll) window.scrollTo({ top: 0 });
+  if (onMap) mountMap(p);
+  else {
+    const input = $('#guess');
+    input.focus({ preventScroll: true });
+    $('#guess-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      onGuess(input.value);
+    });
+  }
   liveRound = true;
   // A fresh prompt gets a few seconds to read it before the clock runs. Answers
   // typed during the count still count.
-  if (game.timeLeft >= ROUND_SECONDS - 0.01) runCountdown(() => startTimer(game.timeLeft));
-  else startTimer(game.timeLeft);
+  if (game.timeLeft >= total - 0.01) runCountdown(() => startTimer(game.timeLeft, total), total);
+  else startTimer(game.timeLeft, total);
   // Fetch other players' answers for this and the coming prompts (kept for a minute).
   loadCounts(game.ids.slice(game.idx));
   // Work out every valid answer while the player thinks, so the reveal is instant.
@@ -1428,7 +1456,7 @@ function renderPlay() {
   }, 120);
 }
 
-function runCountdown(then) {
+function runCountdown(then, total = ROUND_SECONDS) {
   let n = 3;
   const label = $('#timer-label');
   const secs = $('#secs');
@@ -1444,7 +1472,7 @@ function runCountdown(then) {
       return;
     }
     label.textContent = `Clock starts in ${n}`;
-    secs.textContent = `${ROUND_SECONDS} s`;
+    secs.textContent = `${total} s`;
     sfx.countdown(n);
     n -= 1;
     countTimer = setTimeout(step, 800);
@@ -1452,9 +1480,9 @@ function runCountdown(then) {
   step();
 }
 
-function startTimer(seconds) {
+function startTimer(seconds, totalSeconds = ROUND_SECONDS) {
   stopTimer();
-  const total = ROUND_SECONDS * 1000;
+  const total = totalSeconds * 1000;
   const end = performance.now() + seconds * 1000;
   roundDeadline = end;
   const route = $('#route');
@@ -1484,6 +1512,121 @@ function startTimer(seconds) {
     timer = requestAnimationFrame(tick);
   };
   timer = requestAnimationFrame(tick);
+}
+
+// ------------------------------------------------------------ map rounds
+
+let tapCtl = null; // the live map of a map question
+let mapPlaceList = null;
+
+function dropMap() {
+  tapCtl?.destroy();
+  tapCtl = null;
+}
+
+/** Everything the map can pick: every country, and the territories it draws. */
+function mapPlaces() {
+  if (mapPlaceList) return mapPlaceList;
+  const world = worldData();
+  mapPlaceList = [...atlas.countryBy2.values()]
+    .filter((e) => e.kind === 'country' || (e.kind === 'territory' && world.countries[e.a2]))
+    .map((e) => ({ a2: e.a2, name: e.name, lon: e.lon, lat: e.lat }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return mapPlaceList;
+}
+
+/** Open a continent's prompt on that continent (countries only in it, ignoring far-flung islands). */
+function mapStartBox(p) {
+  const cont = p.rule.where?.continent;
+  if (!cont) return null;
+  const world = worldData();
+  let b = null;
+  for (const e of atlas.countryBy2.values()) {
+    if (e.kind !== 'country' || e.conts?.length !== 1 || e.conts[0] !== cont) continue;
+    const x = world.boxes[e.a2];
+    if (!x || x[2] - x[0] > 300) continue;
+    b = b ? [Math.min(b[0], x[0]), Math.min(b[1], x[1]), Math.max(b[2], x[2]), Math.max(b[3], x[3])] : [...x];
+  }
+  return b;
+}
+
+function mapRoundHtml() {
+  const options = mapPlaces().map((c) => `<option value="${c.a2}">${esc(c.name)}</option>`).join('');
+  return `
+          <div class="tm-wrap">
+            <div class="tm-frame">
+              <div class="tm-host" id="tm-host"></div>
+              <div class="tm-bar">
+                <p class="tm-picked" id="tm-picked" aria-live="polite">Tap a country to pick it</p>
+                <button class="btn btn-primary" id="tm-dig" type="button" data-action="map-dig" disabled>Dig here</button>
+              </div>
+            </div>
+            <p class="tm-help">Drag to move. Pinch, scroll or use + and − to zoom. Tiny countries have a ring.</p>
+            <details class="tm-list">
+              <summary>Choose from a list instead</summary>
+              <label class="sr-only" for="tm-select">Country</label>
+              <select id="tm-select"><option value="">Choose a country…</option>${options}</select>
+            </details>
+          </div>`;
+}
+
+function mountMap(p) {
+  // As tall as the screen allows under the prompt, so Dig here stays in view.
+  const frame = $('.tm-frame');
+  const top = frame.getBoundingClientRect().top + window.scrollY;
+  frame.style.height = `${Math.round(Math.min(480, Math.max(260, window.innerHeight - top - 12)))}px`;
+  const host = $('#tm-host');
+  tapCtl = tapMap(host, { world: worldData(), places: mapPlaces(), project, start: mapStartBox(p), onPick: mapPicked });
+  // A reloaded round shows the countries already tried.
+  for (const g of game.guesses) {
+    const c = mapPlaces().find((x) => key(x.name) === key(g));
+    if (c) tapCtl.markWrong(c.a2);
+  }
+  $('#tm-select').addEventListener('change', (ev) => {
+    if (ev.target.value) tapCtl?.choose(ev.target.value);
+  });
+}
+
+function mapPicked(a2) {
+  const c = mapPlaces().find((x) => x.a2 === a2);
+  const tried = game.guesses.some((g) => key(g) === key(c.name));
+  $('#tm-picked').innerHTML = tried ? `<b>${esc(c.name)}</b> · already tried` : `<b>${esc(c.name)}</b>`;
+  $('#tm-dig').disabled = tried;
+  const sel = $('#tm-select');
+  if (sel && sel.value !== a2) sel.value = a2;
+}
+
+function onMapDig() {
+  const a2 = tapCtl?.picked;
+  if (!a2 || !liveRound) return;
+  if (roundDeadline !== null && performance.now() >= roundDeadline) {
+    endRound(null, 'time');
+    return;
+  }
+  const p = byId.get(game.ids[game.idx]);
+  const e = atlas.countryBy2.get(a2);
+  if (!e || game.guesses.some((g) => key(g) === key(e.name))) return;
+  if (ruleFor(p).test(e)) {
+    endRound({ status: 'correct', e, via: 'map' }, 'answer', e.name);
+    return;
+  }
+  game.guesses.push(e.name);
+  persist();
+  let msg = e.kind === 'territory' ? `${e.name} is a territory, not an independent country.` : `${e.name} doesn't fit. Try another country.`;
+  const note = (WRONG_NOTES[p.id] || WRONG_NOTES[p.of])?.[e.k ?? key(e.name)];
+  if (note) msg += ` ${note}`;
+  const feedback = $('#feedback');
+  feedback.textContent = msg;
+  feedback.className = 'feedback bad';
+  $('#tried').insertAdjacentHTML('beforeend', `<li>${esc(e.name)}</li>`);
+  tapCtl.markWrong(a2);
+  $('#tm-picked').textContent = 'Tap another country';
+  $('#tm-dig').disabled = true;
+  const frame = $('.tm-frame');
+  frame.classList.remove('shake');
+  void frame.offsetWidth;
+  frame.classList.add('shake');
+  sfx.wrong();
 }
 
 // Well-known traps, explained when someone falls in.
@@ -1547,6 +1690,7 @@ function endRound(m, how, typed = '') {
   if (!liveRound) return;
   liveRound = false;
   stopTimer();
+  dropMap();
   const p = byId.get(game.ids[game.idx]);
   const rule = ruleFor(p);
   // Scored against everyone who answered before you; then your answer joins the count.
@@ -1573,6 +1717,7 @@ function endRound(m, how, typed = '') {
   game.idx += 1;
   game.guesses = [];
   game.timeLeft = ROUND_SECONDS;
+  delete game.extended;
   if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
   if (game.mode === 'otd') recordOnThisDay(result);
   persist();
@@ -1904,7 +2049,7 @@ function next() {
   }
   if (performance.now() - revealAt < 250) return; // a held Enter key shouldn't skip the reveal
   if (game.idx >= game.ids.length) renderSummary(true);
-  else renderPlay();
+  else renderPlay(true);
   window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
@@ -2792,6 +2937,9 @@ document.addEventListener('click', (ev) => {
       break;
     case 'giveup':
       if (liveRound) endRound(null, 'gaveup');
+      break;
+    case 'map-dig':
+      onMapDig();
       break;
     case 'practise-topic':
       if (CATEGORIES[el.dataset.topic]) {

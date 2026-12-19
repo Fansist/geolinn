@@ -5930,3 +5930,196 @@ button.friends-card:active {
     display: none;
   }
 }
+
+/* ---------------------------------------------------- tap-the-map rounds */
+
+.tm-wrap {
+  margin-top: 16px;
+}
+
+.tm-frame {
+  position: relative;
+  /* The game sets the height to fit the screen; this is the fallback. */
+  height: clamp(270px, calc(100svh - 380px), 480px);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--sea-tint) 70%, var(--card));
+}
+
+.tm-host {
+  position: absolute;
+  inset: 0;
+}
+
+.tm-frame.shake {
+  animation: shake 0.35s;
+}
+
+.tm-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+}
+
+.tm-svg:active {
+  cursor: grabbing;
+}
+
+.tm-sea {
+  fill: transparent;
+}
+
+.tm-c {
+  fill: color-mix(in srgb, var(--paper-2) 85%, var(--card));
+  stroke: color-mix(in srgb, var(--map-ink) 45%, transparent);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.12s;
+}
+
+@media (hover: hover) {
+  .tm-c:hover {
+    fill: color-mix(in srgb, var(--sea) 16%, var(--paper-2));
+  }
+}
+
+.tm-m {
+  fill: color-mix(in srgb, var(--paper-2) 60%, transparent);
+  stroke: color-mix(in srgb, var(--map-ink) 60%, transparent);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.tm-c.no,
+.tm-m.no {
+  fill: color-mix(in srgb, var(--accent) 22%, var(--paper-2));
+  stroke: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.tm-c.sel,
+.tm-m.sel {
+  fill: var(--sea);
+  stroke: var(--sea-deep);
+  stroke-width: 1.6;
+}
+
+.tm-zoom {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tm-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  cursor: pointer;
+}
+
+.tm-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.tm-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tm-btn:focus-visible {
+  outline: 2px solid var(--sea);
+  outline-offset: 2px;
+}
+
+.tm-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
+}
+
+.tm-picked {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.25;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.tm-picked b {
+  color: var(--ink);
+}
+
+.tm-bar .btn {
+  height: 46px;
+  border-radius: 11px;
+  padding: 0 20px;
+  flex: none;
+}
+
+.tm-help {
+  margin: 8px 2px 0;
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+}
+
+.tm-list {
+  margin-top: 6px;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.tm-list summary {
+  cursor: pointer;
+  padding: 6px 2px;
+  width: fit-content;
+}
+
+.tm-list select {
+  width: 100%;
+  margin-top: 4px;
+  height: 44px;
+  padding: 0 10px;
+  font: 500 1rem var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-frame.shake {
+    animation: none;
+  }
+}

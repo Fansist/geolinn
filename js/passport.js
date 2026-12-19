@@ -5,6 +5,8 @@ import { CONTINENTS } from './engine.js';
 
 const LIVED = ['AF', 'AS', 'EU', 'NA', 'SA', 'OC']; // the six inhabited continents
 export const TOPICS = ['countries', 'cities', 'us', 'nature', 'history'];
+// Strengths and weak spots also count map questions as a topic of their own.
+const PERF_TOPICS = [...TOPICS, 'map'];
 const DATED = new Set(['war', 'battle', 'event', 'pastcountry']);
 
 export function emptyPassport() {
@@ -57,7 +59,7 @@ export function strengths(pp) {
     const n = perf[`${prefix}:${id}:n`] || 0;
     return { id, n, avg: n ? (perf[`${prefix}:${id}:p`] || 0) / n : 0 };
   });
-  const topics = rows('t', TOPICS);
+  const topics = rows('t', PERF_TOPICS);
   const regions = rows('c', ['EU', 'AS', 'AF', 'NA', 'SA', 'OC']);
   const pick = (list) => {
     const ok = list.filter((r) => r.n >= PERF_MIN).sort((a, b) => b.avg - a.avg);
@@ -187,7 +189,7 @@ function collections(s, totals) {
  * The passport page. `mapHtml` draws the reached countries (empty if the
  * world map has not loaded yet); `totals.countries` is how many countries exist.
  */
-const TOPIC_LABEL = { countries: 'Countries', cities: 'Cities', us: 'USA', nature: 'Nature', history: 'History' };
+const TOPIC_LABEL = { countries: 'Countries', cities: 'Cities', us: 'USA', nature: 'Nature', history: 'History', map: 'Map' };
 
 function perfRowsHtml(list, label, best, worst) {
   return list.map((r) => {
