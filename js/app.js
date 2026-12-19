@@ -472,6 +472,35 @@ async function startFree(cats) {
   renderPlay();
 }
 
+// A new player's first prompt: one easy question that teaches the scoring as it's played.
+const PRACTICE_ID = 'c-cont-EU';
+const PRACTICE_KEY = 'geolinn:seen-help';
+
+function isNewPlayer() {
+  if (store.stats.played || Object.keys(store.daily).length || store.hstats.played || store.tstats.played) return false;
+  try {
+    return !localStorage.getItem(PRACTICE_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function markPracticed() {
+  try {
+    localStorage.setItem(PRACTICE_KEY, '1');
+  } catch {
+    /* private mode */
+  }
+}
+
+async function startPractice() {
+  if (!byId.has(PRACTICE_ID)) return renderHome();
+  markPracticed();
+  await ensureAtlas([PRACTICE_ID]);
+  game = { mode: 'practice', ids: [PRACTICE_ID], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
+  renderPlay();
+}
+
 /** Copy the live game fields back into the stored daily record. */
 function persist() {
   if (!isDaily(game?.mode)) return;
@@ -578,6 +607,16 @@ function renderHome() {
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
       ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
 
+      <button type="button" class="card soon-card" data-action="blitz">
+        ${STOPWATCH_SVG}
+        <span class="soon-text">
+          <span class="eyebrow">Coming soon</span>
+          <b>Blitz</b>
+          <span>Name as many as you can in 60 seconds.</span>
+        </span>
+        <span class="soon-go" aria-hidden="true">Take a look</span>
+      </button>
+
       <div class="section-title"><h2>Free roam</h2><span class="eyebrow">Unlimited</span></div>
       <article class="card free-card">
         <p>Seven random prompts from the topics you pick. Doesn't affect your logbook.</p>
@@ -596,6 +635,51 @@ function renderHome() {
       <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
+}
+
+const STOPWATCH_SVG = `
+  <svg class="stopwatch" viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="26" y="4" width="12" height="6" rx="2" />
+    <path d="M32 10v5M47 16l4-4" />
+    <circle cx="32" cy="38" r="22" />
+    <path class="sw-face" d="M32 38 32 22" />
+    <path class="sw-sweep" d="M32 38 L32 16 A22 22 0 0 1 52.4 30 Z" />
+  </svg>`;
+
+/** Blitz isn't built yet: a preview of how it will play. */
+function renderBlitzSoon() {
+  stopTimer();
+  stopCountdown();
+  game = null;
+  const finds = [['Kenya', 10, 'path'], ['Nigeria', 10, 'path'], ['Madagascar', 25, 'trod'], ['Djibouti', 50, 'scenic'], ['Eswatini', 75, 'remote'], ['Comoros', 100, 'uncharted']];
+  app.innerHTML = `
+    <section class="screen blitz-soon">
+      <button class="btn-link back-link" data-action="home">← Back to the expedition</button>
+      <div class="hero">
+        <span class="eyebrow">Coming soon</span>
+        <h1>Blitz</h1>
+        <p>One prompt, sixty seconds, as many answers as you can type. Every answer that fits adds points, and the rare ones add the most.</p>
+      </div>
+      <article class="card blitz-preview" aria-label="A preview of a Blitz round">
+        <div class="blitz-top">
+          <span class="cat-tag">${catIcon('countries')}Countries</span>
+          <span class="blitz-clock">${STOPWATCH_SVG}<b>0:42</b></span>
+        </div>
+        <h2 class="prompt-text">Name a country in Africa</h2>
+        <div class="blitz-input" aria-hidden="true"><span>Malaw</span><i></i></div>
+        <ul class="blitz-finds">${finds.map(([name, pts, tier], i) => `
+          <li style="--i:${i}" data-tier="${tier}">${tierIcon(tier, 'tinted')}<span>${esc(name)}</span><b>+${pts}</b></li>`).join('')}
+        </ul>
+        <div class="blitz-total"><span>6 answers</span><b>270 points</b></div>
+      </article>
+      <ul class="blitz-points">
+        <li><b>Keep typing.</b> No waiting between answers: each one that fits drops into your haul.</li>
+        <li><b>Rare still wins.</b> Ten famous answers can lose to three that nobody else thought of.</li>
+        <li><b>Beat your best.</b> A new prompt every round, with a high score to chase.</li>
+      </ul>
+      <p class="meta">We're still building it. Until then, today's dailies and Free roam are waiting.</p>
+      <button class="btn btn-primary" data-action="home">Back to the expedition</button>
+    </section>`;
 }
 
 /** Everything in the atlas once loaded, counted from the files without building it. */
@@ -670,11 +754,19 @@ function renderPlay() {
   stopTimer();
   journey = null;
   const p = byId.get(game.ids[game.idx]);
-  const label = `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
+  const practice = game.mode === 'practice';
+  const label = practice ? 'Practice round'
+    : `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
   const score = pointsSoFar();
   app.innerHTML = `
     <section class="screen play">
       ${hudHtml(score * KM_PER_POINT, score, label)}
+      ${practice ? `
+      <aside class="coach enter" aria-label="How to play">
+        <span class="coach-step">Practice round</span>
+        <p><b>Name any country in Europe.</b> Famous answers like <em>France</em> score a few points. The fewer players who would think of yours, the farther it travels and the more it scores.</p>
+        <button class="btn-link" type="button" data-action="practice-skip">Skip practice</button>
+      </aside>` : ''}
       <article class="card prompt-card enter">
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
@@ -1004,6 +1096,8 @@ function fillWhere(result, p, groups, sm, tier) {
 
 function renderReveal(result, p, groups) {
   const tier = tierOfResult(result);
+  // The practice coach has done its job once the answer is in.
+  document.querySelector('.coach:not(.coach-after)')?.remove();
   const sm = summarize(atlas, ruleFor(p), groups, result.answer ? key(result.answer) : null);
   const last = game.idx >= game.ids.length;
   const topShare = sm.top[0]?.share || 1;
@@ -1053,8 +1147,16 @@ function renderReveal(result, p, groups) {
       <div class="reveal-body" id="reveal-body" hidden>
         <div class="result-head">
           <div class="result-text">${text}${treasure}</div>
-          <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>
+          ${game.mode === 'practice'
+    ? `<button class="btn btn-primary" data-action="practice-done">${store.challenge ? 'Play your friend\'s challenge' : 'Start today\'s expedition'} →</button>`
+    : `<button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Onward'} →</button>`}
         </div>
+        ${game.mode === 'practice' ? `
+        <aside class="coach coach-after">
+          <span class="coach-step">That's the game</span>
+          <p>Every day brings <b>7 prompts</b> like this one, <b>30 seconds</b> each. Each point carries you 10 km on the day's expedition, and every prompt hides one buried treasure worth 150 points.</p>
+          <button class="btn-link" type="button" data-action="help">How scoring works</button> · <button class="btn-link" type="button" data-action="home">Look around first</button>
+        </aside>` : ''}
         <div class="where" id="where"></div>
         <div class="columns">
           <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
@@ -1102,7 +1204,7 @@ function renderReveal(result, p, groups) {
     const scoreEl = $('#hud-score');
     if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
     revealAt = performance.now();
-    $('[data-action="next"]').focus({ preventScroll: true });
+    $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
   });
 }
 
@@ -2015,6 +2117,19 @@ document.addEventListener('click', (ev) => {
     case 'giveup':
       if (liveRound) endRound(null, 'gaveup');
       break;
+    case 'practice-skip':
+      liveRound = false;
+      renderHome();
+      break;
+    case 'practice-done':
+      if (journey) journey.skip();
+      else if (store.challenge) startChallenge().catch(loadFailed);
+      else startDaily().catch(loadFailed);
+      break;
+    case 'blitz':
+      renderBlitzSoon();
+      window.scrollTo({ top: 0 });
+      break;
     case 'sound':
       toggleSound();
       break;
@@ -2302,18 +2417,11 @@ function loadFailed(err) {
     await loadData();
     readChallengeLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
-    renderHome();
+    if (isNewPlayer()) await startPractice().catch(() => renderHome());
+    else renderHome();
     prefetchRest();
     flushScores();
     if (savedCode()) syncNow();
-    if (!store.stats.played && !Object.keys(store.daily).length && !localStorage.getItem('geolinn:seen-help')) {
-      try {
-        localStorage.setItem('geolinn:seen-help', '1');
-      } catch {
-        /* ignore */
-      }
-      openHelp();
-    }
   } catch (err) {
     loadFailed(err);
     app.querySelector('[data-action="home"]')?.setAttribute('onclick', 'location.reload()');

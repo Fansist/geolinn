@@ -4813,3 +4813,294 @@ dialog.dlg-all {
     color: #1a0f0b;
   }
 }
+
+/* ------------------------------------------------------ practice round */
+
+.coach {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 14px 16px 12px 18px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--sea-tint) 70%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
+  color: var(--ink);
+}
+
+.coach::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--sea);
+}
+
+.coach p {
+  margin: 4px 0 6px;
+  line-height: 1.5;
+}
+
+.coach .btn-link {
+  padding: 4px 0;
+  font-size: 0.88rem;
+}
+
+.coach-step {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sea);
+}
+
+.coach-after {
+  margin: 4px 0 18px;
+}
+
+/* ------------------------------------------------------ blitz: coming soon */
+
+.soon-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  border-style: dashed;
+  transition: transform 0.15s var(--ease), border-color 0.15s;
+}
+
+.soon-card:hover {
+  border-color: var(--accent);
+}
+
+.soon-card:active {
+  transform: scale(0.99);
+}
+
+.soon-card .stopwatch {
+  width: 44px;
+  height: 44px;
+}
+
+.soon-text {
+  display: grid;
+  gap: 1px;
+}
+
+.soon-text b {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 650;
+}
+
+.soon-text > span:last-child {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.soon-go {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .soon-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .soon-go {
+    display: none;
+  }
+}
+
+.stopwatch {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stopwatch rect {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.stopwatch .sw-sweep {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  stroke: none;
+  transform-origin: 32px 38px;
+  animation: sweep 6s linear infinite;
+}
+
+.stopwatch .sw-face {
+  stroke: var(--ink);
+  transform-origin: 32px 38px;
+  animation: sweep 6s linear infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stopwatch .sw-sweep,
+  .stopwatch .sw-face {
+    animation: none;
+  }
+}
+
+.blitz-soon .back-link {
+  margin: 4px 0 2px;
+}
+
+.blitz-soon .hero h1 {
+  margin-top: 6px;
+}
+
+.blitz-preview {
+  padding: 18px 18px 16px;
+  margin: 0 0 18px;
+}
+
+.blitz-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.blitz-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+}
+
+.blitz-clock .stopwatch {
+  width: 26px;
+  height: 26px;
+}
+
+.blitz-preview .prompt-text {
+  margin: 10px 0 12px;
+}
+
+.blitz-input {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--sea);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 1.05rem;
+}
+
+.blitz-input i {
+  width: 2px;
+  height: 22px;
+  margin-left: 2px;
+  background: var(--sea);
+  animation: caret 1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.blitz-finds {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.blitz-finds li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tier, var(--t1)) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--tier, var(--t1)) 45%, var(--line));
+  font-weight: 600;
+  animation: pop-in 0.45s var(--ease) both;
+  animation-delay: calc(var(--i) * 0.35s + 0.2s);
+}
+
+.blitz-finds li svg {
+  width: 20px;
+  height: 20px;
+}
+
+.blitz-finds li b {
+  color: var(--tier, var(--t1));
+  font-variant-numeric: tabular-nums;
+}
+
+.blitz-finds [data-tier='path'] { --tier: var(--t1); }
+.blitz-finds [data-tier='trod'] { --tier: var(--t2); }
+.blitz-finds [data-tier='scenic'] { --tier: var(--t3); }
+.blitz-finds [data-tier='remote'] { --tier: var(--t4); }
+.blitz-finds [data-tier='uncharted'] { --tier: var(--t5); }
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blitz-finds li,
+  .blitz-input i {
+    animation: none;
+  }
+}
+
+.blitz-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-soft);
+}
+
+.blitz-total b {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+.blitz-points {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+
+.blitz-points li + li {
+  margin-top: 6px;
+}
+
+.blitz-soon > .meta {
+  color: var(--ink-soft);
+}
