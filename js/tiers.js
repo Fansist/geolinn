@@ -2,6 +2,7 @@
 // shared by the engine (scoring) and the app (animation and text).
 
 import { key } from './text.js';
+import { fmtNum, t } from './i18n.js';
 
 /** Kilometres travelled per point. A perfect day is 7 × 100 points = 7,000 km. */
 export const KM_PER_POINT = 10;
@@ -138,4 +139,4 @@ export function rankFor(total) {
   return r;
 }
 
-export const fmtKm = (km) => `${Math.round(km).toLocaleString('en-US')} km`;
+export const fmtKm = (km) => `${fmtNum(Math.round(km))} ${t('km')}`;

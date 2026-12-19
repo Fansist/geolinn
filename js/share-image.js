@@ -53,8 +53,10 @@ export async function makeShareImage({ mode, day, distance, tiers }) {
   ctx.fill();
   ctx.stroke();
 
+  const serif = styles.getPropertyValue('--font-display').trim() || 'Fraunces, Georgia, serif';
+  const sans = styles.getPropertyValue('--font-ui').trim() || '"DM Sans", system-ui, sans-serif';
   const text = (label, y, font, fill) => {
-    ctx.font = font;
+    ctx.font = font.replace('Fraunces, Georgia, serif', serif).replace('"DM Sans", system-ui, sans-serif', sans);
     ctx.fillStyle = fill;
     ctx.fillText(label, SIZE / 2, y, 748);
   };

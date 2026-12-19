@@ -22,6 +22,7 @@ import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
+import { initI18n, LANGS, lang, setLang, locale, fmtNum, t } from './i18n.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
@@ -50,7 +51,7 @@ const CAT_ICONS = {
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (n) => Number(n).toLocaleString('en-US');
+const fmt = (n) => fmtNum(n);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -566,7 +567,7 @@ function dailyCardHtml(mode) {
   const theme = themed ? themeDailyLabel(day) : null;
   const stops = ids.map((id) => byId.get(id))
     .map((p) => `<span class="stop">${esc(hist && p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
-  const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const date = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' });
   const btn = hist ? 'btn-hist' : 'btn-primary';
   let body;
   if (done) {
@@ -669,7 +670,6 @@ function renderHome() {
 
 // ------------------------------------------------------------- on this day
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 let otdFile = null;
 
 function loadOnThisDay() {
@@ -685,7 +685,7 @@ function otdPick(file, date = new Date()) {
   const list = (file?.days?.[mmdd] || []).filter((row) => byId.has(row[3]));
   if (!list.length) return null;
   const [name, year, began, prompt] = list[(((date.getFullYear() - 2026) % list.length) + list.length) % list.length];
-  return { name, year, began: !!began, prompt, date: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
+  return { name, year, began: !!began, prompt, date: date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) };
 }
 
 const yearText = (y) => (y < 0 ? `${-y} BC` : String(y));
@@ -1178,8 +1178,8 @@ async function renderYesterday(mode) {
       <div class="hero">
         <span class="eyebrow">${esc(DAILIES[m].title)} #${DAILIES[m].num(dayNumber() - 1)} · how it ended</span>
         <h1>Yesterday's results</h1>
-        <p>${players ? `${plural(players, 'explorer')} played. ` : ''}You scored <b>${total}</b>${found ? ` and dug up ${plural(found, 'treasure')}` : ''}.${rarest && rarest.said <= Math.max(3, rarest.total * 0.02)
-    ? ` Your rarest find was <b>${esc(rarest.name)}</b>: ${rarest.said <= 1 ? 'nobody else said it' : `only ${plural(rarest.said - 1, 'other player')} said it`}.` : ''}</p>
+        <p>${players ? `<span>${plural(players, 'explorer')} played.</span> ` : ''}<span>You scored <b>${total}</b>${found ? ` and dug up ${plural(found, 'treasure')}` : ''}.</span>${rarest && rarest.said <= Math.max(3, rarest.total * 0.02)
+    ? ` <span>Your rarest find was <b>${esc(rarest.name)}</b>: ${rarest.said <= 1 ? 'nobody else said it' : `only ${plural(rarest.said - 1, 'other player')} said it`}.</span>` : ''}</p>
       </div>
       ${tabs}
       <ol class="yday-list">${rows}</ol>
@@ -1359,7 +1359,7 @@ function hudHtml(km, score, label) {
         <span class="eyebrow">${label}</span>
         <div class="legs" aria-hidden="true">${legsHtml()}</div>
       </div>
-      <div class="hud-score"><b id="hud-score">${score}</b><span>points</span></div>
+      <div class="hud-score"><b id="hud-score">${score}</b><span>${t('points')}</span></div>
     </div>`;
 }
 
@@ -1613,9 +1613,9 @@ function onMapDig() {
   }
   game.guesses.push(e.name);
   persist();
-  let msg = e.kind === 'territory' ? `${e.name} is a territory, not an independent country.` : `${e.name} doesn't fit. Try another country.`;
+  let msg = t(e.kind === 'territory' ? '{name} is a territory, not an independent country.' : "{name} doesn't fit. Try another country.", { name: e.name });
   const note = (WRONG_NOTES[p.id] || WRONG_NOTES[p.of])?.[e.k ?? key(e.name)];
-  if (note) msg += ` ${note}`;
+  if (note) msg += ` ${t(note)}`;
   const feedback = $('#feedback');
   feedback.textContent = msg;
   feedback.className = 'feedback bad';
@@ -1667,15 +1667,17 @@ function onGuess(raw) {
   if (m.status === 'wrong') {
     const desc = describe(atlas, m.e);
     const name = m.e.name;
-    if (m.e.kind === 'territory') msg = `${name} is a territory, not an independent country.`;
-    else if (m.via === 'fuzzy') msg = `Read as ${name}, ${withArticle(desc)}. It doesn't fit this one.`;
-    else msg = `${name} is ${withArticle(desc)}. That doesn't fit.`;
+    // English puts an article before the description; translations don't need one.
+    const what = lang === 'en' ? withArticle(desc) : t(desc);
+    if (m.e.kind === 'territory') msg = t('{name} is a territory, not an independent country.', { name });
+    else if (m.via === 'fuzzy') msg = t("Read as {name}, {what}. It doesn't fit this one.", { name, what });
+    else msg = t("{name} is {what}. That doesn't fit.", { name, what });
     const note = WRONG_NOTES[p.id]?.[m.e.k];
-    if (note) msg += ` ${note}`;
+    if (note) msg += ` ${t(note)}`;
   } else if (m.status === 'excluded') {
-    msg = `Geolinn leaves out massacres, genocides, famines and attacks on civilians, so “${guess}” isn't an answer here.`;
+    msg = t("Geolinn leaves out massacres, genocides, famines and attacks on civilians, so “{guess}” isn't an answer here.", { guess });
   } else {
-    msg = `“${guess}” isn't in the atlas. Check the spelling, or it may be too small.`;
+    msg = t("“{guess}” isn't in the atlas. Check the spelling, or it may be too small.", { guess });
   }
   feedback.textContent = msg;
   feedback.className = 'feedback bad';
@@ -1750,7 +1752,7 @@ function stampAnswer(e, p, tier) {
   const fresh = newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
   save();
   if (fresh.length) {
-    setTimeout(() => toast(`New badge in your passport: ${fresh.map((b) => b.name).join(', ')}`), 900);
+    setTimeout(() => toast(`New badge in your passport: ${fresh.map((b) => t(b.name)).join(', ')}`), 900);
   }
 }
 
@@ -2061,10 +2063,10 @@ function shareText() {
   const km = total * KM_PER_POINT;
   const route = game.results.map((r) => r.points).join(' · ');
   const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
-  const title = isDaily(game.mode) ? `${DAILIES[game.mode].share} #${dailyNum()}` : game.mode === 'challenge' ? 'Geolinn challenge' : 'Geolinn free roam';
-  const theme = game.mode === 'tdaily' ? ` · ${themeDailyLabel(game.day)}` : '';
-  const found = gems ? `\nFound ${gems === 1 ? 'the buried treasure' : `${gems} buried treasures`}` : '';
-  return `${title}${theme}: ${total} pts, ${fmtKm(km)}\nRoute: ${route}${found}\nReached ${regionAt(km).name}\n${siteUrl()}`;
+  const title = isDaily(game.mode) ? `${t(DAILIES[game.mode].share)} #${dailyNum()}` : t(game.mode === 'challenge' ? 'Geolinn challenge' : 'Geolinn free roam');
+  const theme = game.mode === 'tdaily' ? ` · ${t(themeDailyLabel(game.day))}` : '';
+  const found = gems ? '\n' + t(gems === 1 ? 'Found the buried treasure' : 'Found {n} buried treasures', { n: gems }) : '';
+  return `${title}${theme}: ${t(`${total} pts`)}, ${fmtKm(km)}\n${t('Route: {route}', { route })}${found}\n${t('Reached {place}', { place: t(regionAt(km).name) })}\n${siteUrl()}`;
 }
 
 const MAX_KM = 7000;
@@ -2088,7 +2090,7 @@ function routeMapHtml(results) {
       ${stops}
       <div class="you"><span>You · ${fmtKm(total * KM_PER_POINT)}</span></div>
     </div>
-    <div class="route-ends"><span>Home</span><span>Edge of the world · 7,000 km</span></div>`;
+    <div class="route-ends"><span>Home</span><span><span>Edge of the world</span> · ${fmtKm(MAX_KM)}</span></div>`;
 }
 
 function logChartHtml(results) {
@@ -2150,7 +2152,7 @@ function renderSummary(fromPlay = false) {
         <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'}</span>
         ${game.mode === 'tdaily' ? `<h2 class="summary-theme">${esc(themeDailyLabel(game.day))}</h2>` : ''}
         <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
-        <div class="sum-km"><b id="sum-km">${animate ? '0 km' : fmtKm(km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
+        <div class="sum-km"><b id="sum-km">${fmtKm(animate ? 0 : km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
         <p class="rank-note">${esc(rank.note)}</p>
         <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
@@ -2234,8 +2236,8 @@ async function share() {
 /** How the share image and video name the round: its expedition and day. */
 function shareRoundLabel() {
   const daily = isDaily(game.mode);
-  const mode = game.mode === 'tdaily' ? DAILIES.tdaily.title + ' · ' + themeDailyLabel(game.day) : daily ? DAILIES[game.mode].title
-    : game.mode === 'challenge' ? 'Challenge' : game.mode === 'practice' ? 'Practice' : 'Free roam';
+  const mode = game.mode === 'tdaily' ? t(DAILIES.tdaily.title) + ' · ' + t(themeDailyLabel(game.day)) : t(daily ? DAILIES[game.mode].title
+    : game.mode === 'challenge' ? 'Challenge' : game.mode === 'practice' ? 'Practice' : 'Free roam');
   return { mode, day: daily ? dailyNum() : dayNumber() };
 }
 
@@ -2269,15 +2271,18 @@ function runVideoInfo() {
     ...shareRoundLabel(),
     km,
     reached: regionAt(km).name,
-    rank: rankFor(total).name,
-    steps: game.results.map((r) => ({
-      prompt: byId.get(r.id)?.text || '',
-      answer: r.answer,
-      missed: r.how === 'time' ? 'Out of time' : 'Gave up',
-      tier: tierOfResult(r),
-      points: r.points,
-      odds: r.answer && typeof r.share === 'number' && r.share > 0 ? shareLine(r.share) : '',
-    })),
+    rank: t(rankFor(total).name),
+    steps: game.results.map((r) => {
+      const tier = tierOfResult(r);
+      return {
+        prompt: t(byId.get(r.id)?.text || ''),
+        answer: r.answer,
+        missed: t(r.how === 'time' ? 'Out of time' : 'Gave up'),
+        tier: { ...tier, name: t(tier.name) },
+        points: r.points,
+        odds: r.answer && typeof r.share === 'number' && r.share > 0 ? t(shareLine(r.share)) : '',
+      };
+    }),
   };
 }
 
@@ -2357,7 +2362,7 @@ $('#vid-share').addEventListener('click', async () => {
 // answers, so rows are drawn a page at a time as the list scrolls.
 
 const ALL_PAGE = 150;
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = { format: (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n) };
 let allView = null;
 let allSeq = 0;
 let allObserver = null;
@@ -3020,6 +3025,9 @@ document.addEventListener('click', (ev) => {
     case 'run-video':
       openRunVideo();
       break;
+    case 'language':
+      openLanguages();
+      break;
     case 'report': {
       const r = game?.results[Number(el.dataset.i)];
       if (r) openReport({ p: byId.get(r.id), result: r, from: 'result screen' });
@@ -3284,7 +3292,7 @@ function boardBodyHtml(board, failed = false) {
 function groupLinksHtml(mode) {
   const list = myGroupList();
   if (!list.length) return '<p class="board-name"><button type="button" class="btn-link" data-action="groups">Compare scores with friends in a group</button></p>';
-  return `<p class="board-name group-jump">See your group${list.length > 1 ? 's' : ''}: ${list.map((g) => `<button type="button" class="btn-link" data-action="group-open" data-code="${esc(g.code)}" data-mode="${mode}">${esc(g.name)}</button>`).join(' · ')}</p>`;
+  return `<p class="board-name group-jump"><span>See your group${list.length > 1 ? 's' : ''}:</span> ${list.map((g) => `<button type="button" class="btn-link" data-action="group-open" data-code="${esc(g.code)}" data-mode="${mode}">${esc(g.name)}</button>`).join(' · ')}</p>`;
 }
 
 async function loadBoard() {
@@ -3406,9 +3414,24 @@ function loadFailed(err) {
     </section>`;
 }
 
+function openLanguages() {
+  $('#lang-list').innerHTML = LANGS.map(([code, name]) => `
+    <li><button type="button" class="lang-btn${code === lang ? ' on' : ''}" data-lang="${code}" lang="${code}"
+      aria-pressed="${code === lang}">${esc(name)}</button></li>`).join('');
+  $('#dlg-lang').showModal();
+}
+
+$('#lang-list').addEventListener('click', (ev) => {
+  const code = ev.target.closest('[data-lang]')?.dataset.lang;
+  if (!code) return;
+  if (code === lang) $('#dlg-lang').close();
+  else setLang(code);
+});
+
 (async function boot() {
   setSoundEnabled(store.sound !== false);
   syncSoundButton();
+  await initI18n(DATA_VERSION);
   try {
     await loadData();
     readChallengeLink();

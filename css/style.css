@@ -34,8 +34,8 @@
   --radius: 16px;
   --radius-sm: 10px;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1px 2px rgba(60, 45, 20, 0.08), 0 8px 24px -12px rgba(60, 45, 20, 0.25);
-  --font-display: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --font-ui: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', 'Noto Serif', 'Noto Serif Devanagari', 'Noto Serif Hebrew', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-ui: 'DM Sans', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Hebrew', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
 }
@@ -187,16 +187,18 @@ button {
 
 .skip {
   position: absolute;
-  left: -999px;
+  inset-inline-start: 8px;
   top: 8px;
   background: var(--card);
   padding: 8px 12px;
   border-radius: 8px;
   z-index: 10;
+  /* Hidden above the page until focused; off to the side would widen right-to-left pages. */
+  transform: translateY(-200%);
 }
 
 .skip:focus {
-  left: 8px;
+  transform: none;
 }
 
 :focus-visible {
@@ -6192,4 +6194,61 @@ button.friends-card:active {
 
 .vid-actions [hidden] {
   display: none;
+}
+
+/* ------------------------------------------------------------ languages */
+
+.dlg-lang {
+  width: min(400px, calc(100vw - 24px));
+}
+
+.lang-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lang-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 1rem var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.lang-btn:hover {
+  border-color: var(--sea);
+}
+
+.lang-btn.on {
+  border-color: var(--sea);
+  background: var(--sea-tint);
+  color: var(--sea-deep);
+  box-shadow: inset 0 0 0 1px var(--sea);
+}
+
+.lang-note {
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* Hebrew and Devanagari have no italics; a slanted fake reads badly. */
+:lang(he) :is(em, i, cite),
+:lang(hi) :is(em, i, cite) {
+  font-style: normal;
+}
+
+/* Extra letter spacing pulls Devanagari letter clusters apart. */
+:lang(hi),
+:lang(hi) * {
+  letter-spacing: normal !important;
 }

@@ -791,6 +791,26 @@ if (hasHistory && hasEvents) {
   assert.deepEqual(sovietUnion.conts, ['EU', 'AS']);
 }
 
+// Language files: every language listed in the picker has a built file,
+// and no translation drops or invents a placeholder.
+{
+  console.log('language files');
+  const src = fs.readFileSync(path.join(root, 'js/i18n.js'), 'utf8');
+  const codes = [...src.matchAll(/\['([a-z]{2})', '/g)].map((m) => m[1]).filter((c) => c !== 'en');
+  if (codes.length < 9) { failures++; console.log(`FAIL language list: ${codes.join(' ')}`); }
+  const holes = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  for (const code of codes) {
+    const file = path.join(root, 'lang', `${code}.json`);
+    if (!fs.existsSync(file)) { failures++; console.log(`FAIL missing lang/${code}.json`); continue; }
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!d.blocks || !d.blocks.help || !d.blocks.help.includes('id="tier-legend"')) { failures++; console.log(`FAIL ${code}: help block without the tier legend`); }
+    let bad = 0;
+    for (const [en, tr] of Object.entries(d.strings || {})) if (holes(en) !== holes(tr)) { bad++; if (bad < 4) console.log(`FAIL ${code}: placeholders differ in "${en}"`); }
+    failures += bad;
+    if (Object.keys(d.strings || {}).length < 400) { failures++; console.log(`FAIL ${code}: only ${Object.keys(d.strings || {}).length} strings`); }
+  }
+}
+
 // Data fixes from the accuracy audit.
 {
   console.log('accuracy audit fixes');

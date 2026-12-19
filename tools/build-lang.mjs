@@ -1,0 +1,93 @@
+// Builds lang/<code>.json for each language from the catalogs in tools/i18n.
+//
+// Each catalog row holds the English text, then the same text in every other
+// language, in the order of LANGS below. Rows come in four kinds:
+//   strings       exact text
+//   patterns      a regex over English text, then templates with {1}, {2}
+//   html          a sentence that runs around inline elements, with each
+//                 element written {1}, {2} in order
+//   htmlPatterns  a regex over such a sentence; {$1} are its groups
+// The help dialog is translated whole, from tools/i18n/help/<code>.html.
+//
+// In regexes, #N matches a number written in any language's style.
+//
+// Checks: every row has every language, and every translation keeps the
+// placeholders its English source has.
+//
+//   node tools/build-lang.mjs
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const dir = path.join(root, 'tools/i18n');
+const kinds = ['strings', 'patterns', 'html', 'htmlPatterns'];
+const out = Object.fromEntries(LANGS.map((l) => [l, { strings: {}, patterns: [], html: {}, htmlPatterns: [], blocks: {} }]));
+const problems = [];
+
+const tokens = (s, re) => [...String(s).matchAll(re)].map((m) => m[0]).sort().join(' ');
+
+for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort()) {
+  const mod = await import(path.join(dir, file));
+  for (const kind of kinds) {
+    for (const row of mod[kind] || []) {
+      const [raw, ...rest] = row;
+      // In regexes, #N stands for a number as the language writes it.
+      const source = kind.endsWith('atterns') ? raw.replaceAll('(#N)', '#N').replaceAll('#N', '(\\d[\\d.,\\u00a0\\u202f ]*)') : raw;
+      if (rest.length !== LANGS.length) {
+        problems.push(`${file} ${kind}: ${rest.length} translations for "${source}"`);
+        continue;
+      }
+      if (kind === 'patterns' || kind === 'htmlPatterns') new RegExp(source, 'u');
+      LANGS.forEach((lang, i) => {
+        const text = rest[i];
+        if (typeof text !== 'string' || !text.trim()) {
+          problems.push(`${file} ${kind}: no ${lang} for "${source}"`);
+          return;
+        }
+        // Placeholders must survive translation.
+        if (kind === 'html' && tokens(source, /\{\d+\}/g) !== tokens(text, /\{\d+\}/g)) {
+          problems.push(`${file} html ${lang}: placeholders differ in "${source}" -> "${text}"`);
+        }
+        if (kind === 'strings' && tokens(source, /\{\w+\}/g) !== tokens(text, /\{\w+\}/g)) {
+          problems.push(`${file} strings ${lang}: placeholders differ in "${source}" -> "${text}"`);
+        }
+        if (kind === 'patterns') {
+          const groups = new RegExp(source + '|').exec('').length - 1;
+          for (const m of text.matchAll(/\{(\d+)\}/g)) {
+            if (Number(m[1]) > groups) problems.push(`${file} patterns ${lang}: {${m[1]}} has no group in ${source}`);
+          }
+        }
+        if (kind === 'htmlPatterns') {
+          const els = tokens(source.replace(/\\\{(\d+)\\\}/g, '{$1}'), /\{\d+\}/g);
+          if (els !== tokens(text, /\{\d+\}/g)) problems.push(`${file} htmlPatterns ${lang}: elements differ in ${source} -> ${text}`);
+        }
+        if (kind === 'strings' || kind === 'html') {
+          if (out[lang][kind][source] !== undefined && out[lang][kind][source] !== text) {
+            problems.push(`${file} ${kind} ${lang}: "${source}" translated twice`);
+          }
+          out[lang][kind][source] = text;
+        } else out[lang][kind].push([source, text]);
+      });
+    }
+  }
+}
+
+for (const lang of LANGS) {
+  const help = path.join(dir, 'help', `${lang}.html`);
+  if (fs.existsSync(help)) out[lang].blocks.help = fs.readFileSync(help, 'utf8').trim();
+  else problems.push(`no help for ${lang}`);
+}
+
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
+fs.mkdirSync(path.join(root, 'lang'), { recursive: true });
+for (const lang of LANGS) {
+  fs.writeFileSync(path.join(root, 'lang', `${lang}.json`), JSON.stringify(out[lang]));
+  const o = out[lang];
+  console.log(lang, Object.keys(o.strings).length, 'strings,', o.patterns.length, 'patterns,',
+    Object.keys(o.html).length, 'sentences,', o.htmlPatterns.length, 'sentence patterns');
+}

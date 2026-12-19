@@ -97,6 +97,11 @@ js/passport.js               the explorer's passport: stamps, collections and ba
 js/facts.js                  the Wikipedia fact under each answer, checked against the answer
 js/nickname.js               nickname and group-name rules (rude words, allowed characters), group codes
 js/tapmap.js                 the world map map questions are answered on: zoom, pan and tap
+js/i18n.js                   the language picker and the translation of every screen
+lang/*.json                  built translations, one file per language (from tools/i18n/)
+tools/i18n/*.mjs             translation tables: one row per English text, one column per language
+tools/i18n/help/*.html       the How to play page in each language
+tools/build-lang.mjs         checks the translation tables and writes lang/*.json
 supabase/schema.sql          the database tables and functions
 data/*.json                  generated atlas, prompt catalogue and world outlines
 tools/build-data.mjs         builds data/ from the raw open datasets
@@ -198,6 +203,29 @@ To review the history prompts, run `node --max-old-space-size=4096 tools/audit.m
 
 The daily rotation is replayed from day 1, so changing a category's prompts would change past expeditions. `build-prompts.mjs` therefore freezes every category already in `data/prompts.json`: their prompts stay as they are (only answer counts are refreshed) and new ones are held back. The one way in for new prompts is a new family with a start day (`since`): it joins the daily rotation on that day, so earlier expeditions are unchanged; the battles, wars and events joined on day 4. `--unfreeze` rebuilds everything. Treasures are picked from the estimate alone, so they don't shift as people play.
 
+## Languages
+
+The game's menus and messages are in English, Spanish, Portuguese, French, German,
+Indonesian, Russian, Greek, Hindi and Hebrew (right to left). It picks the language of
+the browser the first time and remembers the player's choice from the globe button.
+Questions and answers are still in English; translating those is the next step.
+
+Every English text the game shows is a row in `tools/i18n/*.mjs`, with one column per
+language in the order `en, es, pt, fr, de, id, ru, el, hi, he`. Texts with numbers or names
+in them use `{name}` placeholders, and sentences that contain links or bold words use
+`{1}`, `{2}` for those parts. After changing a table, run:
+
+```sh
+node tools/build-lang.mjs    # checks every row and rewrites lang/*.json
+```
+
+It stops with an error if a translation is missing or drops a placeholder. To add a
+language, add a column to every table, a `tools/i18n/help/<code>.html` page, the code and
+name to `LANGS` in `js/i18n.js`, and its font (if it needs one) to `FONTS` there.
+
+Open the game with `?i18n-collect` and call `__i18nMissing()` in the browser console
+to list any text on the screens you have visited that has no translation yet.
+
 ## Data and credits
 
 - [GeoNames](https://www.geonames.org/) city data, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -208,6 +236,6 @@ The daily rotation is replayed from day 1, so changing a category's prompts woul
 - [World Bank](https://data.worldbank.org/) population for Colombia, DR Congo, Djibouti, Egypt and Vietnam (2024, rounded), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), where GeoNames lags behind.
 - [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) by the Seshat Global History Databank, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made: its state borders are reduced to each state's first and last year on its maps and the countries of today under them; these give dates and places to former states Wikidata has none for, and add about 140 states Wikidata's lists miss (the Hittites, the Etruscans, the Olmecs). Where Wikidata has a date it is kept, because Cliopatria ends a state when it stops being independent on its maps (Scotland in 1608, Prussia in 1863).
 - Facts after each answer are from [Wikipedia](https://www.wikipedia.org/), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shown with a link to the article they come from. Only the article's opening sentences are shown, with long bracketed asides (pronunciations, other names) taken out.
-- Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces) and [DM Sans](https://fonts.google.com/specimen/DM+Sans) via Google Fonts.
+- Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces) and [DM Sans](https://fonts.google.com/specimen/DM+Sans) via Google Fonts, and for Russian, Greek, Hindi and Hebrew the [Noto](https://fonts.google.com/noto) families, all licensed [OFL](https://openfontlicense.org/).
 
 Small places, very new names and disputed areas may be missing or simplified. Until many people have played a prompt, its rarity scores are mostly estimates.

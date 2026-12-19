@@ -2,6 +2,7 @@
 // world map that fills in as you go, and badges. Kept in this browser only.
 
 import { CONTINENTS } from './engine.js';
+import { fmtNum } from './i18n.js';
 
 const LIVED = ['AF', 'AS', 'EU', 'NA', 'SA', 'OC']; // the six inhabited continents
 export const TOPICS = ['countries', 'cities', 'us', 'nature', 'history'];
@@ -161,7 +162,7 @@ export function badgeIcon(id, earned) {
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (n) => n.toLocaleString('en-US');
+const fmt = (n) => fmtNum(n);
 
 /** The collections shown as rows: [label, count, goal or null]. */
 function collections(s, totals) {

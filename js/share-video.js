@@ -5,6 +5,7 @@
 import { ICON, HIKER, SCENERY, tierIcon } from './art.js';
 import { asImage } from './share-image.js';
 import { KM_PER_POINT, fmtKm } from './tiers.js';
+import { t, lang } from './i18n.js';
 
 const W = 720;
 const H = 1280;
@@ -23,8 +24,15 @@ const LANDSCAPE = [
   ['peak', 112, 958, 92], ['pine', 186, 950, 62], ['hill', 262, 960, 84], ['tree', 330, 948, 60],
   ['house', 404, 952, 62], ['field', 470, 960, 70], ['pine', 532, 948, 58], ['peak', 604, 958, 86],
 ];
-const SERIF = 'Fraunces, Georgia, serif';
-const SANS = '"DM Sans", system-ui, sans-serif';
+// The page's font stacks, which include the Noto fonts for the player's language.
+let SERIF = 'Fraunces, Georgia, serif';
+let SANS = '"DM Sans", system-ui, sans-serif';
+function useFonts() {
+  const styles = getComputedStyle(document.documentElement);
+  SERIF = styles.getPropertyValue('--font-display').trim() || SERIF;
+  SANS = styles.getPropertyValue('--font-ui').trim() || SANS;
+}
+const upper = (text) => text.toLocaleUpperCase(lang);
 
 // MP4 where the browser can record it (Safari, recent Chrome), else WebM.
 const TYPES = [
@@ -260,7 +268,7 @@ function draw(ctx, art, run, t) {
   ctx.fillText(fmtKm(km), cx, 1178);
   ctx.fillStyle = pal.soft;
   ctx.font = `600 22px ${SANS}`;
-  ctx.fillText('travelled', cx, 1210);
+  ctx.fillText(t('travelled'), cx, 1210);
 }
 
 function trailPath(ctx, from, to) {
@@ -332,7 +340,7 @@ function drawIntro(ctx, art, run, t) {
   ctx.globalAlpha = easeOut((t - 0.4) / 0.5);
   ctx.fillStyle = pal.soft;
   ctx.font = `500 26px ${SANS}`;
-  drawLines(ctx, { lines: wrap(ctx, `${run.steps.length === 1 ? 'One prompt' : `${run.steps.length} prompts`}. The rarer the answer, the further the hiker goes.`, 520), size: 26 }, cx, 690, 1.4);
+  drawLines(ctx, { lines: wrap(ctx, t(run.steps.length === 1 ? 'One prompt. The rarer the answer, the further the hiker goes.' : '{n} prompts. The rarer the answer, the further the hiker goes.', { n: run.steps.length }), 520), size: 26 }, cx, 690, 1.4);
 }
 
 function drawStep(ctx, art, run, k, local) {
@@ -343,7 +351,7 @@ function drawStep(ctx, art, run, k, local) {
   ctx.globalAlpha = easeOut(local / 0.25);
   ctx.fillStyle = pal.sea;
   ctx.font = `700 22px ${SANS}`;
-  ctx.fillText(`PROMPT ${k + 1} OF ${n}`, cx, 228);
+  ctx.fillText(upper(t('Prompt {k} of {n}', { k: k + 1, n })), cx, 228);
   ctx.fillStyle = pal.ink;
   const q = fit(ctx, step.prompt, { weight: 600, family: SERIF, size: 46, min: 30, width: 560, lines: 3 });
   ctx.font = `600 ${q.size}px ${SERIF}`;
@@ -406,7 +414,7 @@ function drawStep(ctx, art, run, k, local) {
   ctx.textAlign = 'center';
   ctx.fillStyle = pal.sea;
   ctx.font = `700 34px ${SANS}`;
-  ctx.fillText(step.points ? `+${fmtKm(step.points * KM_PER_POINT)}` : 'No distance', cx, 750);
+  ctx.fillText(step.points ? `+${fmtKm(step.points * KM_PER_POINT)}` : t('No distance'), cx, 750);
   if (step.odds) {
     ctx.fillStyle = pal.soft;
     ctx.font = `500 22px ${SANS}`;
@@ -420,13 +428,13 @@ function drawOutro(ctx, art, run, t) {
   ctx.globalAlpha = easeOut(t / 0.4);
   ctx.fillStyle = pal.sea;
   ctx.font = `700 22px ${SANS}`;
-  ctx.fillText('EXPEDITION COMPLETE', cx, 236);
+  ctx.fillText(upper(t('Expedition complete')), cx, 236);
   ctx.fillStyle = pal.ink;
   ctx.font = `800 92px ${SERIF}`;
   ctx.fillText(fmtKm(run.km), cx, 345, W - 140);
   ctx.fillStyle = pal.soft;
   ctx.font = `500 28px ${SANS}`;
-  ctx.fillText(`Reached ${run.reached.replace(/^The /, 'the ')}`, cx, 395, W - 140);
+  ctx.fillText(lang === 'en' ? `Reached ${run.reached.replace(/^The /, 'the ')}` : t('Reached {place}', { place: t(run.reached) }), cx, 395, W - 140);
   ctx.fillStyle = pal.ink;
   ctx.font = `600 40px ${SERIF}`;
   ctx.fillText(run.rank, cx, 465, W - 140);
@@ -446,7 +454,7 @@ function drawOutro(ctx, art, run, t) {
   ctx.globalAlpha = easeOut((t - 1) / 0.5);
   ctx.fillStyle = pal.ink;
   ctx.font = `700 34px ${SANS}`;
-  ctx.fillText('Can you go further?', cx, 690);
+  ctx.fillText(t('Can you go further?'), cx, 690);
   ctx.fillStyle = pal.sea;
   ctx.font = `700 30px ${SANS}`;
   ctx.fillText(SITE, cx, 745);
@@ -462,6 +470,7 @@ function drawOutro(ctx, art, run, t) {
 export async function recordRunVideo(canvas, run, { onProgress, signal } = {}) {
   const type = videoType();
   if (!type) throw new Error('unsupported');
+  useFonts();
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
