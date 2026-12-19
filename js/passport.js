@@ -9,13 +9,14 @@ const DATED = new Set(['war', 'battle', 'event', 'pastcountry']);
 
 export function emptyPassport() {
   // e: 'kind:key' -> [name, countries, continents, day first named, year or null]
-  return { v: 1, e: {}, n: 0, gems: 0, uncharted: 0, cats: {}, done: {}, badges: {} };
+  // perf: how prompts went, by topic and region: 't:cities:n' prompts, 't:cities:p' points, 'c:EU:n', ...
+  return { v: 1, e: {}, n: 0, gems: 0, uncharted: 0, cats: {}, perf: {}, done: {}, badges: {} };
 }
 
 export function normalizePassport(saved) {
   const base = emptyPassport();
   if (!saved || typeof saved !== 'object' || saved.v !== 1) return base;
-  return { ...base, ...saved, e: saved.e || {}, cats: saved.cats || {}, done: saved.done || {}, badges: saved.badges || {} };
+  return { ...base, ...saved, e: saved.e || {}, cats: saved.cats || {}, perf: saved.perf || {}, done: saved.done || {}, badges: saved.badges || {} };
 }
 
 function yearOf(e) {
@@ -34,6 +35,35 @@ export function stamp(pp, e, { cat, tier, day }) {
   if (pp.e[k]) return false;
   pp.e[k] = [e.name, (e.ccs || []).join(' '), (e.conts || []).join(' '), day, yearOf(e)];
   return true;
+}
+
+/** Record how one prompt went, answered or not, for strengths and weak spots. */
+export function recordPerf(pp, { cat, region, points }) {
+  pp.perf ||= {};
+  const add = (k) => {
+    pp.perf[`${k}:n`] = (pp.perf[`${k}:n`] || 0) + 1;
+    pp.perf[`${k}:p`] = (pp.perf[`${k}:p`] || 0) + Math.max(0, Math.round(points || 0));
+  };
+  if (cat) add(`t:${cat}`);
+  if (region) add(`c:${region}`);
+}
+
+export const PERF_MIN = 4; // prompts in a topic or region before it can be a strength or weak spot
+
+/** Average points per prompt by topic and by region; the best and worst of each with enough prompts. */
+export function strengths(pp) {
+  const perf = pp.perf || {};
+  const rows = (prefix, ids) => ids.map((id) => {
+    const n = perf[`${prefix}:${id}:n`] || 0;
+    return { id, n, avg: n ? (perf[`${prefix}:${id}:p`] || 0) / n : 0 };
+  });
+  const topics = rows('t', TOPICS);
+  const regions = rows('c', ['EU', 'AS', 'AF', 'NA', 'SA', 'OC']);
+  const pick = (list) => {
+    const ok = list.filter((r) => r.n >= PERF_MIN).sort((a, b) => b.avg - a.avg);
+    return ok.length >= 2 ? { best: ok[0], worst: ok[ok.length - 1] } : { best: null, worst: null };
+  };
+  return { topics, regions, topic: pick(topics), region: pick(regions) };
 }
 
 /** Everything the page and the badges need, worked out from the stamps. */
@@ -157,6 +187,42 @@ function collections(s, totals) {
  * The passport page. `mapHtml` draws the reached countries (empty if the
  * world map has not loaded yet); `totals.countries` is how many countries exist.
  */
+const TOPIC_LABEL = { countries: 'Countries', cities: 'Cities', us: 'USA', nature: 'Nature', history: 'History' };
+
+function perfRowsHtml(list, label, best, worst) {
+  return list.map((r) => {
+    const tag = r.n < PERF_MIN ? '' : best && r.id === best.id ? '<em class="sw-tag strong">Strongest</em>' : worst && r.id === worst.id ? '<em class="sw-tag weak">Weak spot</em>' : '';
+    return `
+      <li class="${r.n < PERF_MIN ? 'thin' : ''}">
+        <span class="sw-label">${esc(label(r.id))}${tag}</span>
+        <span class="sw-bar"><span style="width:${Math.min(100, r.avg).toFixed(1)}%"></span></span>
+        <span class="sw-avg">${r.n ? Math.round(r.avg) : '–'}<small>${r.n ? ` · ${fmt(r.n)}` : ''}</small></span>
+      </li>`;
+  }).join('');
+}
+
+/** The strengths and weak spots section: average points per prompt by topic and continent. */
+export function strengthsHtml(pp) {
+  const st = strengths(pp);
+  const total = st.topics.reduce((a, r) => a + r.n, 0);
+  if (!total) return '';
+  const lines = [];
+  if (st.topic.best) lines.push(`Your strongest topic is <b>${TOPIC_LABEL[st.topic.best.id]}</b>, at ${Math.round(st.topic.best.avg)} points a prompt. Your weakest is <b>${TOPIC_LABEL[st.topic.worst.id]}</b>, at ${Math.round(st.topic.worst.avg)}.`);
+  if (st.region.best) lines.push(`By continent you do best in <b>${CONTINENTS[st.region.best.id]}</b> and worst in <b>${CONTINENTS[st.region.worst.id]}</b>.`);
+  const practise = st.topic.worst
+    ? `<button type="button" class="btn btn-ghost btn-small" data-action="practise-topic" data-topic="${st.topic.worst.id}">Practise ${TOPIC_LABEL[st.topic.worst.id]} in Free roam</button>`
+    : '';
+  return `
+    <h3>Strengths and weak spots</h3>
+    <p class="small">${lines.length ? lines.join(' ') : `After ${PERF_MIN} prompts in at least two topics, your strongest and weakest show up here.`}</p>
+    <div class="sw-grid">
+      <div><h4>By topic</h4><ul class="sw-list">${perfRowsHtml(st.topics, (id) => TOPIC_LABEL[id], st.topic.best, st.topic.worst)}</ul></div>
+      <div><h4>By continent</h4><ul class="sw-list">${perfRowsHtml(st.regions, (id) => CONTINENTS[id], st.region.best, st.region.worst)}</ul></div>
+    </div>
+    <p class="sw-key">Average points per prompt, with the number of prompts. Misses count as 0.</p>
+    ${practise}`;
+}
+
 export function passportHtml(pp, s, { mapHtml = '', totals = { countries: 197 } } = {}) {
   const earned = BADGES.filter((b) => pp.badges[b.id]).length;
   const contChips = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC', 'AN'].map((c) =>
@@ -190,6 +256,7 @@ export function passportHtml(pp, s, { mapHtml = '', totals = { countries: 197 } 
     ${mapHtml ? `<figure class="pp-map">${mapHtml}<figcaption>Shaded: every country your answers have taken you to</figcaption></figure>` : ''}
     <ul class="pp-conts" aria-label="Continents reached">${contChips}</ul>
     ${latest.length ? `<h3>Latest stamps</h3><ul class="pp-latest">${latest.map(([name]) => `<li>${esc(name)}</li>`).join('')}</ul>` : '<p class="small">Every answer you get right is stamped here. Play a round to start your collection.</p>'}
+    ${strengthsHtml(pp)}
     <h3>Collections</h3>
     <ul class="pp-coll">${rows}</ul>
     <h3>Badges</h3>

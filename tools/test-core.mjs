@@ -2,7 +2,7 @@
 // Checks the engine against real data: matching, rarity scores, daily picks.
 //   node tools/test-core.mjs [--show]
 
-import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges } from '../js/passport.js';
+import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, strengths } from '../js/passport.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -863,6 +863,22 @@ if (hasHistory && hasEvents) {
   const more = { ...r3.state, syncFolded: r3.folded, passport: { ...r3.state.passport, n: r3.state.passport.n + 3 } };
   assert.equal(mergeProgress(more, r3.state, A).state.passport.n, 15);
   assert.deepEqual(streaksOf([1, 2, 3, 5, 6]), { longest: 3, current: 2, last: 6 });
+}
+
+// Strengths and weak spots: per-device counters, summed across devices once.
+{
+  const A = 'aaaaaaaa-1111';
+  const B = 'bbbbbbbb-2222';
+  const pa = { v: 1, e: {}, n: 2, cats: {}, perf: { 't:cities:n': 2, 't:cities:p': 150 } };
+  const pb = { v: 1, e: {}, n: 1, cats: {}, perf: { 't:cities:n': 1, 't:cities:p': 10, 'c:EU:n': 1, 'c:EU:p': 10 } };
+  const r1 = mergeProgress({ passport: pa }, null, A);
+  const r2 = mergeProgress({ passport: pb }, r1.state, B);
+  assert.deepEqual(r2.state.passport.perf, { 't:cities:n': 3, 't:cities:p': 160, 'c:EU:n': 1, 'c:EU:p': 10 });
+  const again = mergeProgress({ passport: r2.state.passport, syncFolded: r2.folded }, r2.state, B);
+  assert.deepEqual(again.state.passport.perf, r2.state.passport.perf, 'syncing twice counts nothing twice');
+  const pp = { perf: { 't:cities:n': 4, 't:cities:p': 300, 't:history:n': 5, 't:history:p': 50, 't:nature:n': 2, 't:nature:p': 200 } };
+  const st = strengths(pp);
+  assert.deepEqual([st.topic.best.id, st.topic.worst.id], ['cities', 'history'], 'too few nature prompts to count');
 }
 
 // Explorer ranks: lifetime distance from every daily.

@@ -15,7 +15,7 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
-import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
+import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
@@ -1015,9 +1015,12 @@ function endRound(m, how, typed = '') {
       players: s.players, said: s.said,
     };
     submitAnswer(p.id, m.e.k);
+    recordPerf(store.passport, { cat: p.cat, region: regionOf(p, m.e), points: s.points });
     stampAnswer(m.e, p, s.tier);
   } else {
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
+    recordPerf(store.passport, { cat: p.cat, region: regionOf(p, null), points: 0 });
+    save();
   }
   // The last few rejected guesses, so a report can name the one that should have counted.
   if (game.guesses.length) result.tried = game.guesses.slice(-5);
@@ -1031,6 +1034,21 @@ function endRound(m, how, typed = '') {
 }
 
 // -------------------------------------------------------------- passport
+
+const LIVED_CONTS = new Set(['EU', 'AS', 'AF', 'NA', 'SA', 'OC']);
+
+/** The continent a prompt is about: from its filter, else from the answer given. */
+function regionOf(p, e) {
+  const w = p.rule.where || {};
+  const contOf = (a2) => atlas?.countryBy2.get(a2)?.conts?.find((c) => LIVED_CONTS.has(c)) || null;
+  if (LIVED_CONTS.has(w.continent)) return w.continent;
+  if (p.cat === 'us' || w.state || w.region || w.stateCapital) return 'NA';
+  if (typeof w.country === 'string') return contOf(w.country);
+  if (!e) return null;
+  const conts = (e.conts || []).filter((c) => LIVED_CONTS.has(c));
+  if (conts.length === 1) return conts[0];
+  return e.ccs?.length ? contOf(e.ccs[0]) : null;
+}
 
 const bestStreak = () => Math.max(...Object.values(DAILIES).map((d) => store[d.stats].maxStreak || 0));
 
@@ -1054,10 +1072,14 @@ function backfillGame(mode, day) {
   if (![...filesFor(list)].every((f) => atlasParts.has(f))) return false;
   for (const r of results) {
     const p = byId.get(r.id);
-    if (!p || !r.answer) continue;
-    const groups = answerGroups(atlas, ruleFor(p));
-    const g = groups.get(key(r.answer)) || [...groups.values()].find((x) => x.name === r.answer);
-    if (g) stamp(pp, g.e, { cat: p.cat, tier: r.tier, day });
+    if (!p) continue;
+    let g = null;
+    if (r.answer) {
+      const groups = answerGroups(atlas, ruleFor(p));
+      g = groups.get(key(r.answer)) || [...groups.values()].find((x) => x.name === r.answer);
+      if (g) stamp(pp, g.e, { cat: p.cat, tier: r.tier, day });
+    }
+    recordPerf(pp, { cat: p.cat, region: regionOf(p, g?.e), points: r.points });
   }
   pp.done[tag] = 1;
   newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
@@ -2193,6 +2215,12 @@ document.addEventListener('click', (ev) => {
       break;
     case 'giveup':
       if (liveRound) endRound(null, 'gaveup');
+      break;
+    case 'practise-topic':
+      if (CATEGORIES[el.dataset.topic]) {
+        $('#dlg-passport')?.close();
+        startFree([el.dataset.topic]).catch(loadFailed);
+      }
       break;
     case 'practice-skip':
       liveRound = false;

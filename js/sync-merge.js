@@ -21,30 +21,32 @@ const COUNTERS = ['n', 'gems', 'uncharted'];
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
-/** A tally of one device's own answers: { n, gems, uncharted, cats }. */
+const MAPS = ['cats', 'perf']; // counters kept per name: answers by topic, how prompts went
+
+/** A tally of one device's own answers: { n, gems, uncharted, cats, perf }. */
 function emptyTally() {
-  return { n: 0, gems: 0, uncharted: 0, cats: {} };
+  return { n: 0, gems: 0, uncharted: 0, cats: {}, perf: {} };
 }
 
 function cleanTally(t) {
   const out = emptyTally();
   if (!isObj(t)) return out;
   for (const k of COUNTERS) out[k] = Math.max(0, Math.round(num(t[k])));
-  if (isObj(t.cats)) for (const [c, v] of Object.entries(t.cats)) if (num(v) > 0) out.cats[c] = Math.round(v);
+  for (const m of MAPS) if (isObj(t[m])) for (const [c, v] of Object.entries(t[m])) if (num(v) > 0) out[m][c] = Math.round(v);
   return out;
 }
 
 function addTally(a, b) {
   const out = cleanTally(a);
   for (const k of COUNTERS) out[k] += b[k];
-  for (const [c, v] of Object.entries(b.cats)) out.cats[c] = (out.cats[c] || 0) + v;
+  for (const m of MAPS) for (const [c, v] of Object.entries(b[m])) out[m][c] = (out[m][c] || 0) + v;
   return out;
 }
 
 function maxTally(a, b) {
   const out = cleanTally(a);
   for (const k of COUNTERS) out[k] = Math.max(out[k], b[k]);
-  for (const [c, v] of Object.entries(b.cats)) out.cats[c] = Math.max(out.cats[c] || 0, v);
+  for (const m of MAPS) for (const [c, v] of Object.entries(b[m])) out[m][c] = Math.max(out[m][c] || 0, v);
   return out;
 }
 
@@ -54,9 +56,11 @@ export function ownTally(passport, folded) {
   const pp = passport || {};
   const out = emptyTally();
   for (const k of COUNTERS) out[k] = Math.max(0, num(pp[k]) - others[k]);
-  for (const [c, v] of Object.entries(pp.cats || {})) {
-    const left = num(v) - (others.cats[c] || 0);
-    if (left > 0) out.cats[c] = left;
+  for (const m of MAPS) {
+    for (const [c, v] of Object.entries(isObj(pp[m]) ? pp[m] : {})) {
+      const left = num(v) - (others[m][c] || 0);
+      if (left > 0) out[m][c] = left;
+    }
   }
   return out;
 }
@@ -98,6 +102,7 @@ function mergePassport(a, b, tallies) {
     gems: total.gems,
     uncharted: total.uncharted,
     cats: total.cats,
+    perf: total.perf,
   };
 }
 

@@ -5364,3 +5364,115 @@ dialog.dlg-all {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------- strengths and weak spots */
+
+.sw-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 560px) {
+  .sw-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sw-grid h4 {
+  margin: 6px 0 6px;
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.sw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.sw-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 58px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.sw-list li.thin {
+  color: var(--ink-faint);
+}
+
+.sw-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.sw-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  overflow: hidden;
+}
+
+.sw-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sea);
+}
+
+.sw-list li.thin .sw-bar span {
+  background: color-mix(in srgb, var(--sea) 40%, transparent);
+}
+
+.sw-avg {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-avg small {
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+
+.sw-tag {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.sw-tag.strong {
+  background: color-mix(in srgb, var(--t3) 18%, transparent);
+  color: color-mix(in srgb, var(--t3) 70%, var(--ink));
+}
+
+.sw-tag.weak {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-deep);
+}
+
+.sw-key {
+  margin: 8px 0 10px;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+}
+
+.btn-small {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 0.9rem;
+}
