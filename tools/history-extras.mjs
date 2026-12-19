@@ -345,6 +345,8 @@ export const EVENT_AUDIT = {
   'Thirty Years\' War': { ccs: 'DE CZ AT CH FR BE NL LU DK PL SK IT', conts: 'EU' },
   'American Revolutionary War': { ccs: 'US CA BS GD LC VC DM GI IN FR GB', conts: 'NA EU AS' },
   'Spanish Civil War': { ccs: 'ES', conts: 'EU' },
+  // Wikidata places it in Portugal, whose colony Goa was: it was fought in India.
+  'Annexation of Goa': { ccs: 'IN', conts: 'AS' },
   'Napoleonic Wars': { ccs: 'ES PT FR DE AT IT PL CZ SK RU BY LT BE NL CH DK SE NO GB IE HR SI ZA MU ID AR UY', conts: 'EU AF AS SA' },
   'Full-scale Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
   'Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
