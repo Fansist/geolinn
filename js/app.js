@@ -18,6 +18,7 @@ import { loadWorld, worldReady, mapHtml, timelineHtml, reachedMapHtml } from './
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
+import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 
 const STORE_KEY = 'geolinn:v1';
 const DATA_VERSION = '10';
@@ -568,7 +569,7 @@ function dailyCardHtml(mode) {
       ${themed ? '' : `<div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>`}
       <div class="daily-actions">
         <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : themed ? 'Play themed daily' : 'Set out'}</button>
-        ${(hist || themed) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b></span>` : ''}
+        ${(hist || themed) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b>${freezeHtml(mode)}</span>` : ''}
       </div>`;
   }
   return `
@@ -625,7 +626,7 @@ function renderHome() {
       </article>
 
       <div class="home-stats">
-        <div class="stat"><b>${streak}</b><span>Streak</span></div>
+        <div class="stat"><b>${streak}</b><span>Streak</span>${freezeHtml('daily')}</div>
         <div class="stat"><b>${store.stats.played}</b><span>Expeditions</span></div>
         <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
       </div>
@@ -692,9 +693,40 @@ function atlasSize() {
   return Math.max(known, 135000);
 }
 
+/** Streak, freezes held and frozen days for one daily, worked out from the days played. */
+function streakOf(mode = 'daily') {
+  return streakState(Object.keys(store[DAILIES[mode].stats].scores || {}), dayNumber());
+}
+
 function currentStreak(mode = 'daily') {
-  const { streak, lastDay } = store[DAILIES[mode].stats];
-  return lastDay >= dayNumber() - 1 ? streak : 0;
+  return streakOf(mode).current;
+}
+
+const ICE_SVG = `
+  <svg class="ice" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/>
+    <path d="M9.6 4.2 12 6.3l2.4-2.1M9.6 19.8 12 17.7l2.4 2.1M4.3 10.6l3.1-.6-1-3M19.7 13.4l-3.1.6 1 3M4.3 13.4l3.1.6-1 3M19.7 10.6l-3.1-.6 1-3"/>
+  </svg>`;
+
+function freezeHtml(mode = 'daily') {
+  const { bank } = streakOf(mode);
+  if (!bank) return '';
+  return `<em class="freeze" title="A streak freeze saves your streak if you miss a day">${ICE_SVG}${bank} freeze${bank === 1 ? '' : 's'}</em>`;
+}
+
+/** Tell the player once when a freeze has saved one of their streaks. */
+function noticeFreezes() {
+  store.freezeSeen ||= {};
+  for (const mode of Object.keys(DAILIES)) {
+    const st = streakOf(mode);
+    const used = st.frozen.at(-1);
+    if (!used || !st.current || (store.freezeSeen[mode] || 0) >= used) continue;
+    store.freezeSeen[mode] = used;
+    save();
+    const name = mode === 'daily' ? '' : `${DAILIES[mode].short} `;
+    setTimeout(() => toast(`A streak freeze saved your ${st.current}-day ${name}streak.`), 700);
+    return;
+  }
 }
 
 function untilMidnight() {
@@ -1039,9 +1071,13 @@ function recordDaily() {
   s.scores[game.day] = total;
   s.at = { ...s.at, [game.day]: Date.now() };
   s.played += 1;
-  s.streak = s.lastDay === game.day - 1 ? s.streak + 1 : 1;
-  s.maxStreak = Math.max(s.maxStreak, s.streak);
+  const st = streakState(Object.keys(s.scores), game.day);
+  s.streak = st.current;
+  s.maxStreak = Math.max(s.maxStreak, st.longest);
   s.lastDay = game.day;
+  if (st.earned.includes(game.day)) {
+    setTimeout(() => toast(`${FREEZE_EVERY} days in a row: you earned a streak freeze. It saves your streak if you miss a day.`), 1600);
+  }
   s.best = Math.max(s.best, total);
   save();
   postScore(game.mode, game.day, total).catch(() => {});
@@ -1713,9 +1749,10 @@ function openStats(mode = statsMode) {
     <div class="stats-grid">
       <div class="stat"><b>${s.played}</b><span>Played</span></div>
       <div class="stat"><b>${s.played ? avg : '–'}</b><span>Average</span></div>
-      <div class="stat"><b>${currentStreak(mode)}</b><span>Streak</span></div>
-      <div class="stat"><b>${s.maxStreak}</b><span>Longest</span></div>
+      <div class="stat"><b>${currentStreak(mode)}</b><span>Streak</span>${freezeHtml(mode)}</div>
+      <div class="stat"><b>${Math.max(s.maxStreak, streakOf(mode).longest)}</b><span>Longest</span></div>
     </div>
+    <p class="freeze-note">${ICE_SVG}<span>Every ${FREEZE_EVERY} days in a row earns a <b>streak freeze</b>, up to ${FREEZE_MAX} at a time. If you miss a day, a freeze is used up and your streak carries on. ${streakOf(mode).bank ? `You hold <b>${streakOf(mode).bank}</b>.` : `Next one after ${FREEZE_EVERY - (currentStreak(mode) % FREEZE_EVERY)} more day${FREEZE_EVERY - (currentStreak(mode) % FREEZE_EVERY) === 1 ? '' : 's'} in a row.`}</span></p>
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
     ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
     <p class="small" style="margin-top:16px">${savedCode()
@@ -2418,7 +2455,10 @@ function loadFailed(err) {
     readChallengeLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
     if (isNewPlayer()) await startPractice().catch(() => renderHome());
-    else renderHome();
+    else {
+      renderHome();
+      noticeFreezes();
+    }
     prefetchRest();
     flushScores();
     if (savedCode()) syncNow();

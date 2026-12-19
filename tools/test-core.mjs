@@ -10,6 +10,7 @@ import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGrou
 import { key, rng } from '../js/text.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
+import { streakState } from '../js/streaks.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -861,6 +862,26 @@ if (hasHistory && hasEvents) {
   const more = { ...r3.state, syncFolded: r3.folded, passport: { ...r3.state.passport, n: r3.state.passport.n + 3 } };
   assert.equal(mergeProgress(more, r3.state, A).state.passport.n, 15);
   assert.deepEqual(streaksOf([1, 2, 3, 5, 6]), { longest: 3, current: 2, last: 6 });
+}
+
+// Streak freezes: one per 7 days in a row, at most 2, used up by a missed day.
+{
+  const r = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  assert.equal(streakState([], 5).current, 0);
+  assert.equal(streakState(r(1, 6), 8).current, 0, 'six days and a miss: no freeze yet');
+  let st = streakState(r(1, 7), 9);
+  assert.deepEqual([st.current, st.bank, st.frozen, st.earned], [7, 0, [8], [7]], 'a freeze covers day 8');
+  st = streakState([...r(1, 7), 9], 9);
+  assert.deepEqual([st.current, st.longest, st.bank], [8, 8, 0], 'frozen days keep the streak but add nothing');
+  assert.equal(streakState(r(1, 7), 10).current, 0, 'two misses with one freeze end the streak');
+  st = streakState(r(1, 7), 8);
+  assert.deepEqual([st.current, st.bank, st.frozen.length], [7, 1, 0], 'today unplayed is not a miss');
+  st = streakState(r(1, 21), 22);
+  assert.deepEqual([st.bank, st.earned], [2, [7, 14]], 'at most two held');
+  assert.equal(streakState(['3', '4', '5'], 6).current, 3);
+  // Syncing two devices keeps a freeze-bridged streak.
+  const bridged = mergeProgress({ stats: { scores: Object.fromEntries([...r(1, 7), 9].map((d) => [d, 300])) } }, null, 'aaaaaaaa').state;
+  assert.equal(bridged.stats.streak, 8);
 }
 
 // December 2026 fact check of every prompt by hand.

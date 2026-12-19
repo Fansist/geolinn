@@ -12,6 +12,8 @@
 //   combined scores.
 // Merging is idempotent: merging the result with either side again changes nothing.
 
+import { streakState } from './streaks.js';
+
 export const SYNC_VERSION = 1;
 export const DAILY_KEYS = { daily: 'stats', hdaily: 'hstats', tdaily: 'tstats' };
 const COUNTERS = ['n', 'gems', 'uncharted'];
@@ -157,7 +159,9 @@ function mergeDaily(localGames, localStats, cloudGames, cloudStats) {
     if (pick.score != null && games[day] && !finished(games[day])) delete games[day];
   }
   const values = Object.values(scores).map(num);
-  const { longest, current, last } = streaksOf(Object.keys(scores));
+  const { last } = streaksOf(Object.keys(scores));
+  // Streak freezes can bridge a missed day, so streaks come from streakState.
+  const { longest, current } = streakState(Object.keys(scores), last);
   const stats = {
     ...cs,
     ...ls,
