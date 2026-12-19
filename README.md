@@ -67,6 +67,7 @@ Fame turns into an estimated share of players who would give each answer.
 
 ```
 index.html, css/, js/        the static site (no build step, ES modules)
+og-image.png                 the picture shown when a link to the game is shared
 js/engine.js                 atlas, prompt rules, matching and scoring (shared with Node)
 js/text.js                   name normalisation, typo tolerance, seeded randomness
 js/app.js                    the browser game: screens, timer, HUD, summary
@@ -94,6 +95,7 @@ tools/must-accept-more.mjs   the same, for the history prompts that join on day 
 tools/country-lists.mjs      hand-curated country lists: groups, monarchies, independence, coasts, flags
 tools/flag-colours.mjs       measures flag colours into tools/flag-colours.json
 tools/audit.mjs              prints the most common answers and treasure for each live prompt
+tools/og-image.html          draws og-image.png; redraw it with tools/make-og-image.mjs (needs Playwright)
 tools/country-at.mjs         which of today's countries a map point lies in
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
