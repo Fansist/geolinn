@@ -129,6 +129,8 @@ To use your own project, run `supabase/schema.sql` in its SQL editor, follow the
 
 On an existing project, paste the section of `supabase/schema.sql` starting at “Rejected guesses and Monday’s UTC digest” through its `commit;` into the SQL editor. It reuses the existing Resend settings. Once a digest arrives, try likely valid guesses against their prompts, confirm them against a source, then add aliases or answers and matching regressions.
 
+**Storage.** The free Supabase plan allows 500 MB. A nightly job (`private.trim_old_rows`, 03:17 UTC) keeps the database small: it removes the per-device rows that stop an answer being counted twice once they are 3 days old (the totals stay), leaderboard scores older than a week, rejected-guess days older than two weeks and rejected guesses not seen for 60 days. Sync codes are capped at 1 MB each and 150 MB in all. The weekly digest reports the database size, and an email warns the maintainer on any day it passes 400 MB. On an existing project, paste the section starting at “Storage limits” through its `commit;` into the SQL editor.
+
 Apply the “Themed leaderboard” section through its `commit;` on an existing project to enable score submissions for the third daily.
 
 Anyone determined could still inflate an answer by faking many device numbers; there are no accounts to stop that.

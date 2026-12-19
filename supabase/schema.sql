@@ -594,3 +594,165 @@ revoke all on function public.delete_progress(text) from public;
 grant execute on function public.delete_progress(text) to anon, authenticated;
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Storage limits: keep the database inside the free plan's 500 MB.
+-- Every night, rows the game no longer needs are removed. Answer totals
+-- (public.answer_counts) and today's leaderboards are never touched.
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+create extension if not exists pg_cron;
+
+create or replace function private.trim_old_rows()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_today int := ((now() at time zone 'UTC')::date - date '2026-12-15') + 1;
+  v_size bigint;
+  v_key text;
+  v_to text;
+  v_from text;
+begin
+  -- These rows only stop one device counting the same prompt twice; the game
+  -- itself remembers what it sent. The totals stay in public.answer_counts.
+  delete from private.submissions where created_at < now() - interval '3 days';
+  -- Leaderboards show today's scores; submit_score accepts only today and its neighbours.
+  delete from private.daily_scores where day < v_today - 7;
+  -- The weekly digest reads the previous seven days.
+  delete from private.rejected_guess_days where day < (now() at time zone 'UTC')::date - 14;
+  delete from private.rejected_guesses g
+  where g.last_seen < now() - interval '60 days'
+    and not exists (select 1 from private.rejected_guess_days d where d.prompt_id = g.prompt_id and d.guess = g.guess);
+  delete from private.sync_new_codes where hour < now() - interval '1 day';
+  begin
+    delete from cron.job_run_details where end_time < now() - interval '7 days';
+  exception when others then
+    null; -- not every project lets this role trim the cron log
+  end;
+
+  -- Warn the maintainer once a day if the database passes 400 MB.
+  v_size := pg_database_size(current_database());
+  if v_size > 400 * 1024 * 1024 then
+    select decrypted_secret into v_key from vault.decrypted_secrets where name = 'geolinn_resend_key';
+    select value into v_to from private.settings where name = 'report_to';
+    select value into v_from from private.settings where name = 'report_from';
+    if v_key is not null and v_to is not null and v_from is not null then
+      perform net.http_post(
+        url := 'https://api.resend.com/emails',
+        headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json',
+          'Idempotency-Key', 'geolinn-storage-' || (now() at time zone 'UTC')::date::text),
+        body := jsonb_build_object('from', v_from, 'to', jsonb_build_array(v_to),
+          'subject', 'Geolinn database is ' || pg_size_pretty(v_size) || ' of 500 MB',
+          'text', 'The Geolinn database is ' || pg_size_pretty(v_size) || '. The free Supabase plan allows 500 MB; '
+            || 'past that the database turns read-only and the game stops saving answers and scores. '
+            || 'Consider the Pro plan, or shorter retention in private.trim_old_rows().')
+      );
+    end if;
+  end if;
+end;
+$$;
+revoke all on function private.trim_old_rows() from public, anon, authenticated;
+
+select cron.unschedule(jobid) from cron.job where jobname = 'geolinn-trim-old-rows';
+select cron.schedule('geolinn-trim-old-rows', '17 3 * * *', 'select private.trim_old_rows()');
+
+-- Sync codes: cap the whole table at 150 MB so nobody can fill the database
+-- with progress saves. Each code is still capped at 1 MB.
+create or replace function public.save_progress(p_code text, p_state jsonb, p_version int)
+returns int
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hash text := private.sync_hash(p_code);
+  v_hour timestamptz := date_trunc('hour', now());
+  v_count int;
+  v_new int;
+begin
+  if v_hash is null or p_state is null or jsonb_typeof(p_state) <> 'object'
+     or pg_column_size(p_state) > 1000000 or p_version is null or p_version < 0 then
+    raise exception 'invalid progress' using errcode = '22023';
+  end if;
+  if pg_total_relation_size('private.sync_progress') > 150 * 1024 * 1024 then
+    raise exception 'sync storage is full' using errcode = '53100';
+  end if;
+  if p_version = 0 then
+    insert into private.sync_new_codes as c (hour, n) values (v_hour, 1)
+    on conflict (hour) do update set n = c.n + 1
+    returning n into v_count;
+    if v_count > 500 then
+      raise exception 'too many new sync codes this hour' using errcode = '54000';
+    end if;
+    delete from private.sync_new_codes where hour < v_hour - interval '1 day';
+    insert into private.sync_progress (code_hash, state) values (v_hash, p_state)
+    on conflict (code_hash) do nothing
+    returning version into v_new;
+  else
+    update private.sync_progress
+    set state = p_state, version = version + 1, updated_at = now()
+    where code_hash = v_hash and version = p_version
+    returning version into v_new;
+  end if;
+  return v_new;
+end;
+$$;
+revoke all on function public.save_progress(text, jsonb, int) from public;
+grant execute on function public.save_progress(text, jsonb, int) to anon, authenticated;
+
+-- The weekly digest also reports the database size.
+create or replace function private.email_rejected_digest()
+returns bigint language plpgsql
+set search_path = ''
+as $$
+declare
+  v_day date := (now() at time zone 'UTC')::date;
+  v_key text;
+  v_to text;
+  v_from text;
+  v_body text;
+begin
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'geolinn_resend_key';
+  select value into v_to from private.settings where name = 'report_to';
+  select value into v_from from private.settings where name = 'report_from';
+  if v_key is null or v_to is null or v_from is null then
+    raise exception 'Geolinn digest needs the same Vault key and addresses as problem reports';
+  end if;
+
+  select string_agg(
+    format('%s | %s | %s', g.n, coalesce(r.prompt_text, g.prompt_id), r.sample),
+    E'\n' order by g.n desc, g.prompt_id, g.guess
+  ) into v_body
+  from (
+    select prompt_id, guess, sum(n) as n
+    from private.rejected_guess_days
+    where day >= v_day - 7 and day < v_day
+    group by prompt_id, guess
+    order by n desc, prompt_id, guess
+    limit 50
+  ) g
+  join private.rejected_guesses r using (prompt_id, guess);
+
+  return net.http_post(
+    url := 'https://api.resend.com/emails',
+    headers := jsonb_build_object(
+      'Authorization', 'Bearer ' || v_key,
+      'Content-Type', 'application/json',
+      'Idempotency-Key', 'geolinn-rejected-' || v_day::text
+    ),
+    body := jsonb_build_object(
+      'from', v_from, 'to', jsonb_build_array(v_to),
+      'subject', 'Geolinn weekly rejected guesses',
+      'text', format('Seven UTC days through %s%s%s%s%s', v_day - 1, E'\n\n',
+        coalesce('Count | Prompt | Guess' || E'\n' || v_body, 'No rejected guesses recorded.'),
+        E'\n\n',
+        'Database size: ' || pg_size_pretty(pg_database_size(current_database())) || ' of the free plan''s 500 MB.')
+    )
+  );
+end;
+$$;
+revoke all on function private.email_rejected_digest() from public, anon, authenticated;
+commit;
