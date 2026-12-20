@@ -199,7 +199,7 @@ export function mapHtml({ mine, common = [], treasure, color }) {
     others.length ? '<span><i class="lg-common"></i>Most common answers</span>' : '',
     gem?.place && !isGemMine ? '<span><i class="lg-gem"></i>Buried treasure</span>' : '',
   ].join('');
-  const title = me?.place ? `${me.name} on the map` : 'Where explorers went';
+  const title = me?.place ? t('{name} on the map', { name: me.name }) : 'Where explorers went';
   return `
     <figure class="where-map" style="--mc:${color}">
       <svg viewBox="${vb.map((v) => v.toFixed(1)).join(' ')}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid slice">${parts.join('')}</svg>

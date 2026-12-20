@@ -3,7 +3,7 @@
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
-  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS,
+  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -32,7 +32,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '19';
+const DATA_VERSION = '20';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -273,7 +273,7 @@ let shownByName = null; // kind -> Map(key of English name -> entity with a loca
 
 /** An answer's name in the player's language. */
 function shown(e) {
-  return e ? e.local || e.name : '';
+  return e ? cap(e.local) || e.name : '';
 }
 
 /** The local name for a stored English answer name, among the given kinds of answer. */
@@ -299,7 +299,16 @@ function shownName(name, kinds = null) {
     const e = shownByName.get(kind)?.get(k);
     if (e && (!best || e.fame > best.fame)) best = e;
   }
-  return best?.local || name;
+  return cap(best?.local) || name;
+}
+
+/**
+ * An answer's name for a list: on questions about the English spelling, the
+ * English name follows the local one ("Alemania (Germany)"), so it's clear why it fits.
+ */
+function listName(e, p, name = shown(e)) {
+  if (lang === 'en' || !e || !spellsEnglish(p?.rule) || key(name) === key(e.name)) return name;
+  return `${name} (${e.name})`;
 }
 
 /** A round's answer as the player saw it when they gave it, in this language. */
@@ -2053,7 +2062,7 @@ function renderReveal(result, p, groups) {
   const pct = (share) => (share >= 0.01 ? `${Math.round(share * 100)}%` : '<1%');
   let bars = sm.top.map((t) => `
     <li class="${t.mine ? 'mine' : ''}" style="--w:${Math.max(6, (t.share / topShare) * 100).toFixed(1)}%">
-      <span>${esc(t.e ? shown(t.e) : t.name)}</span><span>${pct(t.share)}</span>
+      <span>${esc(t.e ? listName(t.e, p) : t.name)}</span><span>${pct(t.share)}</span>
     </li>`).join('');
   if (result.answer && !sm.top.some((t) => t.mine)) {
     bars += `
@@ -2064,7 +2073,10 @@ function renderReveal(result, p, groups) {
   }
   const treasureKey = p.rule.gem ? key(p.rule.gem) : null;
   const gems = sm.gems.length
-    ? sm.gems.map((g) => (key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${esc(shownName(g, kinds))}</li>` : `<li>${esc(shownName(g, kinds))}</li>`)).join('')
+    ? sm.gems.map((g) => {
+      const name = esc(listName(groups.get(key(g))?.e, p, shownName(g, kinds)));
+      return key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${name}</li>` : `<li>${name}</li>`;
+    }).join('')
     : '<li class="none">Nothing rarer to show</li>';
   const treasure = !p.rule.gem ? ''
     : tier.id === 'gem'
@@ -2076,7 +2088,7 @@ function renderReveal(result, p, groups) {
     const ownNames = [result.answer, answer, ...(mineE?.localNames || [])].map(key);
     const typedNote = result.typed && !ownNames.includes(key(result.typed)) ? ` · ${t('you wrote “{typed}”', { typed: esc(result.typed) })}` : '';
     text = `
-      <h3>${esc(answer)}</h3>
+      <h3>${esc(listName(mineE, p, answer))}</h3>
       <p class="desc">${esc(cap(mineE ? describeShown(mineE) : result.desc))}${typedNote}</p>
       <p class="fact" id="fact" hidden></p>
       <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
@@ -2527,7 +2539,7 @@ function allRowHtml(k, first = false) {
   html += `
     <li class="all-row${mine ? ' mine' : ''}${t.id === 'gem' ? ' is-treasure' : ''}" data-tier="${t.id}" data-i="${r.i}">
       <span class="rk">${fmt(r.i + 1)}</span>
-      <span class="nm"><b>${esc(shown(r.e) || r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
+      <span class="nm"><b>${esc(r.e ? listName(r.e, v.p) : r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
       <span class="sh">${oddsLabel(r.share)}</span>
       <span class="rt" title="${esc(t.name)}"><span class="sr-only">${esc(t.name)}, </span><span class="em" aria-hidden="true">${tierIcon(t.id, 'tinted')}</span><b>${t.points}</b></span>
     </li>`;

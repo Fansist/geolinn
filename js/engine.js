@@ -81,6 +81,10 @@ export function cityContinents(countryConts, cc, lat, lon) {
   return countryConts.get(cc) || [];
 }
 
+const SPELLING_KEYS = ['start', 'firstWord', 'end', 'words', 'minWords', 'maxLetters', 'minLetters', 'sameFirstLast', 'contains', 'lacks', 'double'];
+/** Does a prompt's rule test the English spelling of its answers ("starts with M")? */
+export const spellsEnglish = (rule) => SPELLING_KEYS.some((k) => rule?.where?.[k] != null);
+
 /** Turn the raw data files into a searchable atlas. */
 export function buildAtlas({ countries, states, cities, physical, history = null, events = null, names = null, lang = null }) {
   const entities = [];
@@ -110,11 +114,12 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   }
   const stateByCode = new Map();
   for (const s of states) {
-    stateByCode.set(s.code, s);
-    add({
+    const e = {
       kind: 'state', name: s.name, aliases: s.aliases, fame: s.fame, code: s.code, borders: s.borders, flags: s.flags,
       region: s.region, capital: s.capital, ccs: ['US'], conts: ['NA'],
-    }, local('states', s.code));
+    };
+    add(e, local('states', s.code));
+    stateByCode.set(s.code, e); // the entity, so a city's state shows in the player's language
   }
   const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
   const cityTags = new Map((history?.cityTags || []).map(([name, cc, tags]) => [`${cc}:${name}`, tags.split(' ')]));
