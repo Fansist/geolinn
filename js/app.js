@@ -1404,7 +1404,7 @@ function rankLineHtml() {
     <button type="button" class="rank-line" data-action="passport">
       ${rankInsignia(r.level)}
       <span class="rank-line-text"><span class="eyebrow">Explorer rank</span><b>${esc(r.rank.name)}</b></span>
-      <span class="rank-line-km">${fmtKm(km)}<small>${r.next ? `${fmtKm(r.toNext)} to ${esc(r.next.name)}` : 'Top rank'}</small></span>
+      <span class="rank-line-km">${fmtKm(km)}<small>${r.next ? esc(t('{km} to {rank}', { km: fmtKm(r.toNext), rank: t(r.next.name) })) : 'Top rank'}</small></span>
     </button>`;
 }
 
@@ -1412,7 +1412,7 @@ function rankCardHtml() {
   const km = myKm();
   const r = explorerRank(km);
   const ladder = EXPLORER_RANKS.map((x, i) => `
-    <li class="${i + 1 < r.level ? 'past' : i + 1 === r.level ? 'now' : ''}">${rankInsignia(i + 1)}<b>${esc(x.name)}</b><span>${x.km ? fmtKm(x.km) : 'Start'}</span></li>`).join('');
+    <li class="${i + 1 < r.level ? 'past' : i + 1 === r.level ? 'now' : ''}">${rankInsignia(i + 1)}<b>${esc(x.name)}</b><span>${x.km ? fmtKm(x.km) : 'Trailhead'}</span></li>`).join('');
   return `
     <section class="rank-card">
       ${rankInsignia(r.level)}
@@ -2063,7 +2063,7 @@ function renderReveal(result, p, groups) {
   const treasureKey = p.rule.gem ? key(p.rule.gem) : null;
   const gems = sm.gems.length
     ? sm.gems.map((g) => (key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${esc(shownName(g, kinds))}</li>` : `<li>${esc(shownName(g, kinds))}</li>`)).join('')
-    : '<li>Nothing rarer to show</li>';
+    : '<li class="none">Nothing rarer to show</li>';
   const treasure = !p.rule.gem ? ''
     : tier.id === 'gem'
       ? `<p class="share treasure-note">${tierIcon('gem', 'tinted')} You found the buried treasure. That's a 150-point bonus.</p>`
@@ -2167,7 +2167,8 @@ function countUp(el, target, from = 0, dur = 650) {
   }
   const start = performance.now();
   const step = (t) => {
-    const k = Math.min(1, (t - start) / dur);
+    // A frame's time can be a little before `start`: never ease below the old value.
+    const k = Math.min(1, Math.max(0, (t - start) / dur));
     el.textContent = fmt(Math.round(from + (target - from) * (1 - Math.pow(1 - k, 3))));
     if (k < 1) requestAnimationFrame(step);
   };
@@ -2219,7 +2220,7 @@ function routeMapHtml(results) {
       ${stops}
       <div class="you"><span>You · ${fmtKm(total * KM_PER_POINT)}</span></div>
     </div>
-    <div class="route-ends"><span>Home</span><span><span>Edge of the world</span> · ${fmtKm(MAX_KM)}</span></div>`;
+    <div class="route-ends"><span>Trailhead</span><span><span>Edge of the world</span> · ${fmtKm(MAX_KM)}</span></div>`;
 }
 
 function logChartHtml(results) {

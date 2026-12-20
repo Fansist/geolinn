@@ -1118,6 +1118,18 @@ main {
   font-size: 0.7rem;
 }
 
+/* No rare finds: a note, not an answer. */
+.gems li.none {
+  border: 0;
+  padding-inline: 0;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.gems li.none::before {
+  content: none;
+}
+
 .reveal-foot {
   display: flex;
   justify-content: space-between;

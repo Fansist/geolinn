@@ -132,7 +132,7 @@ export function playJourney(stage, opts) {
   };
   const seaFrom = REGIONS.find((r) => r.sea)?.km ?? Infinity;
 
-  const startLabel = startKm === 0 ? 'Home' : fmtKm(startKm);
+  const startLabel = startKm === 0 ? 'Trailhead' : fmtKm(startKm);
   stage.classList.toggle('is-lost', lost);
   stage.innerHTML = `
     <div class="j-world" style="height:${worldH}px;background-color:${REGIONS[0].ground};background-image:${groundCss}">
