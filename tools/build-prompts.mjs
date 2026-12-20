@@ -115,14 +115,16 @@ add('countries', 'c-size', 'c-area-1m', 'Name a country larger than 1 million km
 add('countries', 'c-size', 'c-south', 'Name a country in the Southern Hemisphere', { kinds: C, where: { hemisphere: 'S' } }, { hint: 'Its middle is south of the Equator' });
 
 // Completed editions only, with every co-host credited.
-for (const [slug, text, hosts] of [
+// Winter sports countries come to mind more than their fame says.
+const WINTER_BOOST = { NOR: 4, CHE: 2.5, AUT: 2.5, CAN: 1.5 };
+for (const [slug, text, hosts, boost] of [
   ['worldcup-men', "Name a country that has hosted the men's FIFA World Cup", WORLD_CUP_HOSTS.men],
   ['worldcup-women', "Name a country that has hosted the women's FIFA World Cup", WORLD_CUP_HOSTS.women],
   ['olympics-summer', 'Name a country that has hosted the Summer Olympics', OLYMPIC_HOSTS.summer],
-  ['olympics-winter', 'Name a country that has hosted the Winter Olympics', OLYMPIC_HOSTS.winter],
+  ['olympics-winter', 'Name a country that has hosted the Winter Olympics', OLYMPIC_HOSTS.winter, WINTER_BOOST],
 ]) {
   add('countries', 'c-sports-hosts', `c-host-${slug}`, text,
-    { kinds: C, where: { in: hosts }, keepKnownNames: true },
+    { kinds: C, where: { in: hosts }, keepKnownNames: true, ...(boost ? { boost } : {}) },
     { since: NEW_FAMILIES_FROM, hint: "Co-hosts count. Use the venue's country today." });
 }
 add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island country in the Caribbean',
@@ -897,6 +899,13 @@ const final = [
       out.hint = d.hint || undefined;
       out.rule = { ...d.rule };
       delete out.oldGem;
+    }
+    // `boost` only tunes the rarity estimate: it follows the definition for any
+    // prompt no daily has used.
+    const d = defined.get(b.id);
+    if (d && !released.has(b.id) && JSON.stringify(out.rule.boost) !== JSON.stringify(d.rule.boost)) {
+      if (d.rule.boost) out.rule.boost = d.rule.boost;
+      else delete out.rule.boost;
     }
     if (RETIRE.has(b.id) && !out.retired) {
       if (released.has(b.id)) throw new Error(`${b.id}: already in a daily, so it can't be retired before it is out`);

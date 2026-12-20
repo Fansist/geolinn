@@ -222,12 +222,14 @@ export function timelineHtml({ mine, common = [], treasure, color }) {
   push(treasure, 'tl-gem');
   for (const c of common) if (items.length < 6) push(c, 'tl-common');
   if (!items.length || (!items.some((i) => i.cls === 'tl-mine') && items.length < 2)) return '';
-  let lo = Math.min(...items.map((i) => i.ys[0]));
-  let hi = Math.max(...items.map((i) => i.ys[1]));
-  const span = Math.max(hi - lo, 20);
-  lo -= span * 0.06;
-  hi = lo + span * 1.12;
-  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find((s) => (hi - lo) / s <= 5) || 5000;
+  const first = Math.min(...items.map((i) => i.ys[0]));
+  const last = Math.max(...items.map((i) => i.ys[1]));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find((s) => Math.max(last - first, 20) / s <= 5) || 5000;
+  // The axis starts and ends on a labelled year, so every answer sits between two labels.
+  const from = Math.floor(first / step) * step;
+  const to = Math.max(Math.ceil(last / step) * step, from + step);
+  const lo = from - (to - from) * 0.04;
+  const hi = to + (to - from) * 0.04;
   const pct = (y) => ((y - lo) / (hi - lo)) * 100;
   const ticks = [];
   for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(`<span style="left:${pct(t).toFixed(2)}%">${fmtYear(t)}</span>`);

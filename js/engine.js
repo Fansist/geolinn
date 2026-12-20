@@ -326,8 +326,9 @@ export function compileRule(rule) {
     kinds: [...kinds],
     keepKnownNames: rule.keepKnownNames,
     gem: rule.gem ? key(rule.gem) : null,
-    // How often players would give an entity for this prompt.
-    weight: w.tag ? (e) => (e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) : (e) => e.w,
+    // How often players would give an entity for this prompt; `boost` raises
+    // answers players reach for more than their fame says (Norway for winter sports).
+    weight: (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1),
     entityOk,
     spellOk,
     spellOf,
@@ -631,12 +632,15 @@ function finalTier(groups, g, e, beaten, share, gem = null) {
  * would be more common than yours, so the most obvious answer scores ~0 and
  * a deep cut scores close to 100.
  */
-export function scoreAnswer(atlas, rule, e, groups = answerGroups(atlas, rule)) {
+export function scoreAnswer(atlas, rule, e, groupsIn = answerGroups(atlas, rule)) {
   const k = key(e.name);
+  let groups = groupsIn;
   let mine = groups.get(k);
   if (!mine) {
+    // Scored among the rest, without changing the shared list (its count stays right).
     mine = { name: e.name, w: rule.weight ? rule.weight(e) : e.w, e };
-    groups.set(k, mine);
+    groups = new Map(groupsIn).set(k, mine);
+    groups.players = groupsIn.players;
   }
   let total = 0;
   let above = 0;
@@ -716,12 +720,14 @@ export function summarize(atlas, rule, groups = answerGroups(atlas, rule), mineK
   for (const g of sorted) total += g.w;
   const top = sorted.slice(0, 5).map((g) => ({ name: g.name, e: g.e, share: g.w / total, mine: key(g.name) === mineKey }));
   // Rare finds: answers that ~80-95% of players would not think of, so they are rare but recognisable.
+  // On a short list those can be among the most common five: they aren't repeated.
+  const topKeys = new Set(top.map((t) => key(t.name)));
   const band = [];
   let cum = 0;
   for (const g of sorted) {
     const massAbove = cum / total;
     cum += g.w;
-    if (massAbove >= 0.8 && massAbove <= 0.95 && key(g.name) !== mineKey) band.push(g);
+    if (massAbove >= 0.8 && massAbove <= 0.95 && key(g.name) !== mineKey && !topKeys.has(key(g.name))) band.push(g);
     if (massAbove > 0.95) break;
   }
   const gems = [];

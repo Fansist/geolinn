@@ -41,6 +41,23 @@ export function applyHistoryAudit(history) {
   history.sites.rows = history.sites.rows.filter((row) => row[2]);
 }
 
+// Operations that were not fighting (plans, evacuations, covert, propaganda
+// and deception programmes) are events, not battles.
+const NOT_FIGHTING = /\b(proposed|plan(?:ned)?|propaganda|evacuat|transport|pipeline|acquisition|covert|secret|project|herbicid|scuttl|airlift|alert|program(?:me)?|espionage|intelligence|deception|humanitarian|rescue|exercise|repatriat|false flag)/i;
+const STILL_BATTLES = new Set(['Operation Gibraltar', 'Operation Scorch Sword', 'Operation Musketeer']);
+const NOT_BATTLES = new Set(['Operation Chrome Dome', 'Operation Foxley', 'Peking Plan']);
+
+function operationsThatWereNotBattles(events) {
+  const col = Object.fromEntries(events.cols.map((c, i) => [c, i]));
+  for (const row of events.rows) {
+    const name = row[col.name];
+    if (row[col.kind] !== 'battle' || STILL_BATTLES.has(name)) continue;
+    if (!NOT_BATTLES.has(name) && !(/^Operation /.test(name) && NOT_FIGHTING.test(row[col.desc] || ''))) continue;
+    row[col.kind] = 'event';
+    row[col.tags] = (row[col.tags] || '').split(' ').filter((tag) => tag && tag !== 'operation').join(' ');
+  }
+}
+
 export function applyEventAudit(events) {
   // Atrocities filed as military operations: left out like the rest, by name.
   const leftOut = new Set(Object.entries(EVENT_AUDIT).filter(([, fix]) => fix.exclude).map(([name]) => name));
@@ -64,4 +81,5 @@ export function applyEventAudit(events) {
     }).join(' ');
     return r;
   });
+  operationsThatWereNotBattles(events);
 }

@@ -1001,6 +1001,35 @@ if (hasHistory && hasEvents) {
   assert.deepEqual(golan.ccs, ['IL', 'SY']);
 }
 
+// Fixes from the December 2026 translation test report's data list.
+{
+  console.log('test report data fixes');
+  const state = (name) => atlas.entities.find((e) => e.kind === 'pastcountry' && e.name === name);
+  assert.deepEqual(state('Ottoman Empire').ccs, ['TR']);
+  assert.deepEqual(state('Mongol Empire').ccs, ['MN']);
+  assert.deepEqual(state('Ancient Egypt').ccs, ['EG']);
+  // Operations that weren't fighting are events, not battles.
+  check('h-bt-cont-NA', 'Operation Chrome Dome', 'wrong');
+  check('h-bt-cont-NA', 'Operation WASHTUB', 'wrong');
+  check('h-bt-cont-NA', 'Battle of Gettysburg', 'correct');
+  // Scoring an answer that isn't in the list leaves the list as it was.
+  const p = byId.get('c-cont-EU');
+  const rule = compileRule(p.rule);
+  const groups = answerGroups(atlas, rule);
+  const size = groups.size;
+  scoreAnswer(atlas, rule, atlas.entities.find((e) => e.kind === 'country' && e.name === 'Japan'), groups);
+  assert.equal(groups.size, size);
+  // Rare finds never repeat the most common five.
+  for (const id of ['c-border-IRQ', 'c-border-ISR', 'c-host-olympics-winter']) {
+    const sm = summarize(atlas, compileRule(byId.get(id).rule));
+    const top = new Set(sm.top.map((t) => t.name));
+    assert.ok(sm.gems.every((g) => !top.has(g)), `${id}: rare finds repeat the top answers`);
+  }
+  // Norway is a winter-sports answer players reach for, not a deep cut.
+  const winter = compileRule(byId.get('c-host-olympics-winter').rule);
+  const norway = scoreAnswer(atlas, winter, atlas.entities.find((e) => e.kind === 'country' && e.name === 'Norway'));
+  assert.ok(norway.points <= 50, `Norway scores ${norway.points} as a Winter Olympics host`);
+}
 
 // Merging progress between two devices (account sync).
 {
