@@ -992,12 +992,14 @@ if (hasHistory && hasEvents) {
   assert.ok(!prompts.some((p) => !p.retired && p.rule.gem === 'Palestine'), 'Palestine is still a treasure');
 }
 
-// The Golan Heights is in the atlas, as the plateau it is.
+// The Golan Heights is in the atlas, and counts as a mountain range.
 {
   console.log('Golan Heights');
-  check('n-range-any', 'Golan Heights', 'wrong', 'Golan Heights');
+  check('n-range-any', 'Golan Heights', 'correct', 'Golan Heights');
+  check('n-range-AS', 'Golan Heights', 'correct', 'Golan Heights');
+  check('n-range-EU', 'Golan Heights', 'wrong', 'Golan Heights');
   const golan = atlas.entities.find((e) => e.name === 'Golan Heights');
-  assert.equal(golan.kind, 'plateau');
+  assert.equal(golan.kind, 'range');
   assert.deepEqual(golan.ccs, ['IL', 'SY']);
 }
 
