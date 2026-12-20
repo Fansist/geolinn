@@ -24,6 +24,8 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
 import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t } from './i18n.js';
+
+const tr = t; // for functions where `t` names something else
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
@@ -2519,7 +2521,7 @@ function allRowHtml(k, first = false) {
   }
   const t = TIER_BY_ID[r.tier];
   const d = describeShown(r.e);
-  const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? t('said by {n}', { n: fmt(r.n) }) : ''].filter(Boolean).join(' · ');
+  const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? esc(tr('said by {n}', { n: fmt(r.n) })) : ''].filter(Boolean).join(' · ');
   const desc = sub ? `<small>${sub}</small>` : '';
   const mine = r.i === v.mineIdx;
   html += `
