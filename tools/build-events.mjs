@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import { applyEventAudit } from './apply-history-audit.mjs';
+import { foldEvents } from './fold-countries.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
@@ -356,6 +357,7 @@ const out = {
   excluded,
 };
 applyEventAudit(out);
+foldEvents(out);
 fs.writeFileSync(path.join(dataDir, 'events.json'), JSON.stringify(out));
 // Each row's Wikidata item, for names in other languages (tools/fetch-names.mjs).
 fs.writeFileSync(path.join(rawDir, 'qids-events.json'), JSON.stringify(out.rows.map((row) => row.q || null)));

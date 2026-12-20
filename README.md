@@ -207,6 +207,8 @@ node tools/test-core.mjs
 
 To review the history prompts, run `node --max-old-space-size=4096 tools/audit.mjs history`. For the December 2026 audit, corrections were applied to the checked-in atlas snapshot so that unrelated changes from Wikidata did not affect released expeditions. The full history and event builders apply the same corrections. A second check by hand, also in December 2026, read every prompt's answers against UNESCO's list, constitutions and each battle's location; its fixes are in the same audit tables and `tools/build-data.mjs`. Prompts no daily has used yet can be retired (`RETIRE`) or kept from an arguable treasure (`NOT_GEM`) in `tools/build-prompts.mjs`.
 
+Geolinn doesn't list Palestine as a country: its towns, sites and events count as Israel's, and its outline is part of Israel's on the map. `tools/fold-countries.mjs` does this; every builder calls it, and `node tools/fold-countries.mjs` applies it to the checked-in data. Running it again changes nothing.
+
 The daily rotation is replayed from day 1, so changing a category's prompts would change past expeditions. `build-prompts.mjs` therefore freezes every category already in `data/prompts.json`: their prompts stay as they are (only answer counts are refreshed) and new ones are held back. The one way in for new prompts is a new family with a start day (`since`): it joins the daily rotation on that day, so earlier expeditions are unchanged; the battles, wars and events joined on day 4. `--unfreeze` rebuilds everything. Treasures are picked from the estimate alone, so they don't shift as people play.
 
 ## Languages

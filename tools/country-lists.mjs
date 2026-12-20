@@ -16,7 +16,7 @@ export const GROUPS = {
   // https://asean.org/member-states/ (Timor-Leste joined in October 2025)
   asean: codes('BRN KHM IDN LAO MYS MMR PHL SGP THA VNM TLS'),
   // https://www.lasportal.org (22 members, Syria included)
-  arableague: codes('DZA BHR COM DJI EGY IRQ JOR KWT LBN LBY MRT MAR OMN PSE QAT SAU SOM SDN SYR TUN ARE YEM'),
+  arableague: codes('DZA BHR COM DJI EGY IRQ JOR KWT LBN LBY MRT MAR OMN QAT SAU SOM SDN SYR TUN ARE YEM'),
   // https://www.g20.org (the 19 member countries; the EU and AU are not countries)
   g20: codes('ARG AUS BRA CAN CHN FRA DEU IND IDN ITA JPN KOR MEX RUS SAU ZAF TUR GBR USA'),
   g7: codes('CAN FRA DEU ITA JPN GBR USA'),
@@ -59,7 +59,7 @@ export const INDEPENDENCE = {
 // Countries with a coast on each sea (mainland or islands), from the
 // International Hydrographic Organization's limits of the seas.
 export const COASTS = {
-  mediterranean: codes('ESP FRA MCO ITA MLT SVN HRV BIH MNE ALB GRC TUR CYP SYR LBN ISR PSE EGY LBY TUN DZA MAR'),
+  mediterranean: codes('ESP FRA MCO ITA MLT SVN HRV BIH MNE ALB GRC TUR CYP SYR LBN ISR EGY LBY TUN DZA MAR'),
   baltic: codes('SWE FIN RUS EST LVA LTU POL DEU DNK'),
   black: codes('TUR BGR ROU UKR RUS GEO'),
   caspian: codes('RUS KAZ TKM IRN AZE'),
@@ -105,7 +105,7 @@ export const FLAG_SYMBOLS = {
   animal: codes('ALB MEX EGY ZMB UGA DMA KIR PNG MDA MNE SRB ECU KAZ ZWE GTM BOL LKA BTN'),
   weapon: codes('MOZ AGO OMN SAU KEN SWZ LKA GTM HTI'),
   map: codes('CYP UNK'),
-  triangle: codes('CZE PHL CUB BHS JOR SDN PSE GNQ TLS MOZ GUY BIH ZWE DJI ERI STP SSD VUT ZAF'),
+  triangle: codes('CZE PHL CUB BHS JOR SDN GNQ TLS MOZ GUY BIH ZWE DJI ERI STP SSD VUT ZAF'),
   plant: codes('LBN CAN CYP ERI GNQ MEX BLZ HTI GRD'),
   // Three bands of colour, emblems on them included.
   verticalThree: codes('AFG AND BEL BRB CAN CMR CIV FRA GIN IRL ITA MLI MEX MDA MNG NGA PER ROU SEN TCD GTM VCT'),

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { project, WIDTH, HEIGHT } from '../js/geo.js';
+import { foldWorld } from './fold-countries.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const ne = process.argv[process.argv.indexOf('--ne') + 1];
@@ -122,7 +123,7 @@ for (const st of JSON.parse(fs.readFileSync(path.join(root, 'data/states.json'),
   if (c) states[st.code] = project(c[6], c[5]).map((v) => Math.round(v * 10) / 10);
   else console.warn(`no capital found for ${st.name}`);
 }
-const out = { w: WIDTH, h: HEIGHT, countries, centers, boxes, states };
+const out = foldWorld({ w: WIDTH, h: HEIGHT, countries, centers, boxes, states });
 const file = path.join(root, 'data/world.json');
 fs.writeFileSync(file, JSON.stringify(out));
 console.log(`world.json: ${Object.keys(countries).length} countries from ${raw} points, ${fs.statSync(file).size} bytes`);

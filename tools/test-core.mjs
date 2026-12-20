@@ -359,6 +359,8 @@ for (const [pid, guesses] of Object.entries(samples)) {
     const rule = compileRule(p.rule);
     const est = answerGroups(atlas, rule);
     const list = [...est.values()].sort((a, b) => b.w - a.w);
+    // A retired prompt can be left with no answers (Palestine's borders).
+    if (!list.length && p.retired) continue;
     let total = 0;
     for (const g of list) total += g.w;
     const counts = new Map();
@@ -944,6 +946,29 @@ if (hasHistory && hasEvents) {
   check('n-mountain-EU', 'Mount Ararat', 'wrong');
   check('n-island-SA', 'Darien Gap', 'unknown');
   check('ci-in-IE', 'South Dublin', 'unknown');
+}
+
+// Palestine isn't listed as a country: its towns, sites and events count as Israel's.
+{
+  console.log('Palestine counted as Israel');
+  const countries = read('countries.json');
+  assert.ok(!countries.some((c) => c.a2 === 'PS'), 'Palestine still listed as a country');
+  assert.ok(!countries.some((c) => c.borders.includes('PSE')), 'a country still borders Palestine');
+  assert.deepEqual(countries.find((c) => c.a2 === 'IL').borders, ['EGY', 'JOR', 'LBN', 'SYR']);
+  assert.ok(!('PS' in read('world.json').countries), 'Palestine still on the map');
+  for (const e of atlas.entities) {
+    assert.ok(!e.ccs?.includes('PS') && e.cc !== 'PS', `${e.name} still in Palestine`);
+  }
+  check('ci-in-IL', 'Gaza', 'correct', 'Gaza');
+  check('ci-in-IL', 'Ramallah', 'correct', 'Ramallah');
+  check('ci-in-IL', 'East Jerusalem', 'correct', 'East Jerusalem');
+  // Only the towns of that name in Texas and elsewhere are left.
+  check('c-cont-AS', 'Palestine', 'wrong', 'Palestine');
+  check('c-border-ISR', 'Egypt', 'correct', 'Egypt');
+  const ramallah = atlas.entities.find((e) => e.kind === 'city' && e.name === 'Ramallah');
+  assert.ok(!(ramallah.flags & 1), 'Ramallah still a national capital');
+  for (const id of ['c-border2-PSE', 'm-c-border2-PSE', 'c-start-AS-p']) assert.ok(byId.get(id).retired, `${id} not retired`);
+  assert.ok(!prompts.some((p) => !p.retired && p.rule.gem === 'Palestine'), 'Palestine is still a treasure');
 }
 
 

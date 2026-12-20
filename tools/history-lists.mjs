@@ -11,9 +11,9 @@ export const COUNTRY_TAGS = {
   yugoslavia: list('SVN HRV BIH SRB MNE MKD UNK'),
   // Under the Roman Empire at its greatest extent (AD 117), including short-lived provinces.
   roman: list(`ITA VAT SMR MCO MLT FRA ESP PRT AND GBR BEL NLD LUX DEU CHE LIE AUT HUN SVN HRV BIH SRB MNE
-    UNK ALB MKD GRC BGR ROU TUR CYP SYR LBN ISR PSE JOR EGY LBY TUN DZA MAR IRQ ARM SAU`),
+    UNK ALB MKD GRC BGR ROU TUR CYP SYR LBN ISR JOR EGY LBY TUN DZA MAR IRQ ARM SAU`),
   // Ruled directly or as vassal states by the Ottoman Empire at some point.
-  ottoman: list(`TUR GRC BGR ROU MDA SRB MNE BIH MKD ALB UNK HRV HUN UKR GEO ARM CYP SYR LBN ISR PSE JOR IRQ
+  ottoman: list(`TUR GRC BGR ROU MDA SRB MNE BIH MKD ALB UNK HRV HUN UKR GEO ARM CYP SYR LBN ISR JOR IRQ
     KWT SAU YEM QAT EGY LBY TUN DZA SDN ERI`),
   // Colonies, protectorates and mandates of the British Empire that are now independent.
   british: list(`USA CAN AUS NZL IND PAK BGD LKA MMR MYS SGP BRN KEN UGA TZA ZAF ZWE ZMB MWI BWA LSO SWZ NGA

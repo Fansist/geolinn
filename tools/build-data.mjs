@@ -15,6 +15,7 @@ import path from 'node:path';
 import { key, looseKey } from '../js/text.js';
 import { usStates } from './us-states.mjs';
 import { supplement } from './supplement.mjs';
+import { foldCountries, foldCities, foldPhysical } from './fold-countries.mjs';
 
 // world-countries files some official languages under a dialect's name, and
 // keeps Russian for three countries where it lost official status in the 1990s.
@@ -38,9 +39,9 @@ const SUBREGION_FIXES = { SSD: 'Eastern Africa' };
 // Made official after the source was written.
 const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
 // Currencies the source gets wrong: Zimbabwe uses the US dollar and the ZiG,
-// Palestine the shekel and the Jordanian dinar, Micronesia the US dollar;
+// Micronesia the US dollar;
 // Cambodia's riel is its only legal tender.
-const CURRENCY_FIXES = { ZWE: ['USD', 'ZWG'], PSE: ['ILS', 'JOD'], FSM: ['USD'], KHM: ['KHR'] };
+const CURRENCY_FIXES = { ZWE: ['USD', 'ZWG'], FSM: ['USD'], KHM: ['KHR'] };
 function officialLanguages(c) {
   const out = [];
   for (const raw of Object.values(c.languages || {})) {
@@ -110,6 +111,7 @@ const COUNTRY_CONTINENTS = {
 const wc = readJSON(args.wc);
 const a3to2 = Object.fromEntries(wc.map((c) => [c.cca3, c.cca2]));
 a3to2.SOL = 'SO'; a3to2.CYN = 'CY'; a3to2.KOS = 'XK'; a3to2.KAS = 'IN';
+// Palestine is read so its towns are kept; tools/fold-countries.mjs then counts them as Israel's.
 const COUNTRY_EXTRA = ['VAT', 'PSE', 'UNK', 'TWN'];
 const EU = 'AUT BEL BGR HRV CYP CZE DNK EST FIN FRA DEU GRC HUN IRL ITA LVA LTU LUX MLT NLD POL PRT ROU SVK SVN ESP SWE'.split(' ');
 const MANUAL_COUNTRY_ALIASES = {
@@ -160,7 +162,6 @@ const MANUAL_COUNTRY_ALIASES = {
   DOM: ['Dominican Rep'],
   NZL: ['Aotearoa'],
   MMR: ['Burma'],
-  PSE: ['Palestinian Territories'],
   UNK: ['Kosova'],
 };
 // Culturally famous for their size: nudges fame up (people think of them more).
@@ -169,7 +170,7 @@ const COUNTRY_FAME_BOOST = {
   CHE: 6, GRC: 8, IRL: 8, NZL: 8, EGY: 8, ISR: 6, MLT: 5, CYP: 4, BRB: 5, PER: 4, KEN: 4, NPL: 6, MNG: 4,
   BTN: 5, SGP: 6, QAT: 4, ARE: 4, PRK: 10, AFG: 6, IRQ: 6, PAN: 4, CRI: 4, NOR: 4, SWE: 4, FIN: 3, DNK: 4,
   PRT: 4, NLD: 4, BEL: 3, AUT: 4, MAR: 4, ZAF: 4, ARG: 4, CHL: 3, CAN: 6, AUS: 6, JPN: 4, ITA: 6, ESP: 4,
-  FRA: 6, GBR: 6, MEX: 4, BRA: 4, RUS: 2, CHN: 2, IND: 2, TWN: 2, PSE: 6, UNK: 4, KOR: 2, VNM: 2, THA: 4,
+  FRA: 6, GBR: 6, MEX: 4, BRA: 4, RUS: 2, CHN: 2, IND: 2, TWN: 2, UNK: 4, KOR: 2, VNM: 2, THA: 4,
 };
 
 const neAdmin = ne('ne_10m_admin_0_countries').map((f) => f.properties);
@@ -680,16 +681,16 @@ const write = (file, data) => {
   fs.writeFileSync(path.join(OUT, file), json);
   console.log(`wrote ${file}: ${(json.length / 1024).toFixed(0)} KB`);
 };
-write('countries.json', countries);
+write('countries.json', foldCountries(countries));
 write('states.json', states);
 write('physical.json', {
   fields: ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano'],
-  rows: physicalRows,
+  rows: foldPhysical({ rows: physicalRows }).rows,
 });
 write('cities.json', {
   fields: ['name', 'aliases', 'country', 'admin1', 'population', 'lat', 'lon', 'fame', 'flags'],
   flags: { 1: 'national capital', 2: 'regional capital', 4: 'US state capital' },
-  rows: cityRows,
+  rows: foldCities({ rows: cityRows }).rows,
 });
 const typeCounts = {};
 for (const r of physicalRows) typeCounts[r[2]] = (typeCounts[r[2]] || 0) + 1;

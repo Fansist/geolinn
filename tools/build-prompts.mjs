@@ -78,7 +78,7 @@ const REGIONS = [
   ['WAfrica', 'West Africa', { subregion: 'Western Africa' }],
   ['EAfrica', 'East Africa', { subregion: 'Eastern Africa' }],
   ['NAfrica', 'North Africa', { subregion: 'Northern Africa' }],
-  ['MidEast', 'the Middle East', { in: 'BHR CYP EGY IRN IRQ ISR JOR KWT LBN OMN PSE QAT SAU SYR TUR ARE YEM'.split(' ') }],
+  ['MidEast', 'the Middle East', { in: 'BHR CYP EGY IRN IRQ ISR JOR KWT LBN OMN QAT SAU SYR TUR ARE YEM'.split(' ') }],
 ];
 for (const [id, name, where] of REGIONS) add('countries', 'c-region', `c-reg-${id}`, `Name a country in ${name}`, { kinds: C, where }, { min: 5 });
 add('countries', 'c-region', 'c-reg-nordic', 'Name a Nordic country', { kinds: C, where: { in: ['DNK', 'FIN', 'ISL', 'NOR', 'SWE'] } }, { min: 5 });
@@ -157,7 +157,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
   }
   // Capitals by their first letter (a country with two capitals counts for both).
   for (const l of LETTERS) {
-    const list = a3s((c) => !['ISR', 'PSE'].includes(c.a3) && [...(c.capital || []), ...(MORE_CAPITALS[c.a3] || [])].some((cap) => letters(cap).startsWith(l)));
+    const list = a3s((c) => c.a3 !== 'ISR' && [...(c.capital || []), ...(MORE_CAPITALS[c.a3] || [])].some((cap) => letters(cap).startsWith(l)));
     if (list.length >= 5) more('c-capital-letter', `c-cap-start-${l}`, `Name a country whose capital starts with ${U(l)}`, { in: list }, { hint: 'The capital city, not the country' });
   }
   // Regions.
@@ -176,7 +176,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
     ['Scandinavia', 'Scandinavia', { in: ['DNK', 'NOR', 'SWE'] }],
     ['HornAfrica', 'the Horn of Africa', { in: ['DJI', 'ERI', 'ETH', 'SOM'] }],
     ['Maghreb', 'the Maghreb', { in: ['DZA', 'LBY', 'MRT', 'MAR', 'TUN'] }],
-    ['Levant', 'the Levant', { in: ['ISR', 'JOR', 'LBN', 'PSE', 'SYR'] }],
+    ['Levant', 'the Levant', { in: ['ISR', 'JOR', 'LBN', 'SYR'] }],
     ['Caucasus', 'the Caucasus', { in: ['ARM', 'AZE', 'GEO'] }],
   ];
   const REGION_TEXT = { Baltics: 'Name one of the Baltic states', Benelux: 'Name a Benelux country', Scandinavia: 'Name a Scandinavian country' };
@@ -489,7 +489,7 @@ if (raw.history) {
     }
   }
   // Jerusalem's sites are filed under both: no country-level site prompts there.
-  const DISPUTED_SITES = ['IL', 'PS'];
+  const DISPUTED_SITES = ['IL'];
   for (const c of countries) {
     // Countries whose Wikidata ancient-site lists are mostly modern towns.
     if ((siteCount.get(`ancient:${c.a2}`) || 0) >= 25 && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', ...DISPUTED_SITES].includes(c.a2)) {
@@ -557,7 +557,7 @@ if (raw.events) {
   for (const [tag, name] of WARS) add('history', 'h-battle-war', `h-bt-${tag}`, `Name a battle of ${name}`, { kinds: B, where: { tag } }, ev({ hint: BH }));
   // Where battles and wars were fought, by today's countries. None for places
   // at war now.
-  const AT_WAR = ['UA', 'IL', 'PS', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT'];
+  const AT_WAR = ['UA', 'IL', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT'];
   const tally = (kind) => {
     const m = new Map();
     for (const e of atlas.byKind.get(kind) || []) for (const cc of e.ccs) m.set(cc, (m.get(cc) || 0) + 1);
@@ -642,7 +642,7 @@ if (raw.history && raw.events) {
   const P = ['person'];
   const PC = ['pastcountry'];
   // Never places at war now, nor where a quarter of the battles are from this century.
-  const AT_WAR = ['UA', 'IL', 'PS', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT', 'AF', 'IQ', 'KP'];
+  const AT_WAR = ['UA', 'IL', 'SY', 'YE', 'SD', 'SS', 'MM', 'LB', 'SO', 'LY', 'ML', 'CD', 'HT', 'AF', 'IQ', 'KP'];
   const battles = atlas.byKind.get('battle') || [];
   const count = (list, keyf) => {
     const m = new Map();
@@ -686,10 +686,10 @@ if (raw.history && raw.events) {
   const whsIn = count(sites.filter((e) => e.tags.includes('whs')), (e) => e.ccs);
   const ancIn = count(sites.filter((e) => e.tags.includes('ancient')), (e) => e.ccs);
   for (const [cc, n] of whsIn) {
-    if (n >= 8 && n < 20 && byA2.get(cc) && !['IL', 'PS'].includes(cc)) more('h-heritage-more', `h-whs2-${cc}`, `Name a World Heritage Site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'whs', country: cc } }, { hint: 'UNESCO World Heritage Sites' });
+    if (n >= 8 && n < 20 && byA2.get(cc) && cc !== 'IL') more('h-heritage-more', `h-whs2-${cc}`, `Name a World Heritage Site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'whs', country: cc } }, { hint: 'UNESCO World Heritage Sites' });
   }
   for (const [cc, n] of ancIn) {
-    if (n >= 10 && n < 25 && byA2.get(cc) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', 'IL', 'PS'].includes(cc)) more('h-ancient-more', `h-anc2-${cc}`, `Name an ancient site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'ancient', country: cc } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+    if (n >= 10 && n < 25 && byA2.get(cc) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', 'IL'].includes(cc)) more('h-ancient-more', `h-anc2-${cc}`, `Name an ancient site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'ancient', country: cc } }, { hint: 'Ancient cities, archaeological sites and ruins' });
   }
   // Former countries by continent and the era they ended. (Not by today's country:
   // the data places many states under a single, sometimes wrong, country.)
@@ -777,6 +777,14 @@ const MAP_FAMILIES = new Set([
   }
 }
 
+// Lists of countries name only countries in the atlas (see tools/fold-countries.mjs).
+const atlasCodes = new Set(raw.countries.map((c) => c.a3));
+const onlyAtlasCodes = (rule) => {
+  const list = rule.where?.in;
+  if (rule.kinds?.includes('country') && list) rule.where.in = list.filter((c) => !/^[A-Z]{3}$/.test(c) || atlasCodes.has(c));
+};
+for (const p of prompts) onlyAtlasCodes(p.rule);
+
 // ------------------------------------------------------------------ count
 const kept = [];
 const dropped = [];
@@ -801,6 +809,7 @@ for (const p of prompts) {
 const outFile = path.join(dataDir, 'prompts.json');
 const lastOut = Math.max(1, Math.floor((Date.now() - LAUNCH) / 86400000) + 1) + 1;
 const before = !process.argv.includes('--unfreeze') && fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : [];
+for (const b of before) onlyAtlasCodes(b.rule);
 const frozenCats = new Set(before.map((p) => p.cat));
 const fresh = new Map(kept.map((p) => [p.id, p]));
 const beforeIds = new Set(before.map((b) => b.id));
@@ -838,6 +847,8 @@ const RETIRE = new Set([
   'c-lang2-afrikaans', // official only in South Africa
   'h-whs2-MK', 'h-whs2-BY', // too few inscribed sites once the rest are left out
   'h-anc2-CA', // mostly modern wrecks and islands
+  'c-border2-PSE', 'm-c-border2-PSE', // Palestine's places count as Israel (tools/fold-countries.mjs)
+  'c-start-AS-p', // only Pakistan and the Philippines without Palestine
 ]);
 // Answers that are right but too obscure, misspelled or arguable to be a
 // treasure. Only for prompts no daily has used yet.
