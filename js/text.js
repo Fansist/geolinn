@@ -12,14 +12,24 @@ const GENERIC_WORDS = new Set([
   'city', 'town', 'di', 'de', 'del', 'du', 'des', 'da',
 ]);
 
-/** Lowercase, strip accents and punctuation, expand common abbreviations. */
+// Hebrew final letters and the Greek final sigma, as the letter's usual form.
+const FINAL_MAP = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ', 'ς': 'σ' };
+
+/**
+ * Lowercase, strip accents and punctuation, expand common abbreviations.
+ * Latin, Greek, Cyrillic, Hebrew and Devanagari letters are kept: names can be
+ * typed in the game's other languages. Accents go in all of them (й as и,
+ * ё as е, ά as α), as do Hebrew vowel points and the Hindi nukta (ज़ as ज).
+ */
 export function normalize(input) {
   let s = String(input ?? '').toLowerCase();
   s = s.replace(/[ßæœøłđðþıħ]/g, (c) => CHAR_MAP[c]);
   s = s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  s = s.replace(/[\u0591-\u05c7\u05f3\u05f4\u093c\u200c\u200d]/g, '').replace(/\u0901/g, '\u0902');
+  s = s.replace(/[ךםןףץς]/g, (c) => FINAL_MAP[c]);
   s = s.replace(/&/g, ' and ');
   s = s.replace(/['’‘`ʻʼ´.]/g, '');
-  s = s.replace(/[^a-z0-9]+/g, ' ').trim();
+  s = s.replace(/[^a-z0-9\u0370-\u03ff\u0400-\u04ff\u05d0-\u05ea\u0900-\u0963\u0966-\u097f]+/g, ' ').trim();
   s = s
     .replace(/\bst\b/g, 'saint')
     .replace(/\bste\b/g, 'sainte')
@@ -36,10 +46,41 @@ export function key(input) {
   return normalize(input).replace(/ /g, '');
 }
 
-/** Key with generic feature words removed ("Lake Victoria" -> "victoria"). */
-export function looseKey(input) {
-  const words = normalize(input).split(' ').filter((w) => w && !GENERIC_WORDS.has(w));
+// The same kind of words in the game's other languages ("озеро Байкал", "río Amazonas").
+const LOCAL_GENERIC = {
+  es: 'rio lago monte montes montana montanas isla islas mar desierto golfo bahia cordillera sierra volcan cascada catarata cataratas peninsula oceano estrecho meseta ciudad la el los las',
+  pt: 'rio lago monte montanha montanhas ilha ilhas mar deserto golfo baia cordilheira serra vulcao cachoeira catarata cataratas peninsula oceano estreito planalto cidade o a os as do dos das',
+  fr: 'fleuve riviere lac mont monts montagne montagnes ile iles mer desert golfe baie chaine massif volcan chute chutes cascade peninsule ocean detroit plateau ville le la les',
+  de: 'fluss see berg berge gebirge insel inseln meer wuste golf bucht vulkan wasserfall wasserfalle halbinsel ozean meerenge strasse hochland stadt der die das',
+  id: 'sungai danau gunung pegunungan pulau kepulauan laut gurun teluk selat samudra semenanjung dataran tinggi air terjun kota',
+  ru: 'река озеро гора горы хребет остров острова море пустыня залив пролив вулкан водопад полуостров океан плато нагорье город',
+  el: 'ποταμος ποταμι λιμνη ορος βουνο οροσειρα νησι νησος νησια θαλασσα ερημος κολπος πορθμος στενα ηφαιστειο καταρρακτης χερσονησος ωκεανος οροπεδιο πολη',
+  hi: 'नदी झील पर्वत पहाड़ पर्वतमाला पर्वत श्रृंखला द्वीप द्वीपसमूह सागर समुद्र रेगिस्तान मरुस्थल खाड़ी जलडमरूमध्य ज्वालामुखी जलप्रपात झरना प्रायद्वीप महासागर पठार शहर नगर',
+  he: 'נהר אגם הר הרי רכס האי אי איי ים מדבר מפרץ מצר הר געש מפל חצי האי אוקיינוס רמה העיר עיר',
+};
+const localGeneric = {};
+/** The generic words of a language, normalized like names. */
+function genericWords(lang) {
+  if (!lang || !LOCAL_GENERIC[lang]) return GENERIC_WORDS;
+  if (!localGeneric[lang]) {
+    localGeneric[lang] = new Set([...GENERIC_WORDS, ...LOCAL_GENERIC[lang].split(' ').map((w) => normalize(w)).filter(Boolean)]);
+  }
+  return localGeneric[lang];
+}
+
+/**
+ * Key with generic feature words removed ("Lake Victoria" -> "victoria").
+ * With a language, its own such words go too.
+ */
+export function looseKey(input, lang = null) {
+  const generic = genericWords(lang);
+  const words = normalize(input).split(' ').filter((w) => w && !generic.has(w));
   return words.join('');
+}
+
+/** Whether a name is written (at least partly) in Latin letters. */
+export function isLatinName(input) {
+  return /[a-z]/.test(normalize(input));
 }
 
 /** Letters only, for prompts about spelling ("starts with K"). */

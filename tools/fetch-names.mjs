@@ -1,0 +1,295 @@
+// Downloads the names of the game's answers in its other languages, from Wikidata.
+//
+//   node tools/fetch-names.mjs --raw <history downloads> --ne <Natural Earth folder> \
+//     --gnc <geonamescache data folder> --out <cache folder>
+//
+// --raw is the folder tools/fetch-history.mjs filled (its qids-events.json is
+// written by tools/build-events.mjs). Every query's answer is kept in --out, so a
+// second run only asks for what is missing. The result, <out>/names.json, is what
+// tools/build-names.mjs reads.
+//
+// Each answer is tied to its Wikidata item:
+//   countries      Natural Earth's WIKIDATAID, by ISO code
+//   US states      their ISO 3166-2 code (P300)
+//   cities         Natural Earth's WIKIDATAID, else the item with their GeoNames id (P1566)
+//   physical       Natural Earth's wikidataid, else the natural feature with that English name
+//   people, former countries, sites   the item with that English label in the downloads
+//   events         the item tools/build-events.mjs built the row from
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { key } from '../js/text.js';
+
+const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
+const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
+const rawDir = arg('--raw');
+const neDir = arg('--ne');
+const gncDir = arg('--gnc');
+const outDir = arg('--out');
+if (!rawDir || !neDir || !gncDir || !outDir) {
+  console.error('usage: node tools/fetch-names.mjs --raw <folder> --ne <folder> --gnc <folder> --out <folder>');
+  process.exit(1);
+}
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const data = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', `${f}.json`), 'utf8'));
+const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const ne = (f) => readJSON(path.join(neDir, `${f}.geojson`)).features.map((x) => x.properties);
+const prop = (p, k) => p[k] ?? p[k.toUpperCase()] ?? p[k.toLowerCase()];
+const QID = /^Q\d+$/;
+fs.mkdirSync(path.join(outDir, 'q'), { recursive: true });
+
+// Cities worth naming in other languages: the bigger and better known ones.
+const CITY_MIN_POP = 50000;
+const CITY_MIN_FAME = 50;
+// Physical features searched by name when Natural Earth has no item for them.
+const PHYSICAL_MIN_FAME = 10;
+
+// ------------------------------------------------------------------ queries
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function sparql(query) {
+  const file = path.join(outDir, 'q', crypto.createHash('sha1').update(query).digest('hex') + '.json');
+  if (fs.existsSync(file)) return readJSON(file);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch('https://query.wikidata.org/sparql', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/sparql-results+json',
+          'user-agent': 'GeolinnNames/1.0 (geography and history game; names in other languages)',
+        },
+        body: new URLSearchParams({ query }),
+      });
+      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      // A name's language comes as xml:lang; kept as <field>Lang.
+      const rows = (await res.json()).results.bindings.map((b) => Object.fromEntries(Object.entries(b)
+        .flatMap(([k, v]) => (v['xml:lang'] ? [[k, v.value], [`${k}Lang`, v['xml:lang']]] : [[k, v.value]]))));
+      fs.writeFileSync(file, JSON.stringify(rows));
+      return rows;
+    } catch (err) {
+      if (attempt >= 6 || /HTTP 4\d\d:/.test(err.message)) throw err;
+      await sleep(2000 * attempt * attempt);
+    }
+  }
+}
+const qOf = (uri) => uri.replace(/^.*\//, '');
+const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
+async function inBatches(list, size, run, label) {
+  const parts = chunks(list, size);
+  const out = [];
+  let done = 0;
+  const workers = Array.from({ length: 3 }, async () => {
+    while (parts.length) {
+      const part = parts.shift();
+      out.push(...(await run(part)));
+      done++;
+      if (done % 20 === 0) console.log(`  ${label}: ${done} queries`);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+const str = (s) => JSON.stringify(s);
+
+// --------------------------------------------------------------- the items
+
+const ids = { countries: {}, states: {}, cities: {}, physical: {}, people: {}, pastcountries: {}, sites: {}, events: {} };
+
+// Countries.
+const neAdmin = [...ne('ne_10m_admin_0_countries'), ...ne('ne_50m_admin_0_countries')];
+for (const c of data('countries')) {
+  const hit = neAdmin.find((p) => [p.ISO_A3, p.ADM0_A3, p.ISO_A3_EH, p.SOV_A3].includes(c.a3) && QID.test(p.WIKIDATAID || ''))
+    || neAdmin.find((p) => key(p.NAME_EN || p.NAME || '') === key(c.name) && QID.test(p.WIKIDATAID || ''));
+  if (hit) ids.countries[c.a3] = hit.WIKIDATAID;
+}
+
+// US states.
+{
+  const rows = await sparql(`SELECT ?item ?code WHERE { ?item wdt:P300 ?code . FILTER(STRSTARTS(?code, "US-") && STRLEN(?code) = 5) ?item wdt:P31 wd:Q35657 . }`);
+  const byCode = new Map(rows.map((r) => [r.code.slice(3), qOf(r.item)]));
+  for (const s of data('states')) if (byCode.has(s.code)) ids.states[s.code] = byCode.get(s.code);
+}
+
+// Cities: find each one's GeoNames record by country, population and place.
+{
+  const cities = data('cities').rows;
+  const gn = Object.values(readJSON(path.join(gncDir, 'cities500.json')));
+  const byPlace = new Map();
+  for (const c of gn) byPlace.set(`${c.countrycode}|${c.population || 0}|${(+c.latitude).toFixed(2)}|${(+c.longitude).toFixed(2)}`, c.geonameid);
+  const byName = new Map();
+  for (const c of gn) {
+    const k = `${c.countrycode}|${key(c.name)}`;
+    if (!byName.has(k) || (byName.get(k).population || 0) < (c.population || 0)) byName.set(k, c);
+  }
+  const nePlaces = ne('ne_10m_populated_places');
+  const neByGn = new Map(nePlaces.filter((p) => QID.test(p.WIKIDATAID || '')).map((p) => [String(p.GEONAMESID), p.WIKIDATAID]));
+  const want = [];
+  cities.forEach((r, i) => {
+    const [name, , cc, , pop, lat, lon, fame, flags] = r;
+    if (!(pop >= CITY_MIN_POP || fame >= CITY_MIN_FAME || flags)) return;
+    const gid = byPlace.get(`${cc}|${pop}|${(+lat).toFixed(2)}|${(+lon).toFixed(2)}`) ?? byName.get(`${cc}|${key(name)}`)?.geonameid;
+    if (gid == null) return;
+    if (neByGn.has(String(gid))) ids.cities[i] = neByGn.get(String(gid));
+    else want.push([i, String(gid)]);
+  });
+  // Several items can carry the same GeoNames id (a city and its municipality):
+  // the one with the most Wikipedia articles is the city people know.
+  const found = await inBatches(want, 300, (part) => sparql(`SELECT ?gn ?item ?sl WHERE {
+    VALUES ?gn { ${part.map(([, g]) => str(g)).join(' ')} }
+    ?item wdt:P1566 ?gn ; wikibase:sitelinks ?sl . }`), 'cities by GeoNames id');
+  const best = new Map();
+  for (const r of found) if (!best.has(r.gn) || +r.sl > best.get(r.gn).sl) best.set(r.gn, { q: qOf(r.item), sl: +r.sl });
+  for (const [i, g] of want) if (best.has(g)) ids.cities[i] = best.get(g).q;
+}
+
+// Physical features.
+{
+  const rows = data('physical').rows;
+  const files = [
+    ['river', ['ne_10m_rivers_europe', 'ne_10m_rivers_north_america']],
+    ['lake', ['ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america']],
+    ['mountain', ['ne_10m_geography_regions_elevation_points']],
+    ['region', ['ne_10m_geography_regions_polys', 'ne_10m_geography_regions_points']],
+    ['marine', ['ne_10m_geography_marine_polys']],
+  ];
+  const group = (type) => (['river', 'lake', 'mountain'].includes(type) ? type
+    : ['sea', 'bay', 'strait', 'ocean'].includes(type) ? 'marine' : 'region');
+  const byName = new Map(); // group|key -> Set of items
+  for (const [g, list] of files) {
+    for (const f of list) {
+      for (const p of ne(f)) {
+        const q = prop(p, 'wikidataid');
+        const name = prop(p, 'name');
+        if (!QID.test(q || '') || !name) continue;
+        const k = `${g}|${key(name)}`;
+        if (!byName.has(k)) byName.set(k, new Set());
+        byName.get(k).add(q);
+      }
+    }
+  }
+  const search = [];
+  rows.forEach((r, i) => {
+    const hits = byName.get(`${group(r[2])}|${key(r[0])}`);
+    if (hits?.size === 1) ids.physical[i] = [...hits][0];
+    else if (r[5] >= PHYSICAL_MIN_FAME) search.push(i);
+  });
+  // By English name or one of its other names ("Amazon River"), among bodies of
+  // water and landforms; the best known item wins.
+  const ROOTS = 'wd:Q15324 wd:Q271669 wd:Q4022 wd:Q23397 wd:Q8502 wd:Q46831 wd:Q23442 wd:Q34763 wd:Q8514 wd:Q75520 wd:Q34038 wd:Q165 wd:Q39594 wd:Q37901 wd:Q9430 wd:Q8072 wd:Q33837 wd:Q1402592 wd:Q7944';
+  const labelsOf = (i) => {
+    const [name, al, type] = rows[i];
+    const list = [name, ...(al ? al.split('|') : [])];
+    if (type === 'river') list.push(`${name} River`);
+    if (type === 'lake' && !/\blake\b/i.test(name)) list.push(`Lake ${name}`);
+    return list.filter((l) => /^[\x20-\x7e\u00c0-\u024f]+$/.test(l));
+  };
+  const wanted = [...new Set(search.flatMap(labelsOf))];
+  const found = await inBatches(wanted, 60, (part) => sparql(`SELECT ?name ?item ?sl (GROUP_CONCAT(DISTINCT ?iso) AS ?isos) WHERE {
+    VALUES ?name { ${part.map((l) => `${str(l)}@en`).join(' ')} }
+    ?item rdfs:label ?name ; wikibase:sitelinks ?sl .
+    FILTER EXISTS { VALUES ?root { ${ROOTS} } ?item wdt:P31/wdt:P279* ?root . }
+    OPTIONAL { ?item wdt:P17/wdt:P297 ?iso } } GROUP BY ?name ?item ?sl`), 'physical features by name');
+  const byLabel = new Map();
+  for (const r of found) {
+    if (!byLabel.has(r.name)) byLabel.set(r.name, []);
+    byLabel.get(r.name).push({ q: qOf(r.item), sl: +r.sl, isos: (r.isos || '').split(' ').filter(Boolean) });
+  }
+  for (const i of search) {
+    // A namesake elsewhere doesn't count: the item must be in one of the row's
+    // countries, when both say where they are.
+    const ccs = (rows[i][3] || '').split(' ').filter(Boolean);
+    const here = (h) => !ccs.length || !h.isos.length || h.isos.some((c) => ccs.includes(c));
+    const best = labelsOf(i).flatMap((l) => byLabel.get(l) || []).filter(here).sort((a, b) => b.sl - a.sl)[0];
+    if (best) ids.physical[i] = best.q;
+  }
+}
+
+// People, former countries and sites: by their label in the downloads.
+{
+  const raw = (prefix) => fs.readdirSync(rawDir).filter((f) => f.startsWith(prefix) && f.endsWith('.json'))
+    .flatMap((f) => {
+      const d = readJSON(path.join(rawDir, f));
+      return Array.isArray(d) ? d : [];
+    });
+  const year = (v) => {
+    const m = /^(-?)(\d+)/.exec(String(v || ''));
+    return m ? (m[1] ? -1 : 1) * Number(m[2]) : null;
+  };
+  const index = (records, idOf, yearOf) => {
+    const m = new Map();
+    for (const r of records) {
+      const q = idOf(r);
+      if (!QID.test(q || '') || !r.label) continue;
+      const k = key(r.label);
+      if (!m.has(k)) m.set(k, []);
+      if (!m.get(k).some((x) => x.q === q)) m.get(k).push({ q, y: yearOf(r) });
+    }
+    return m;
+  };
+  const pick = (m, name, y) => {
+    const list = m.get(key(name)) || [];
+    if (list.length === 1) return list[0].q;
+    const same = list.filter((x) => y != null && x.y === y);
+    return same.length === 1 ? same[0].q : null;
+  };
+  const history = data('history');
+  const people = index(raw('people-details-'), (r) => r.p, (r) => year(r.born));
+  for (const r of raw('people-extra-')) if (r.title && QID.test(r.s || '')) people.set(key(r.title), [{ q: r.s, y: null }]);
+  history.people.rows.forEach((r, i) => {
+    const q = pick(people, r[0], r[3]);
+    if (q) ids.people[i] = q;
+  });
+  const states = index([...raw('states-details-'), ...raw('clio-details-')], (r) => r.s, (r) => year(r.start));
+  for (const r of raw('states-extra-')) if (r.title && QID.test(r.s || '')) states.set(key(r.title), [{ q: r.s, y: null }]);
+  history.states.rows.forEach((r, i) => {
+    const q = pick(states, r[0], r[3]);
+    if (q) ids.pastcountries[i] = q;
+  });
+  const sites = index(['ancient-details-', 'heritage-details-', 'heritagex-details-', 'sitesx-details-'].flatMap(raw), (r) => r.s, () => null);
+  history.sites.rows.forEach((r, i) => {
+    const q = pick(sites, r[0], null);
+    if (q) ids.sites[i] = q;
+  });
+}
+
+// Events: tools/build-events.mjs wrote each row's item.
+{
+  const file = path.join(rawDir, 'qids-events.json');
+  const qids = fs.existsSync(file) ? readJSON(file) : [];
+  const rows = data('events').rows;
+  if (qids.length !== rows.length) console.warn(`qids-events.json has ${qids.length} rows, events.json ${rows.length}: run tools/build-events.mjs first`);
+  else qids.forEach((q, i) => QID.test(q || '') && (ids.events[i] = q));
+}
+
+for (const [k, v] of Object.entries(ids)) console.log(`${k}: ${Object.keys(v).length} items`);
+fs.writeFileSync(path.join(outDir, 'ids.json'), JSON.stringify(ids));
+
+// ---------------------------------------------------------------- the names
+
+const all = [...new Set(Object.values(ids).flatMap((m) => Object.values(m)))];
+// Items already in names.json keep their names (delete the file to fetch them all
+// again), so new items don't shift every later batch and miss the cache.
+const namesFile = path.join(outDir, 'names.json');
+const before = fs.existsSync(namesFile) ? readJSON(namesFile) : {};
+const todo = all.filter((q) => !before[q]);
+console.log(`names of ${all.length} items, ${todo.length} not fetched before`);
+const got = await inBatches(todo, 150, (part) => sparql(`SELECT ?item ?l ?t WHERE {
+  VALUES ?item { ${part.map((q) => `wd:${q}`).join(' ')} }
+  { ?item rdfs:label ?l . BIND("l" AS ?t) } UNION { ?item skos:altLabel ?l . BIND("a" AS ?t) }
+  FILTER(LANG(?l) IN (${LANGS.map(str).join(', ')})) }`), 'names');
+// { item: { lang: [label, ...other names] } }
+const names = {};
+for (const q of all) if (before[q]) names[q] = before[q];
+for (const r of got) {
+  if (!LANGS.includes(r.lLang)) continue;
+  const q = qOf(r.item);
+  names[q] ||= {};
+  const list = (names[q][r.lLang] ||= []);
+  if (r.t === 'l') list.unshift(r.l);
+  else list.push(r.l);
+}
+fs.writeFileSync(namesFile, JSON.stringify(names));
+console.log(`names.json: ${Object.keys(names).length} items`);

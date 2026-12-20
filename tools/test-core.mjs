@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM } from '../js/engine.js';
-import { key, rng } from '../js/text.js';
+import { key, rng, normalize, looseKey } from '../js/text.js';
+import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 import { streakState } from '../js/streaks.js';
@@ -821,6 +822,109 @@ if (hasHistory && hasEvents) {
     }
     failures += gaps;
   }
+}
+
+// Answers typed and shown in the player's language.
+{
+  console.log('answers in other languages');
+  const data = {
+    countries: read('countries.json'), states: read('states.json'), physical: read('physical.json'), cities: read('cities.json'),
+    history: hasHistory ? read('history.json') : null, events: hasEvents ? read('events.json') : null,
+  };
+  const split = (al) => (al ? al.split('|') : []);
+  const h = data.history;
+  // What tools/build-names.mjs built each names file from: [rows of each group].
+  const groupsOf = {
+    countries: { countries: data.countries.map((c) => c.name) },
+    states: { states: data.states.map((x) => x.name) },
+    physical: { physical: data.physical.rows.map((r) => r[0]) },
+    cities: { cities: data.cities.rows.map((r) => r[0]) },
+    history: h ? { people: h.people.rows.map((r) => r[0]), pastcountries: h.states.rows.map((r) => r[0]), sites: h.sites.rows.map((r) => r[0]) } : null,
+    events: data.events ? { events: data.events.rows.map((r) => r[0]) } : null,
+  };
+  void split;
+  const src = fs.readFileSync(path.join(root, 'js/i18n.js'), 'utf8');
+  const codes = [...src.matchAll(/\['([a-z]{2})', '/g)].map((m) => m[1]).filter((c) => c !== 'en');
+  const namesFile = (code, file) => {
+    const f = path.join(root, 'lang', `${code}-names-${file}.json`);
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+  };
+  // Every names file is built from the data as it is now, row for row.
+  for (const code of codes) {
+    for (const [file, groups] of Object.entries(groupsOf)) {
+      if (!groups) continue;
+      const nf = namesFile(code, file);
+      if (!nf) { failures++; console.log(`FAIL missing lang/${code}-names-${file}.json`); continue; }
+      const counts = Object.fromEntries(Object.entries(groups).map(([g, rows]) => [g, rows.length]));
+      const fit = namesThatFit(nf, counts);
+      if (Object.keys(fit).length !== Object.keys(groups).length) { failures++; console.log(`FAIL lang/${code}-names-${file}.json: rows ${JSON.stringify(nf.rows)}, data ${JSON.stringify(counts)}`); }
+      if (nf.check !== namesCheck(Object.values(groups).flat())) { failures++; console.log(`FAIL lang/${code}-names-${file}.json was built from other data: run tools/build-names.mjs`); }
+    }
+  }
+  const atlasIn = (code) => buildAtlas({
+    ...data, lang: code,
+    names: Object.assign({}, ...Object.entries(groupsOf).filter(([, g]) => g).map(([file, groups]) =>
+      namesThatFit(namesFile(code, file), Object.fromEntries(Object.entries(groups).map(([g, rows]) => [g, rows.length]))))),
+  });
+  const checkIn = (a, code, promptId, guess, expected, nameIs) => {
+    const p = byId.get(promptId);
+    assert.ok(p, `no prompt ${promptId}`);
+    const m = matchGuess(a, compileRule(p.rule), guess);
+    if (m.status !== expected || (nameIs && m.e?.name !== nameIs)) {
+      failures++;
+      console.log(`FAIL ${code} ${promptId} "${guess}": got ${m.status} ${m.e?.name || ''}, expected ${expected} ${nameIs || ''}`);
+    }
+    return m;
+  };
+  // The scripts are compared without accents, points or final letters.
+  assert.equal(normalize('Нью-Йорк'), normalize('нью иорк'));
+  assert.equal(normalize('תֵּל אָבִיב'), normalize('תל אביב'));
+  assert.equal(normalize('ज़िम्बाब्वे'), normalize('जिम्बाब्वे'));
+  assert.equal(normalize('Γαλλία'), normalize('γαλλια'));
+  assert.equal(looseKey('озеро Байкал', 'ru'), looseKey('Байкал', 'ru'));
+
+  const ru = atlasIn('ru');
+  checkIn(ru, 'ru', 'c-cont-EU', 'Франция', 'correct', 'France');
+  checkIn(ru, 'ru', 'c-cont-EU', 'франция', 'correct', 'France');
+  checkIn(ru, 'ru', 'c-cont-EU', 'Германя', 'correct', 'Germany');
+  checkIn(ru, 'ru', 'c-cont-EU', 'Germany', 'correct', 'Germany');
+  checkIn(ru, 'ru', 'c-cont-EU', 'Москва', 'wrong');
+  checkIn(ru, 'ru', 'ci-in-FR', 'Париж', 'correct', 'Paris');
+  checkIn(ru, 'ru', 'n-river-any', 'Нил', 'correct', 'Nile');
+  checkIn(ru, 'ru', 'n-river-any', 'река Нил', 'correct', 'Nile');
+  checkIn(ru, 'ru', 'h-p-composer', 'Бетховен', 'correct', 'Ludwig van Beethoven');
+  checkIn(ru, 'ru', 'h-p-composer', 'Чайковский', 'correct', 'Pyotr Ilyich Tchaikovsky');
+  checkIn(ru, 'ru', 'us-state-any', 'Техас', 'correct', 'Texas');
+  checkIn(ru, 'ru', 'h-bt-ww2', 'Сталинградская битва', 'correct', 'Battle of Stalingrad');
+  checkIn(ru, 'ru', 'h-empire-any', 'Римская империя', 'correct', 'Roman Empire');
+  // Spelling prompts ask about the English name, in every language.
+  checkIn(ru, 'ru', 'c-start-g', 'Германия', 'correct', 'Germany');
+  checkIn(ru, 'ru', 'c-start-a', 'Германия', 'wrong');
+  checkIn(ru, 'ru', 'c-start-a', 'Австрия', 'correct', 'Austria');
+  const ruFrance = ru.countryBy2.get('FR');
+  assert.equal(ruFrance.local, 'Франция');
+
+  const es = atlasIn('es');
+  checkIn(es, 'es', 'c-cont-EU', 'Alemania', 'correct', 'Germany');
+  checkIn(es, 'es', 'c-cont-EU', 'Alemana', 'correct', 'Germany');
+  checkIn(es, 'es', 'ci-in-FR', 'Marsella', 'correct', 'Marseille');
+  checkIn(es, 'es', 'us-state-any', 'Nueva York', 'correct', 'New York');
+  checkIn(es, 'es', 'c-start-g', 'Alemania', 'correct', 'Germany');
+  checkIn(es, 'es', 'c-start-a', 'Alemania', 'wrong');
+  assert.equal(es.countryBy2.get('DE').local, 'Alemania');
+
+  const he = atlasIn('he');
+  checkIn(he, 'he', 'c-cont-EU', 'צרפת', 'correct', 'France');
+  checkIn(he, 'he', 'c-cont-EU', 'גֶּרְמַנְיָה', 'correct', 'Germany');
+  checkIn(he, 'he', 'ci-in-FR', 'פריז', 'correct', 'Paris');
+
+  const hi = atlasIn('hi');
+  checkIn(hi, 'hi', 'c-cont-EU', 'फ्रांस', 'correct', 'France');
+  checkIn(hi, 'hi', 'c-cont-EU', 'जर्मनी', 'correct', 'Germany');
+
+  const de = atlasIn('de');
+  checkIn(de, 'de', 'c-cont-EU', 'Oesterreich', 'correct', 'Austria');
+  checkIn(de, 'de', 'n-river-any', 'Donau', 'correct', 'Danube');
 }
 
 // Data fixes from the accuracy audit.

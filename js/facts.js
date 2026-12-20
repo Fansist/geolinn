@@ -114,7 +114,9 @@ const STARTERS = /^(It|Its|The|He|She|His|Her|They|Their|In|On|At|This|These|As|
 export function sentences(text) {
   const out = [];
   let start = 0;
-  const re = /[.!?](?=\s+["'(\[]?[A-Z0-9])/g;
+  // Capitals of any script, or letters of scripts without case (Hebrew, Hindi);
+  // Hindi ends a sentence with a danda.
+  const re = /[.!?\u0964](?=\s+["'(\[\u00ab\u201e]?[\p{Lu}\p{Lo}0-9])/gu;
   let m;
   while ((m = re.exec(text))) {
     const last = text.slice(start, m.index).split(/\s+/).pop().replace(/^[("']/, '');
@@ -187,14 +189,40 @@ export function factFor(e, ctx = {}) {
   if (!cache.has(id)) {
     cache.set(id, (async () => {
       const names = { countryName: ctx.countryName || ((c) => c), stateName: ctx.stateName || ((c) => c) };
+      const timeout = ctx.timeout || 5000;
+      // The right article is found on the English Wikipedia, where the checks know
+      // the words; another language then gets the same article in its own Wikipedia.
       for (const title of candidates(e, names)) {
-        const s = await summary(title, lang, ctx.timeout || 5000);
+        const s = await summary(title, 'en', timeout);
         if (fits(e, s, names)) {
-          return { text: factLine(s.extract), url: s.content_urls?.desktop?.page || null, title: s.title, qid: s.wikibase_item || null };
+          const fact = { text: factLine(s.extract), url: s.content_urls?.desktop?.page || null, title: s.title, qid: s.wikibase_item || null };
+          return lang === 'en' ? fact : localFact(fact.qid, lang, timeout);
         }
       }
       return null;
     })());
   }
   return cache.get(id);
+}
+
+/** The same article in another Wikipedia, through Wikidata's links between them. No article, no fact. */
+async function localFact(qid, lang, timeout) {
+  if (!qid) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  let title = null;
+  try {
+    const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(qid)}&props=sitelinks&sitefilter=${lang}wiki&format=json&origin=*`;
+    const res = await fetch(url, { signal: ctl.signal });
+    const json = res.ok ? await res.json() : null;
+    title = json?.entities?.[qid]?.sitelinks?.[`${lang}wiki`]?.title || null;
+  } catch {
+    title = null;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!title) return null;
+  const s = await summary(title, lang, timeout);
+  if (!s?.extract || s.type === 'disambiguation') return null;
+  return { text: factLine(s.extract), url: s.content_urls?.desktop?.page || null, title: s.title, qid };
 }

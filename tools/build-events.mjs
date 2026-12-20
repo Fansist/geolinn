@@ -318,6 +318,7 @@ for (const r of readRaw('events-details-')) {
   let desc = r.desc ? shortDesc(r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
   if (when && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${when})`;
   const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc];
+  row.q = r.s;
   rows.push(row);
   if (kind === 'war' && ANCESTORS[r.s]) warTagOf.set(row, ANCESTORS[r.s]);
 }
@@ -356,6 +357,8 @@ const out = {
 };
 applyEventAudit(out);
 fs.writeFileSync(path.join(dataDir, 'events.json'), JSON.stringify(out));
+// Each row's Wikidata item, for names in other languages (tools/fetch-names.mjs).
+fs.writeFileSync(path.join(rawDir, 'qids-events.json'), JSON.stringify(out.rows.map((row) => row.q || null)));
 const size = fs.statSync(path.join(dataDir, 'events.json')).size;
 const count = (k) => rows.filter((r) => r[2] === k).length;
 console.log(`events.json: ${count('battle')} battles, ${count('war')} wars, ${count('event')} other events, ${(size / 1e6).toFixed(2)} MB`);

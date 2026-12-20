@@ -3,6 +3,7 @@
 // most common answers are grey dots, and the buried treasure is an X.
 
 import { project } from './geo.js';
+import { t } from './i18n.js';
 
 let world = null;
 let loading = null;
@@ -59,11 +60,11 @@ export function yearsOf(e) {
 }
 
 export function fmtYear(y) {
-  return y < 0 ? `${-y} BC` : String(y);
+  return y < 0 ? t('{year} BC', { year: -y }) : String(y);
 }
 
 function fmtSpan(e, [a, b]) {
-  if (e.kind === 'person') return e.died == null ? `born ${fmtYear(a)}` : `${fmtYear(a)}–${fmtYear(b)}`;
+  if (e.kind === 'person') return e.died == null ? t('born {year}', { year: fmtYear(a) }) : `${fmtYear(a)}–${fmtYear(b)}`;
   return a === b ? fmtYear(a) : `${fmtYear(a)}–${fmtYear(b)}`;
 }
 

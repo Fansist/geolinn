@@ -3,8 +3,11 @@
 import { HISTORY_AUDIT, EVENT_AUDIT } from './history-extras.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 
+// Each row's Wikidata item, kept through the corrections (not written to the data).
+const QID = Symbol('qid');
+
 function corrected(data, corrections, qualifier, transform = (record) => record) {
-  const records = data.rows.map((row) => Object.fromEntries(data.cols.map((col, i) => [col, row[i]])));
+  const records = data.rows.map((row) => Object.assign(Object.fromEntries(data.cols.map((col, i) => [col, row[i]])), { [QID]: row.q }));
   const merged = new Set(records.map((r) => corrections[r.name]?.merge).filter(Boolean));
   data.rows = records
     .filter((r) => !merged.has(r.name))
@@ -23,7 +26,11 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
       }
       return transform(Object.assign(r, fields));
     })
-    .map((record) => data.cols.map((col) => record[col]));
+    .map((record) => {
+      const row = data.cols.map((col) => record[col]);
+      if (record[QID]) row.q = record[QID];
+      return row;
+    });
 }
 
 export function applyHistoryAudit(history) {

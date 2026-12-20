@@ -98,12 +98,16 @@ js/facts.js                  the Wikipedia fact under each answer, checked again
 js/nickname.js               nickname and group-name rules (rude words, allowed characters), group codes
 js/tapmap.js                 the world map map questions are answered on: zoom, pan and tap
 js/i18n.js                   the language picker and the translation of every screen
+js/local-names.js            checks that a language's answer names still fit the data files
 lang/*.json                  built translations, one file per language (from tools/i18n/)
 lang/*-prompts.json          every question and hint in each language (from tools/i18n/prompts/)
+lang/*-names-*.json          the answers' names in each language, per data file (from Wikidata)
 tools/i18n/*.mjs             translation tables: one row per English text, one column per language
 tools/i18n/help/*.html       the How to play page in each language
 tools/i18n/prompts/*.mjs     question parts: verbs, what to name, places, conditions, hints
 tools/build-lang.mjs         checks the translation tables and writes lang/*.json
+tools/fetch-names.mjs        finds each answer on Wikidata and downloads its names in every language
+tools/build-names.mjs        writes lang/*-names-*.json from those names
 supabase/schema.sql          the database tables and functions
 data/*.json                  generated atlas, prompt catalogue and world outlines
 tools/build-data.mjs         builds data/ from the raw open datasets
@@ -210,7 +214,15 @@ The daily rotation is replayed from day 1, so changing a category's prompts woul
 The game's menus, messages and questions are in English, Spanish, Portuguese, French,
 German, Indonesian, Russian, Greek, Hindi and Hebrew (right to left). It picks the
 language of the browser the first time and remembers the player's choice from the globe
-button. Answers are still typed and shown in English; translating those is the next step.
+button. Players can type answers in their own language or in English (*Alemania*,
+*Германия* or *Germany*), and every answer is shown under its name in their language,
+with a short description built from translated parts (*город · Франция*,
+*композитор · 1770–1827*). Answers are still stored and counted under their English
+names, so players of every language add to the same counts and leaderboards. Questions
+about spelling ask about the English name in every language, and are judged on it
+whatever the player types. The fact under each answer comes from the player's own
+Wikipedia: the right article is found on the English one, then the same article is
+fetched in their language through Wikidata, and no fact is shown if it has none.
 
 Every English text the game shows is a row in `tools/i18n/*.mjs`, with one column per
 language in the order `en, es, pt, fr, de, id, ru, el, hi, he`. Texts with numbers or names
@@ -239,9 +251,36 @@ parts, and `node tools/build-lang.mjs` writes every question and its hint to
 A new question that the parts can't build makes the build stop and name it; add its
 missing part or a whole phrase.
 
-To add a language, add a column to every table (the question parts included), a
-`tools/i18n/help/<code>.html` page, the code and
-name to `LANGS` in `js/i18n.js`, and its font (if it needs one) to `FONTS` there.
+To add a language, add a column to every table (the question parts and
+`tools/i18n/answers.mjs` included), a `tools/i18n/help/<code>.html` page, the code and
+name to `LANGS` in `js/i18n.js`, and its font (if it needs one) to `FONTS` there. For its
+answer names, add the code to `LANGS` in `tools/fetch-names.mjs` and `tools/build-names.mjs`
+(and its script to `SCRIPT` there if it isn't written in Latin letters), its generic words
+to `LOCAL_GENERIC` in `js/text.js`, and, for a new script, its letters to `normalize()`
+there.
+
+The answers' names come from Wikidata. `tools/fetch-names.mjs` finds the Wikidata item
+of every answer (by the IDs in Natural Earth and GeoNames, by label for people, former
+countries, sites and lesser nature, and by the IDs `tools/build-events.mjs` keeps for
+events), then downloads each item's names in every language; every answer it gets is kept
+in its cache folder, so a second run asks only for what's new. `tools/build-names.mjs`
+then picks the names to use: one shown name per answer (left out where it's written like
+the English one), and a few other names it can be typed as, which must be in the
+language's own script and, for cities, people and events, share a word with the main
+name (Wikidata's other names include nicknames and vandalism). Each file records how many
+rows of each data file it was built for and a fingerprint of their English names; the
+game ignores a file that no longer fits, and `tools/test-core.mjs` fails on one. After
+rebuilding `data/`, run:
+
+```sh
+node --max-old-space-size=4096 tools/fetch-names.mjs --raw path/to/raw-history \
+  --ne path/to/natural-earth-folder --gnc path/to/geonamescache/data --out path/to/names-cache
+node --max-old-space-size=4096 tools/build-names.mjs --names path/to/names-cache
+```
+
+Each language also has its own generic words (*río*, *река*, *נהר*) that may be left out
+when typing, in `LOCAL_GENERIC` in `js/text.js`, and the kinds of answer and roles of
+people used in descriptions are in `tools/i18n/answers.mjs`.
 
 Open the game with `?i18n-collect` and call `__i18nMissing()` in the browser console
 to list any text on the screens you have visited that has no translation yet.
@@ -251,11 +290,11 @@ to list any text on the screens you have visited that has no translation yet.
 - [GeoNames](https://www.geonames.org/) city data, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [Natural Earth](https://www.naturalearthdata.com/) physical and cultural data, public domain.
 - [mledoze/countries](https://github.com/mledoze/countries) country data, licensed [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
-- [Wikidata](https://www.wikidata.org/) history data (people, former countries, ancient and heritage sites, former capitals, battles, wars and other events), [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- [Wikidata](https://www.wikidata.org/) history data (people, former countries, ancient and heritage sites, former capitals, battles, wars and other events) and the answers' names in other languages, [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis, licensed [MIT](https://opensource.org/license/mit). `tools/flag-colours.mjs` draws each flag and records which colours cover at least 3% of it (in `tools/flag-colours.json`); it needs the flag-icons package and `@resvg/resvg-js`, which aren't part of the game. A few flags are corrected by hand in `tools/build-prompts.mjs` (`FLAG_FIXES`), where a big star or a misread shade fools the measurement.
 - [World Bank](https://data.worldbank.org/) population for Colombia, DR Congo, Djibouti, Egypt and Vietnam (2024, rounded), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), where GeoNames lags behind.
 - [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) by the Seshat Global History Databank, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made: its state borders are reduced to each state's first and last year on its maps and the countries of today under them; these give dates and places to former states Wikidata has none for, and add about 140 states Wikidata's lists miss (the Hittites, the Etruscans, the Olmecs). Where Wikidata has a date it is kept, because Cliopatria ends a state when it stops being independent on its maps (Scotland in 1608, Prussia in 1863).
-- Facts after each answer are from [Wikipedia](https://www.wikipedia.org/), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shown with a link to the article they come from. Only the article's opening sentences are shown, with long bracketed asides (pronunciations, other names) taken out.
+- Facts after each answer are from [Wikipedia](https://www.wikipedia.org/) in the player's language, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shown with a link to the article they come from. Only the article's opening sentences are shown, with long bracketed asides (pronunciations, other names) taken out.
 - Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces) and [DM Sans](https://fonts.google.com/specimen/DM+Sans) via Google Fonts, and for Russian, Greek, Hindi and Hebrew the [Noto](https://fonts.google.com/noto) families, all licensed [OFL](https://openfontlicense.org/).
 
 Small places, very new names and disputed areas may be missing or simplified. Until many people have played a prompt, its rarity scores are mostly estimates.

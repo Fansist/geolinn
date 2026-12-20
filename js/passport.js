@@ -226,7 +226,7 @@ export function strengthsHtml(pp) {
     ${practise}`;
 }
 
-export function passportHtml(pp, s, { mapHtml = '', totals = { countries: 197 } } = {}) {
+export function passportHtml(pp, s, { mapHtml = '', totals = { countries: 197 }, nameOf = (kind, name) => name } = {}) {
   const earned = BADGES.filter((b) => pp.badges[b.id]).length;
   const contChips = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC', 'AN'].map((c) =>
     `<li class="${s.conts.has(c) ? 'on' : ''}"><span class="dot"></span>${CONTINENTS[c]}</li>`).join('');
@@ -248,7 +248,8 @@ export function passportHtml(pp, s, { mapHtml = '', totals = { countries: 197 } 
         <span class="badge-prog">${prog}</span>
       </li>`;
   }).join('');
-  const latest = Object.values(pp.e).slice(-10).reverse();
+  // nameOf shows each stamp in the player's language (stamps keep the English name).
+  const latest = Object.entries(pp.e).slice(-10).reverse().map(([k, [name]]) => [nameOf(k.split(':')[0], name)]);
   return `
     <div class="pp-stats">
       <div class="stat"><b>${fmt(s.stamps)}</b><span>Stamps</span></div>

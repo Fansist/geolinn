@@ -3,7 +3,7 @@
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
-  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM,
+  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -16,6 +16,7 @@ import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGr
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
+import { namesThatFit } from './local-names.js';
 import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
@@ -29,7 +30,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '13';
+const DATA_VERSION = '14';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -190,15 +191,28 @@ const raw = {}; // file -> parsed JSON
 const fetching = {}; // file -> Promise
 let atlasParts = new Set(); // extra files in the current atlas
 
+/**
+ * The names of a data file's answers in the player's language (lang/<code>-names-<file>.json).
+ * Without them the game shows and accepts the English names, as before.
+ */
+function fetchNames(file, background) {
+  if (lang === 'en' || file === 'prompts') return Promise.resolve(null);
+  const url = new URL(`../lang/${lang}-names-${file}.json?v=${DATA_VERSION}`, import.meta.url);
+  return fetch(url, background ? { priority: 'low' } : {})
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null)
+    .then((json) => (raw[`names-${file}`] = json));
+}
+
 function fetchData(file, background = false) {
   if (!fetching[file]) {
     const url = new URL(`../data/${file}.json?v=${DATA_VERSION}`, import.meta.url);
-    fetching[file] = fetch(url, background ? { priority: 'low' } : {})
-      .then((res) => {
-        if (!res.ok) throw new Error(`${file}.json: HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((json) => (raw[file] = json))
+    const data = fetch(url, background ? { priority: 'low' } : {}).then((res) => {
+      if (!res.ok) throw new Error(`${file}.json: HTTP ${res.status}`);
+      return res.json();
+    });
+    fetching[file] = Promise.all([data, fetchNames(file, background)])
+      .then(([json]) => (raw[file] = json))
       .catch((err) => {
         delete fetching[file];
         throw err;
@@ -219,16 +233,108 @@ function filesFor(list) {
   return need;
 }
 
+/** The local names that fit the data files in use, by group. */
+function localNames(parts) {
+  if (lang === 'en') return null;
+  const fit = (file, counts) => namesThatFit(raw[`names-${file}`], counts);
+  const h = raw.history;
+  return {
+    ...fit('countries', { countries: raw.countries.length }),
+    ...fit('states', { states: raw.states.length }),
+    ...fit('physical', { physical: raw.physical.rows.length }),
+    ...(parts.has('cities') ? fit('cities', { cities: raw.cities.rows.length }) : {}),
+    ...(parts.has('history') ? fit('history', { people: h.people.rows.length, pastcountries: h.states.rows.length, sites: h.sites.rows.length }) : {}),
+    ...(parts.has('events') ? fit('events', { events: raw.events.rows.length }) : {}),
+  };
+}
+
 function buildFrom(parts) {
   atlas = buildAtlas({
     countries: raw.countries, states: raw.states, physical: raw.physical,
     cities: parts.has('cities') ? raw.cities : null,
     history: parts.has('history') ? raw.history : null,
     events: parts.has('events') ? raw.events : null,
+    names: localNames(parts),
+    lang,
   });
   atlasParts = parts;
   ruleCache.clear();
   groupCache = { id: null, groups: null };
+  shownByName = null;
+}
+
+// ------------------------------------------------- names in the player's language
+
+// Answers are stored, counted and shared under their English names, so players of
+// every language add to the same counts. Only what the screen shows changes.
+let shownByName = null; // kind -> Map(key of English name -> entity with a local name)
+
+/** An answer's name in the player's language. */
+function shown(e) {
+  return e ? e.local || e.name : '';
+}
+
+/** The local name for a stored English answer name, among the given kinds of answer. */
+function shownName(name, kinds = null) {
+  if (lang === 'en' || !name || !atlas) return name;
+  if (!shownByName) {
+    shownByName = new Map();
+    for (const [kind, list] of atlas.byKind) {
+      const m = new Map();
+      for (const e of list) {
+        if (!e.local) continue;
+        const k = e.k ?? key(e.name);
+        const was = m.get(k);
+        if (!was || e.fame > was.fame) m.set(k, e);
+      }
+      shownByName.set(kind, m);
+    }
+  }
+  const k = key(name);
+  let best = null;
+  for (const kind of kinds || shownByName.keys()) {
+    const e = shownByName.get(kind)?.get(k);
+    if (e && (!best || e.fame > best.fame)) best = e;
+  }
+  return best ? best.local : name;
+}
+
+/** The kinds of answer a prompt takes, for shownName. */
+const kindsOf = (p) => p?.rule?.kinds || null;
+
+const localYear = (y) => (y < 0 ? t('{year} BC', { year: -y }) : String(y));
+
+/** What an answer is, in the player's language: "город · Франция", "композитор · 1770–1827". */
+function describeShown(e, sep = ' · ') {
+  if (lang === 'en') return describe(atlas, e);
+  const word = (k) => {
+    const out = t(k);
+    return out === k ? null : out;
+  };
+  const country = (cc) => shown(atlas.countryBy2.get(cc)) || cc;
+  const places = (ccs = []) => (ccs.length ? ccs.slice(0, 3).map(country).join(', ') + (ccs.length > 3 ? '…' : '') : '');
+  const years = (a, b) => [a, b].filter((y) => y != null).map(localYear).join('–');
+  let what = word(`kind:${e.kind}`) || e.kind;
+  let where = '';
+  let when = '';
+  if (e.kind === 'country') where = (e.conts || []).map((c) => t(CONTINENTS[c])).join(' / ');
+  else if (e.kind === 'city') {
+    where = e.cc === 'US' && e.admin1
+      ? `${shown(atlas.stateByCode?.get(e.admin1)) || e.admin1}, ${t('USA')}`
+      : country(e.cc);
+  } else if (e.kind === 'person') {
+    const tag = (e.tags || []).map((x) => x.replace(/-$/, '')).find((x) => word(`role:${x}`));
+    if (tag) what = word(`role:${tag}`);
+    when = years(e.born, e.died);
+  } else if (e.kind === 'site') {
+    what = word(e.tags?.includes('ancient') ? 'kind:ancient' : e.tags?.includes('whs') ? 'kind:whs' : 'kind:site') || what;
+    where = places(e.ccs);
+  } else if (e.kind !== 'territory' && e.kind !== 'state') {
+    if (e.volcano) what = word('kind:volcano') || what;
+    where = places(e.ccs);
+    when = years(e.start, e.end === e.start ? null : e.end);
+  }
+  return [what, where, when].filter(Boolean).join(sep);
 }
 
 function loadingHtml(text) {
@@ -419,9 +525,9 @@ function vsCardHtml() {
     : mine < theirs
       ? `${name} wins by ${diff} points (${fmtKm(diff * KM_PER_POINT)}).`
       : 'Dead heat: the same distance, to the kilometre.';
-  const cell = (r, win) => {
+  const cell = (r, win, p) => {
     const tier = tierOfResult(r);
-    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : 'No answer'}</span><b>${r.points}</b></span>`;
+    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(shownName(r.answer, kindsOf(p))) : 'No answer'}</span><b>${r.points}</b></span>`;
   };
   const rows = game.ids.map((id, i) => {
     const a = game.results[i];
@@ -429,7 +535,7 @@ function vsCardHtml() {
     return `
       <li>
         <div class="q">${esc(byId.get(id)?.text || '')}</div>
-        <div class="vs-pair">${cell(a, a.points > b.points)}${cell(b, b.points > a.points)}</div>
+        <div class="vs-pair">${cell(a, a.points > b.points, byId.get(id))}${cell(b, b.points > a.points, byId.get(id))}</div>
       </li>`;
   }).join('');
   return `
@@ -688,7 +794,7 @@ function otdPick(file, date = new Date()) {
   return { name, year, began: !!began, prompt, date: date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) };
 }
 
-const yearText = (y) => (y < 0 ? `${-y} BC` : String(y));
+const yearText = (y) => (y < 0 ? t('{year} BC', { year: -y }) : String(y));
 
 const SCROLL_SVG = `
   <svg class="otd-art" viewBox="0 0 48 48" aria-hidden="true">
@@ -706,7 +812,7 @@ async function fillOnThisDay() {
   if (!pick || !slot?.isConnected) return;
   const p = byId.get(pick.prompt);
   const done = store.otd?.[dayNumber()];
-  const event = `<b>${yearText(pick.year)}</b> · ${esc(pick.name)}${pick.began ? ' began' : ''}`;
+  const event = `<b>${yearText(pick.year)}</b> · ${esc(shownName(pick.name, ['battle', 'war', 'event']))}${pick.began ? ' began' : ''}`;
   slot.outerHTML = done
     ? `<div class="card otd-card is-done">
         ${SCROLL_SVG}
@@ -714,7 +820,7 @@ async function fillOnThisDay() {
           <span class="eyebrow">On this day · ${esc(pick.date)}</span>
           <span class="otd-event">${event}</span>
           <span>${done.answer
-    ? `Bonus answered: <b>${esc(done.answer)}</b>, ${esc(TIER_BY_ID[done.tier]?.name || '')} (${done.points} pts)`
+    ? `Bonus answered: <b>${esc(shownName(done.answer, kindsOf(p)))}</b>, ${esc(TIER_BY_ID[done.tier]?.name || '')} (${done.points} pts)`
     : 'Bonus question: no answer this time. A new one tomorrow.'}</span>
         </span>
       </div>`
@@ -1111,7 +1217,7 @@ function yesterdayCardHtml() {
       <span class="yday-text">
         <span class="eyebrow">Yesterday's results are in</span>
         <b>See how your answers ended up</b>
-        <span>${rarest ? `Did anyone else say ${esc(rarest.answer)}?` : 'Now that everyone has played.'}</span>
+        <span>${rarest ? `Did anyone else say ${esc(shownName(rarest.answer, kindsOf(byId.get(rarest.id))))}?` : 'Now that everyone has played.'}</span>
       </span>
       <span class="soon-go" aria-hidden="true">Open</span>
     </button>`;
@@ -1143,14 +1249,15 @@ async function renderYesterday(mode) {
     const said = r.answer && counts ? counts.get(key(r.answer)) || 0 : 0;
     const gemKey = p.rule.gem ? key(p.rule.gem) : null;
     const gemN = gemKey && counts ? counts.get(gemKey) || 0 : 0;
-    if (r.answer && total && (!rarest || said / total < rarest.share)) rarest = { name: r.answer, said, total, share: said / total };
+    const kinds = kindsOf(p);
+    if (r.answer && total && (!rarest || said / total < rarest.share)) rarest = { name: shownName(r.answer, kinds), said, total, share: said / total };
     if (r.tier === 'gem') found += 1;
     // With real players, "most said" is the real count; before that, the estimate.
     let top = sm.top[0];
     if (total && counts) {
       let best = null;
       for (const [k, n] of counts) if (groups.has(k) && (!best || n > best[1])) best = [k, n];
-      if (best) top = { name: groups.get(best[0]).name, share: best[1] / total };
+      if (best) top = { name: groups.get(best[0]).name, e: groups.get(best[0]).e, share: best[1] / total };
     }
     const tier = tierOfResult(r);
     return `
@@ -1159,13 +1266,13 @@ async function renderYesterday(mode) {
         <div class="yday-you">
           ${tierIcon(tier.id, 'tinted')}
           <span>${r.answer
-    ? `You said <b>${esc(r.answer)}</b>${total ? `: ${said <= 1 ? 'nobody else did' : `${plural(said - 1, 'other player')} did too`} <small>(${said && total ? oddsShort(said / total) : 'new'})</small>` : ''}`
+    ? `You said <b>${esc(shownName(r.answer, kinds))}</b>${total ? `: ${said <= 1 ? 'nobody else did' : `${plural(said - 1, 'other player')} did too`} <small>(${said && total ? oddsShort(said / total) : 'new'})</small>` : ''}`
     : '<i>No answer</i>'}</span>
           <em>${r.points} pts</em>
         </div>
         <div class="yday-more">
-          ${top ? `<span>Most said: <b>${esc(top.name)}</b> ${total ? `(${Math.round(top.share * 100)}%)` : ''}</span>` : ''}
-          ${p.rule.gem ? `<span>${tierIcon('gem', 'tinted')} Treasure: <b>${esc(p.rule.gem)}</b>${total ? (gemN ? `, dug up by ${plural(gemN, 'player')}` : '. Nobody dug it up') : ''}</span>` : ''}
+          ${top ? `<span>Most said: <b>${esc(top.e ? shown(top.e) : shownName(top.name, kinds))}</b> ${total ? `(${Math.round(top.share * 100)}%)` : ''}</span>` : ''}
+          ${p.rule.gem ? `<span>${tierIcon('gem', 'tinted')} Treasure: <b>${esc(shownName(p.rule.gem, kinds))}</b>${total ? (gemN ? `, dug up by ${plural(gemN, 'player')}` : '. Nobody dug it up') : ''}</span>` : ''}
         </div>
       </li>`;
   }).join('');
@@ -1531,8 +1638,8 @@ function mapPlaces() {
   const world = worldData();
   mapPlaceList = [...atlas.countryBy2.values()]
     .filter((e) => e.kind === 'country' || (e.kind === 'territory' && world.countries[e.a2]))
-    .map((e) => ({ a2: e.a2, name: e.name, lon: e.lon, lat: e.lat }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((e) => ({ a2: e.a2, name: shown(e), en: e.name, lon: e.lon, lat: e.lat }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale()));
   return mapPlaceList;
 }
 
@@ -1590,7 +1697,7 @@ function mountMap(p) {
 
 function mapPicked(a2) {
   const c = mapPlaces().find((x) => x.a2 === a2);
-  const tried = game.guesses.some((g) => key(g) === key(c.name));
+  const tried = game.guesses.some((g) => key(g) === key(c.en));
   $('#tm-picked').innerHTML = tried ? `<b>${esc(c.name)}</b> · already tried` : `<b>${esc(c.name)}</b>`;
   $('#tm-dig').disabled = tried;
   const sel = $('#tm-select');
@@ -1613,13 +1720,13 @@ function onMapDig() {
   }
   game.guesses.push(e.name);
   persist();
-  let msg = t(e.kind === 'territory' ? '{name} is a territory, not an independent country.' : "{name} doesn't fit. Try another country.", { name: e.name });
+  let msg = t(e.kind === 'territory' ? '{name} is a territory, not an independent country.' : "{name} doesn't fit. Try another country.", { name: shown(e) });
   const note = (WRONG_NOTES[p.id] || WRONG_NOTES[p.of])?.[e.k ?? key(e.name)];
   if (note) msg += ` ${t(note)}`;
   const feedback = $('#feedback');
   feedback.textContent = msg;
   feedback.className = 'feedback bad';
-  $('#tried').insertAdjacentHTML('beforeend', `<li>${esc(e.name)}</li>`);
+  $('#tried').insertAdjacentHTML('beforeend', `<li>${esc(shown(e))}</li>`);
   tapCtl.markWrong(a2);
   $('#tm-picked').textContent = 'Tap another country';
   $('#tm-dig').disabled = true;
@@ -1665,10 +1772,9 @@ function onGuess(raw) {
   persist();
   let msg;
   if (m.status === 'wrong') {
-    const desc = describe(atlas, m.e);
-    const name = m.e.name;
+    const name = shown(m.e);
     // English puts an article before the description; translations don't need one.
-    const what = lang === 'en' ? withArticle(desc) : t(desc);
+    const what = lang === 'en' ? withArticle(describe(atlas, m.e)) : describeShown(m.e, ', ');
     if (m.e.kind === 'territory') msg = t('{name} is a territory, not an independent country.', { name });
     else if (m.via === 'fuzzy') msg = t("Read as {name}, {what}. It doesn't fit this one.", { name, what });
     else msg = t("{name} is {what}. That doesn't fit.", { name, what });
@@ -1702,7 +1808,7 @@ function endRound(m, how, typed = '') {
   if (m) {
     const s = scoreAnswer(atlas, rule, m.e, groups);
     result = {
-      id: p.id, answer: m.e.name, typed, via: m.via, desc: describe(atlas, m.e),
+      id: p.id, answer: m.e.name, typed, via: m.via, desc: describeShown(m.e),
       points: s.points, tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
       players: s.players, said: s.said,
     };
@@ -1810,7 +1916,7 @@ function openPassport() {
   };
   const countries = atlas?.byKind?.get?.('country')?.length || 197;
   const draw = () => {
-    $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries } });
+    $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries }, nameOf: (kind, name) => shownName(name, [kind]) });
   };
   draw();
   if (!worldReady()) loadWorld(worldUrl()).then(() => $('#dlg-passport').open && draw()).catch(() => {});
@@ -1847,9 +1953,10 @@ function estPill(players) {
 }
 
 function rarityNote(players) {
-  return players
+  // In its own element, so the translation finds the whole phrase.
+  return `<span>${players
     ? `rarity from ${plural(players, 'player')}' answers, blended with an estimate`
-    : 'no one else has answered yet, so rarity is estimated';
+    : 'no one else has answered yet, so rarity is estimated'}</span>`;
 }
 
 function rarerLine(result) {
@@ -1871,9 +1978,9 @@ function fillWhere(result, p, groups, sm, tier) {
   };
   const mineE = ent(result.answer);
   const opts = {
-    mine: mineE ? { e: mineE, name: result.answer } : null,
-    common: sm.top.filter((t) => !t.mine).slice(0, 5).map((t) => ({ e: ent(t.name), name: t.name })),
-    treasure: p.rule.gem ? { e: ent(p.rule.gem), name: p.rule.gem } : null,
+    mine: mineE ? { e: mineE, name: shown(mineE) } : null,
+    common: sm.top.filter((t) => !t.mine).slice(0, 5).map((t) => ({ e: ent(t.name), name: shown(ent(t.name)) || t.name })),
+    treasure: p.rule.gem ? { e: ent(p.rule.gem), name: shown(ent(p.rule.gem)) || p.rule.gem } : null,
     color: `var(--${tier.color})`,
   };
   const el = $('#where');
@@ -1896,6 +2003,7 @@ const BOOK_SVG = `
 /** Names Wikipedia articles use, for checking that an article is about this answer. */
 function factContext() {
   return {
+    lang,
     countryName: (a2) => atlas?.countryBy2.get(a2)?.name || a2,
     stateName: (code) => atlas?.stateByCode.get(code)?.name || code,
   };
@@ -1920,38 +2028,43 @@ function renderReveal(result, p, groups) {
   document.querySelector('.coach:not(.coach-after)')?.remove();
   const sm = summarize(atlas, ruleFor(p), groups, result.answer ? key(result.answer) : null);
   const last = game.idx >= game.ids.length;
+  const kinds = kindsOf(p);
+  const mineE = result.answer ? groups.get(key(result.answer))?.e : null;
+  const answer = mineE ? shown(mineE) : shownName(result.answer, kinds);
   const topShare = sm.top[0]?.share || 1;
   const pct = (share) => (share >= 0.01 ? `${Math.round(share * 100)}%` : '<1%');
   let bars = sm.top.map((t) => `
     <li class="${t.mine ? 'mine' : ''}" style="--w:${Math.max(6, (t.share / topShare) * 100).toFixed(1)}%">
-      <span>${esc(t.name)}</span><span>${pct(t.share)}</span>
+      <span>${esc(t.e ? shown(t.e) : t.name)}</span><span>${pct(t.share)}</span>
     </li>`).join('');
   if (result.answer && !sm.top.some((t) => t.mine)) {
     bars += `
     <li class="gap" aria-hidden="true"><span>⋯</span></li>
     <li class="mine" style="--w:${Math.max(3, (result.share / topShare) * 100).toFixed(1)}%">
-      <span>${esc(result.answer)} <small>(you)</small></span><span>${pct(result.share)}</span>
+      <span>${esc(answer)} <small>(you)</small></span><span>${pct(result.share)}</span>
     </li>`;
   }
   const treasureKey = p.rule.gem ? key(p.rule.gem) : null;
   const gems = sm.gems.length
-    ? sm.gems.map((g) => (key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${esc(g)}</li>` : `<li>${esc(g)}</li>`)).join('')
+    ? sm.gems.map((g) => (key(g) === treasureKey ? `<li class="is-treasure">${tierIcon('gem', 'tinted')}${esc(shownName(g, kinds))}</li>` : `<li>${esc(shownName(g, kinds))}</li>`)).join('')
     : '<li>Nothing rarer to show</li>';
   const treasure = !p.rule.gem ? ''
     : tier.id === 'gem'
       ? `<p class="share treasure-note">${tierIcon('gem', 'tinted')} You found the buried treasure. That's a 150-point bonus.</p>`
-      : `<p class="share treasure-note">${tierIcon('gem', 'tinted')} X marked the spot at <b>${esc(p.rule.gem)}</b>. Every prompt hides one answer worth 150 points.</p>`;
+      : `<p class="share treasure-note">${tierIcon('gem', 'tinted')} X marked the spot at <b>${esc(shownName(p.rule.gem, kinds))}</b>. Every prompt hides one answer worth 150 points.</p>`;
   let text;
   if (result.answer) {
-    const typedNote = result.typed && key(result.typed) !== key(result.answer) ? ` · you wrote “${esc(result.typed)}”` : '';
+    // "You wrote" only when the typed text wasn't one of the answer's own names.
+    const ownNames = [result.answer, answer, ...(mineE?.localNames || [])].map(key);
+    const typedNote = result.typed && !ownNames.includes(key(result.typed)) ? ` · you wrote “${esc(result.typed)}”` : '';
     text = `
-      <h3>${esc(result.answer)}</h3>
-      <p class="desc">${esc(cap(result.desc))}${typedNote}</p>
+      <h3>${esc(answer)}</h3>
+      <p class="desc">${esc(cap(mineE ? describeShown(mineE) : result.desc))}${typedNote}</p>
       <p class="fact" id="fact" hidden></p>
       <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
       ${result.players ? `<p class="share said">${result.said
-        ? `${plural(result.said, 'other player')} said ${esc(result.answer)} too.`
-        : `Nobody else has said ${esc(result.answer)} yet.`}</p>` : ''}
+        ? `${plural(result.said, 'other player')} said ${esc(answer)} too.`
+        : `Nobody else has said ${esc(answer)} yet.`}</p>` : ''}
       ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}`;
   } else {
     text = `
@@ -1998,7 +2111,7 @@ function renderReveal(result, p, groups) {
   const run = playJourney(stage, {
     startKm,
     tier,
-    answer: result.answer,
+    answer: result.answer ? shownName(result.answer, kindsOf(p)) : result.answer,
     seed: hash(result.id + (result.answer || '')),
     reduced: reducedMotion(),
     onKm: (km) => {
@@ -2118,11 +2231,11 @@ function renderSummary(fromPlay = false) {
     const tier = tierOfResult(r);
     return `
       <li data-tier="${tier.id}">
-        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer || 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
+        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer ? shownName(r.answer, kindsOf(p)) : 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
           <span class="dot" aria-hidden="true">${tierIcon(tier.id, 'tinted')}</span>
           <div>
             <div class="q">${esc(p?.text || '')}</div>
-            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(r.answer) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
+            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(shownName(r.answer, kindsOf(p))) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
           </div>
           <span class="pts">${r.points}</span>
           <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
@@ -2276,7 +2389,7 @@ function runVideoInfo() {
       const tier = tierOfResult(r);
       return {
         prompt: t(byId.get(r.id)?.text || ''),
-        answer: r.answer,
+        answer: r.answer ? shownName(r.answer, kindsOf(byId.get(r.id))) : r.answer,
         missed: t(r.how === 'time' ? 'Out of time' : 'Gave up'),
         tier: { ...tier, name: t(tier.name) },
         points: r.points,
@@ -2388,14 +2501,14 @@ function allRowHtml(k, first = false) {
     html += `<li class="all-sec${starts ? '' : ' cont'}" data-tier="${n.id}">${tierIcon(n.id, 'tinted')}${esc(n.name)}<small>${n.points} pts</small></li>`;
   }
   const t = TIER_BY_ID[r.tier];
-  const d = describe(atlas, r.e);
+  const d = describeShown(r.e);
   const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? `said by ${fmt(r.n)}` : ''].filter(Boolean).join(' · ');
   const desc = sub ? `<small>${sub}</small>` : '';
   const mine = r.i === v.mineIdx;
   html += `
     <li class="all-row${mine ? ' mine' : ''}${t.id === 'gem' ? ' is-treasure' : ''}" data-tier="${t.id}" data-i="${r.i}">
       <span class="rk">${fmt(r.i + 1)}</span>
-      <span class="nm"><b>${esc(r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
+      <span class="nm"><b>${esc(shown(r.e) || r.name)}</b>${mine ? '<em class="you-tag">you</em>' : ''}${desc}</span>
       <span class="sh">${oddsLabel(r.share)}</span>
       <span class="rt" title="${esc(t.name)}"><span class="sr-only">${esc(t.name)}, </span><span class="em" aria-hidden="true">${tierIcon(t.id, 'tinted')}</span><b>${t.points}</b></span>
     </li>`;
@@ -2470,7 +2583,7 @@ function allApplyFilter() {
   const v = allView;
   const q = v.query;
   if (q && !v.searchReady) {
-    for (const r of v.rows) r.sk = [r.name, ...(r.e.aliases || [])].map(key).join('|');
+    for (const r of v.rows) r.sk = [r.name, ...(r.e.aliases || []), ...(r.e.localNames || [])].map(key).join('|');
     v.searchReady = true;
   }
   v.items = v.rows.filter((r) => (!v.tier || r.tier === v.tier) && (!q || r.sk.includes(q)));
@@ -2532,7 +2645,7 @@ async function openAllAnswers(result) {
   // Show "city in France" under a name, except where most answers would say the same thing.
   const tally = new Map();
   for (const r of rows.slice(0, 200)) {
-    const d = describe(atlas, r.e);
+    const d = describeShown(r.e);
     tally.set(d, (tally.get(d) || 0) + 1);
   }
   const [usualDesc, usualCount] = [...tally].sort((a, b) => b[1] - a[1])[0] || [null, 0];
@@ -2551,7 +2664,7 @@ async function openAllAnswers(result) {
   const you = mine
     ? `<div class="all-you" data-tier="${mt.id}">
         <span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span>
-        <div><span class="lbl">You said</span> <b>${esc(mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${tierIcon(nowTier.id, 'tinted')} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
+        <div><span class="lbl">You said</span> <b>${esc(shown(mine.e) || mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${tierIcon(nowTier.id, 'tinted')} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
         <button type="button" class="btn btn-ghost btn-sm" data-all-jump>Show me</button>
       </div>`
     : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;

@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, looseKey, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys, rng, hash, shuffle,
+  key, looseKey, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 
@@ -80,11 +80,19 @@ export function cityContinents(countryConts, cc, lat, lon) {
 }
 
 /** Turn the raw data files into a searchable atlas. */
-export function buildAtlas({ countries, states, cities, physical, history = null, events = null }) {
+export function buildAtlas({ countries, states, cities, physical, history = null, events = null, names = null, lang = null }) {
   const entities = [];
-  const add = (e) => {
+  // Names in the player's language (lang/<code>-names-<file>.json), by data
+  // file: by code for countries and states, by row for the rest.
+  const local = (file, k) => names?.[file]?.[k] || null;
+  const add = (e, localNames = null) => {
     e.id = entities.length;
     e.w = weightOf(e.fame, e.kind);
+    if (localNames?.length) {
+      // An empty first name means the English name is shown.
+      e.local = localNames[0] || '';
+      e.localNames = localNames.filter(Boolean);
+    }
     entities.push(e);
   };
   const countryBy2 = new Map();
@@ -95,7 +103,7 @@ export function buildAtlas({ countries, states, cities, physical, history = null
       currencies: c.currencies, capital: c.capital, area: c.area, pop: c.pop, lat: c.lat, lon: c.lon, eu: c.eu,
       tags: history?.countryTags?.[c.a3] || NO_TAGS,
     };
-    add(e);
+    add(e, local('countries', c.a3));
     countryBy2.set(c.a2, e);
   }
   const stateByCode = new Map();
@@ -104,43 +112,43 @@ export function buildAtlas({ countries, states, cities, physical, history = null
     add({
       kind: 'state', name: s.name, aliases: s.aliases, fame: s.fame, code: s.code, borders: s.borders, flags: s.flags,
       region: s.region, capital: s.capital, ccs: ['US'], conts: ['NA'],
-    });
+    }, local('states', s.code));
   }
   const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
   const cityTags = new Map((history?.cityTags || []).map(([name, cc, tags]) => [`${cc}:${name}`, tags.split(' ')]));
-  for (const [name, al, cc, admin1, pop, lat, lon, fame, flags] of cities?.rows || []) {
+  (cities?.rows || []).forEach(([name, al, cc, admin1, pop, lat, lon, fame, flags], i) => {
     add({
       kind: 'city', name, aliases: al ? al.split('|') : [], cc, admin1, pop, lat, lon, fame, flags,
       ccs: [cc], conts: cityContinents(countryConts, cc, lat, lon), tags: cityTags.get(`${cc}:${name}`) || NO_TAGS,
-    });
-  }
-  for (const [name, al, type, ccs, conts, fame, elev, volcano] of physical.rows) {
+    }, local('cities', i));
+  });
+  physical.rows.forEach(([name, al, type, ccs, conts, fame, elev, volcano], i) => {
     add({
       kind: type, name, aliases: al ? al.split('|') : [], fame, elev, volcano: !!volcano,
       ccs: ccs ? ccs.split(' ') : [], conts: conts ? conts.split(' ') : [],
-    });
-  }
+    }, local('physical', i));
+  });
   const split = (v) => (v ? v.split(' ') : []);
-  for (const [name, al, tags, born, died, fame, desc] of history?.people?.rows || []) {
+  (history?.people?.rows || []).forEach(([name, al, tags, born, died, fame, desc], i) => {
     // "pharaoh-" is a minor role: held, but not what the person is known for.
     const all = split(tags);
     const minor = all.filter((t) => t.endsWith('-')).map((t) => t.slice(0, -1));
     add({
       kind: 'person', name, aliases: al ? al.split('|') : [], tags: all.map((t) => t.replace(/-$/, '')),
       minor: minor.length ? minor : null, born, died, fame, desc, ccs: [], conts: [],
-    });
-  }
-  for (const [name, al, tags, start, end, ccs, conts, fame, desc] of history?.states?.rows || []) {
-    add({ kind: 'pastcountry', name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc });
-  }
-  for (const [name, al, tags, ccs, conts, fame, desc] of history?.sites?.rows || []) {
-    add({ kind: 'site', name, aliases: al ? al.split('|') : [], tags: split(tags), ccs: split(ccs), conts: split(conts), fame, desc });
-  }
+    }, local('people', i));
+  });
+  (history?.states?.rows || []).forEach(([name, al, tags, start, end, ccs, conts, fame, desc], i) => {
+    add({ kind: 'pastcountry', name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc }, local('pastcountries', i));
+  });
+  (history?.sites?.rows || []).forEach(([name, al, tags, ccs, conts, fame, desc], i) => {
+    add({ kind: 'site', name, aliases: al ? al.split('|') : [], tags: split(tags), ccs: split(ccs), conts: split(conts), fame, desc }, local('sites', i));
+  });
   // Battles, wars and other events (tools/build-events.mjs). `ccs` is where it
   // happened, by today's countries.
-  for (const [name, al, kind, tags, start, end, ccs, conts, fame, desc] of events?.rows || []) {
-    add({ kind, name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc });
-  }
+  (events?.rows || []).forEach(([name, al, kind, tags, start, end, ccs, conts, fame, desc], i) => {
+    add({ kind, name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc }, local('events', i));
+  });
 
   const index = new Map(); // exact key -> [{ e, label }]
   const loose = new Map(); // key without generic words -> [{ e, label }]
@@ -170,12 +178,25 @@ export function buildAtlas({ countries, states, cities, physical, history = null
         push(loose, lk, e, label);
       }
     }
+    // Names in the player's language, with that language's generic words.
+    for (const label of e.localNames || []) {
+      const k = key(label);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        push(index, k, e, label);
+      }
+      const lk = looseKey(label, lang);
+      if (lk && lk.length >= 3 && !seen.has(lk)) {
+        seen.add(lk);
+        push(loose, lk, e, label);
+      }
+    }
   }
   // People are often named by surname alone ("Beethoven", "Curie").
   const surnames = new Map();
   for (const e of byKind.get('person') || []) {
-    for (const s of surnameKeys(e.name)) {
-      if (!index.get(s)?.some((h) => h.e === e)) push(surnames, s, e, s);
+    for (const s of [...surnameKeys(e.name), ...(e.localNames || []).flatMap(surnameKeys)]) {
+      if (!index.get(s)?.some((h) => h.e === e) && !surnames.get(s)?.some((h) => h.e === e)) push(surnames, s, e, s);
     }
   }
   const fuzzyKeys = [];
@@ -184,7 +205,7 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   }
   // Left out on purpose (massacres, genocides, attacks on civilians), by name.
   const excluded = new Set((events?.excluded || []).map(key));
-  return { entities, index, loose, surnames, byKind, fuzzyKeys, fuzzy: null, countryBy2, stateByCode, excluded };
+  return { entities, index, loose, surnames, byKind, fuzzyKeys, fuzzy: null, countryBy2, stateByCode, excluded, lang };
 }
 
 // ------------------------------------------------------------------ rules
@@ -266,6 +287,13 @@ export function compileRule(rule) {
   if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
   const entityOk = (e) => kinds.has(e.kind) && tests.every((t) => t(e));
   const spellOk = (label) => spell.every((t) => t(label));
+  // Spelling prompts ask about the English name, in every language: a name in
+  // the player's language ("Alemania", "Кения") is judged by the English name.
+  const spellOf = (e, label) => {
+    if (label == null || !isLatinName(label)) return e.name;
+    if (label !== e.name && e.localNames?.includes(label)) return e.name;
+    return label;
+  };
   return {
     kinds: [...kinds],
     keepKnownNames: rule.keepKnownNames,
@@ -274,7 +302,10 @@ export function compileRule(rule) {
     weight: w.tag ? (e) => (e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) : (e) => e.w,
     entityOk,
     spellOk,
-    test: (e, label = e.name) => entityOk(e) && spellOk(label),
+    spellOf,
+    test: (e, label = e.name) => entityOk(e) && spellOk(spellOf(e, label)),
+    // Whether a typed guess can be judged on spelling before knowing what it names.
+    guessOk: (guess) => !spell.length || !isLatinName(guess) || spellOk(guess),
   };
 }
 
@@ -335,7 +366,7 @@ function atlasKeys(atlas) {
     atlas.fuzzy = {
       keys,
       sks: keys.map(skeleton),
-      main: Uint8Array.from(keys, (k) => (atlas.index.get(k).some((h) => h.label === h.e.name && h.e.fame >= FUZZY_MIN_FAME) ? 1 : 0)),
+      main: Uint8Array.from(keys, (k) => (atlas.index.get(k).some((h) => (h.label === h.e.name || h.label === h.e.local) && h.e.fame >= FUZZY_MIN_FAME) ? 1 : 0)),
     };
   }
   return atlas.fuzzy;
@@ -359,7 +390,14 @@ function answerKeys(atlas, rule) {
     for (const e of atlas.byKind.get(kind) || []) {
       if (e.fame < ANSWER_FUZZY_MIN_FAME || !rule.entityOk(e)) continue;
       for (const label of [e.name, ...e.aliases]) {
-        if (rule.spellOk(label)) put(label === e.name ? e.k : key(label), e, label, label === e.name);
+        if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, label === e.name);
+      }
+      // Names in the player's language, judged on spelling by the English name.
+      for (const label of e.localNames || []) {
+        if (rule.test(e, label)) put(key(label), e, label, label === e.local);
+      }
+      if (e.kind === 'person' && e.localNames && rule.test(e, e.local)) {
+        for (const s of e.localNames.flatMap(surnameKeys)) put(s, e, s, true);
       }
       // Surnames count as main names: "Chopin" is what people call him.
       if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnameKeys(e.name)) put(s, e, s, true);
@@ -383,7 +421,7 @@ function answerKeys(atlas, rule) {
 export function matchGuess(atlas, rule, guess) {
   const k = key(guess);
   if (!k) return { status: 'empty' };
-  const lk = looseKey(guess);
+  const lk = looseKey(guess, atlas.lang);
   const hits = [];
   const add = (list, via) => { if (list) for (const h of list) hits.push({ ...h, via }); };
   add(atlas.index.get(k), 'exact');
@@ -408,7 +446,10 @@ export function matchGuess(atlas, rule, guess) {
   // 1. A slip on one of the prompt's own answers. The prompt narrows down what
   // the player meant, so this forgives more than a typo in general. On a
   // spelling prompt the guess itself must still be spelled to fit.
-  if (rule.spellOk(guess)) {
+  // In another language the typed letters needn't be the English name's, so
+  // whether the guess fits a spelling prompt is judged on what it turns out to be.
+  const local = atlas.lang && atlas.lang !== 'en';
+  if (local || rule.guessOk(guess)) {
     const ans = answerKeys(atlas, rule);
     const allow = answerTypoAllowance(k.length);
     if (wrong) {
@@ -435,7 +476,7 @@ export function matchGuess(atlas, rule, guess) {
   // that isn't an answer: that would be guessing what the player meant.
   const all = atlasKeys(atlas);
   const any = nearest(all, k, sk, typoAllowance(k.length));
-  if (any && rule.spellOk(guess)) {
+  if (any && (local || rule.guessOk(guess))) {
     const valid = any.idx.flatMap((i) => atlas.index.get(all.keys[i])).filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
   }
@@ -645,7 +686,7 @@ export function summarize(atlas, rule, groups = answerGroups(atlas, rule), mineK
   const sorted = [...groups.values()].sort((a, b) => b.w - a.w);
   let total = 0;
   for (const g of sorted) total += g.w;
-  const top = sorted.slice(0, 5).map((g) => ({ name: g.name, share: g.w / total, mine: key(g.name) === mineKey }));
+  const top = sorted.slice(0, 5).map((g) => ({ name: g.name, e: g.e, share: g.w / total, mine: key(g.name) === mineKey }));
   // Rare finds: answers that ~80-95% of players would not think of, so they are rare but recognisable.
   const band = [];
   let cum = 0;
