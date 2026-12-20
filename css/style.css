@@ -6282,3 +6282,8 @@ button.friends-card:active {
 [dir='rtl'] .route-map .you span {
   transform: scaleX(-1);
 }
+
+/* Until the page is translated (see the script in index.html). */
+.i18n-wait body {
+  visibility: hidden;
+}

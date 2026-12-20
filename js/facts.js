@@ -155,12 +155,36 @@ function dropLongBrackets(text) {
   return out.replace(/\s+([,.;])/g, '$1').replace(/\s{2,}/g, ' ');
 }
 
+/** Empty or unmatched brackets and doubled full stops left by trimming. */
+function tidy(text) {
+  let out = text.replace(/\(\s*[,;]?\s*\)/g, '').replace(/(?<!\.)\.\.(?!\.)/g, '.');
+  let open = 0;
+  out = [...out].filter((ch) => {
+    if (ch === '(') open += 1;
+    else if (ch === ')') {
+      if (!open) return false;
+      open -= 1;
+    }
+    return true;
+  }).join('');
+  return out.replace(/\s+([,.;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+
 /** One or two sentences, short enough for the result card. */
 export function factLine(extract, max = 260) {
-  const parts = sentences(String(extract).replace(/\s+/g, ' ').trim())
+  const text = String(extract)
+    // A line break after a sentence without a full stop ("2 130 256 человек\nСтолица").
+    .replace(/([^\s.!?:;\u0964])[ \t]*\n+\s*(?=[\p{Lu}\p{Lo}])/gu, '$1. ')
+    // Citations, "[citation needed]" notes and pronunciations in square brackets.
+    .replace(/\s*\[[^\]]*\]\??/g, '')
+    // Devanagari digits, as the rest of the game writes Western ones.
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/\s+/g, ' ')
+    .trim();
+  const parts = sentences(tidy(text))
     // Long brackets after the name are pronunciations and other names: drop them.
     .map((x, i) => (i === 0 ? dropLongBrackets(x) : x));
-  let out = parts[0] || '';
+  let out = tidy(parts[0] || '');
   if (out.length > max) return `${out.slice(0, max - 1).replace(/\s+\S*$/, '')}…`;
   if (parts[1] && out.length + parts[1].length + 1 <= max) out += ` ${parts[1]}`;
   return out;

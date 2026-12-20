@@ -32,7 +32,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '20';
+const DATA_VERSION = '21';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -56,6 +56,8 @@ const app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => fmtNum(n);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+/** A share as a percentage, written the way the player's language writes one ("0,9 %"). */
+const fmtPct = (share, digits = 0) => new Intl.NumberFormat(locale(), { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(share);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1297,7 +1299,7 @@ async function renderYesterday(mode) {
           <em>${r.points} pts</em>
         </div>
         <div class="yday-more">
-          ${top ? `<span>Most said: <b>${esc(top.e ? shown(top.e) : shownName(top.name, kinds))}</b> ${total ? `(${Math.round(top.share * 100)}%)` : ''}</span>` : ''}
+          ${top ? `<span>Most said: <b>${esc(top.e ? shown(top.e) : shownName(top.name, kinds))}</b> ${total ? `(${fmtPct(top.share)})` : ''}</span>` : ''}
           ${p.rule.gem ? `<span>${tierIcon('gem', 'tinted')} Treasure: <b>${esc(shownName(p.rule.gem, kinds))}</b>${total ? (gemN ? `, dug up by ${plural(gemN, 'player')}` : '. Nobody dug it up') : ''}</span>` : ''}
         </div>
       </li>`;
@@ -1323,7 +1325,7 @@ async function renderYesterday(mode) {
 }
 
 function oddsShort(share) {
-  if (share >= 0.095) return `${Math.round(share * 100)}%`;
+  if (share >= 0.095) return fmtPct(share);
   if (share >= 0.001) return `1 in ${fmt(Math.round(1 / share))}`;
   return 'under 1 in 1,000';
 }
@@ -2059,7 +2061,7 @@ function renderReveal(result, p, groups) {
   const mineE = result.answer ? groups.get(key(result.answer))?.e : null;
   const answer = result.shown && result.lang === lang ? result.shown : mineE ? shown(mineE) : shownName(result.answer, kinds);
   const topShare = sm.top[0]?.share || 1;
-  const pct = (share) => (share >= 0.01 ? `${Math.round(share * 100)}%` : '<1%');
+  const pct = (share) => (share >= 0.01 ? fmtPct(share) : `<${fmtPct(0.01)}`);
   let bars = sm.top.map((t) => `
     <li class="${t.mine ? 'mine' : ''}" style="--w:${Math.max(6, (t.share / topShare) * 100).toFixed(1)}%">
       <span>${esc(t.e ? listName(t.e, p) : t.name)}</span><span>${pct(t.share)}</span>
@@ -2513,8 +2515,8 @@ let allObserver = null;
 let allSearchTimer = null;
 
 function oddsLabel(share) {
-  if (share >= 0.0095) return `${Math.round(share * 100)}%`;
-  if (share >= 0.001) return `${(share * 100).toFixed(1)}%`;
+  if (share >= 0.0095) return fmtPct(share);
+  if (share >= 0.001) return fmtPct(share, 1);
   if (share < 0.00001) return '<1 in 100K';
   return `1 in ${compact.format(Math.round(1 / share))}`;
 }
@@ -3576,6 +3578,7 @@ $('#lang-list').addEventListener('click', (ev) => {
   setSoundEnabled(store.sound !== false);
   syncSoundButton();
   await initI18n(DATA_VERSION);
+  document.documentElement.classList.remove('i18n-wait'); // translated: show the page
   try {
     await loadData();
     readChallengeLink();

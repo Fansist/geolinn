@@ -32,6 +32,26 @@
       const t = JSON.parse(localStorage.getItem('geolinn:v1') || '{}').theme;
       if (t) document.documentElement.dataset.theme = t;
     } catch {}
+    // In another language, hide the page until it's translated, so English doesn't
+    // flash first (the same choice as pickLang() in js/i18n.js; never longer than 4 s).
+    try {
+      const codes = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
+      const alias = { iw: 'he', in: 'id' };
+      let code = localStorage.getItem('geolinn:lang');
+      if (!code) {
+        for (const tag of navigator.languages || [navigator.language || 'en']) {
+          const c = String(tag).toLowerCase().split('-')[0];
+          if (c === 'en' || codes.includes(alias[c] || c)) { code = alias[c] || c; break; }
+        }
+      }
+      if (codes.includes(code)) {
+        const root = document.documentElement;
+        root.lang = code;
+        if (code === 'he') root.dir = 'rtl';
+        root.classList.add('i18n-wait');
+        setTimeout(() => root.classList.remove('i18n-wait'), 4000);
+      }
+    } catch {}
   </script>
   <script type="module" src="js/app.js"></script>
 </head>

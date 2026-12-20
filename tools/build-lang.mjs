@@ -129,6 +129,12 @@ if (problems.length) {
   console.error([...new Set(problems)].join('\n'));
   process.exit(1);
 }
+// Spanish writes the United States "EE. UU.": keep it on one line.
+const nbsp = (x) => (typeof x === 'string' ? x.replaceAll('EE. UU.', 'EE.\u00a0UU.') : Array.isArray(x) ? x.map(nbsp) : x);
+for (const kind of ['strings', 'html']) for (const k in out.es[kind]) out.es[kind][k] = nbsp(out.es[kind][k]);
+for (const kind of ['patterns', 'htmlPatterns']) out.es[kind] = out.es[kind].map(([src, ...rest]) => [src, ...nbsp(rest)]);
+for (const k in questions.es) questions.es[k] = nbsp(questions.es[k]);
+
 fs.mkdirSync(path.join(root, 'lang'), { recursive: true });
 for (const lang of LANGS) {
   fs.writeFileSync(path.join(root, 'lang', `${lang}.json`), JSON.stringify(out[lang]));
