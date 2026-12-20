@@ -30,7 +30,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '16';
+const DATA_VERSION = '17';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -281,8 +281,9 @@ function shownName(name, kinds = null) {
     shownByName = new Map();
     for (const [kind, list] of atlas.byKind) {
       const m = new Map();
+      // The best-known place of that name, named or not: "Toledo" is Toledo in
+      // Spain, not the Philippine town whose German name is "Toledo City".
       for (const e of list) {
-        if (!e.local) continue;
         const k = e.k ?? key(e.name);
         const was = m.get(k);
         if (!was || e.fame > was.fame) m.set(k, e);
@@ -296,7 +297,13 @@ function shownName(name, kinds = null) {
     const e = shownByName.get(kind)?.get(k);
     if (e && (!best || e.fame > best.fame)) best = e;
   }
-  return best ? best.local : name;
+  return best?.local || name;
+}
+
+/** A round's answer as the player saw it when they gave it, in this language. */
+function answerName(r, p) {
+  if (!r?.answer) return r?.answer;
+  return r.shown && r.lang === lang ? r.shown : shownName(r.answer, kindsOf(p));
 }
 
 /** The kinds of answer a prompt takes, for shownName. */
@@ -527,7 +534,7 @@ function vsCardHtml() {
       : 'Dead heat: the same distance, to the kilometre.';
   const cell = (r, win, p) => {
     const tier = tierOfResult(r);
-    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(shownName(r.answer, kindsOf(p))) : 'No answer'}</span><b>${r.points}</b></span>`;
+    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(answerName(r, p)) : 'No answer'}</span><b>${r.points}</b></span>`;
   };
   const rows = game.ids.map((id, i) => {
     const a = game.results[i];
@@ -1250,7 +1257,7 @@ async function renderYesterday(mode) {
     const gemKey = p.rule.gem ? key(p.rule.gem) : null;
     const gemN = gemKey && counts ? counts.get(gemKey) || 0 : 0;
     const kinds = kindsOf(p);
-    if (r.answer && total && (!rarest || said / total < rarest.share)) rarest = { name: shownName(r.answer, kinds), said, total, share: said / total };
+    if (r.answer && total && (!rarest || said / total < rarest.share)) rarest = { name: answerName(r, p), said, total, share: said / total };
     if (r.tier === 'gem') found += 1;
     // With real players, "most said" is the real count; before that, the estimate.
     let top = sm.top[0];
@@ -1266,7 +1273,7 @@ async function renderYesterday(mode) {
         <div class="yday-you">
           ${tierIcon(tier.id, 'tinted')}
           <span>${r.answer
-    ? `You said <b>${esc(shownName(r.answer, kinds))}</b>${total ? `: ${said <= 1 ? 'nobody else did' : `${plural(said - 1, 'other player')} did too`} <small>(${said && total ? oddsShort(said / total) : 'new'})</small>` : ''}`
+    ? `You said <b>${esc(answerName(r, p))}</b>${total ? `: ${said <= 1 ? 'nobody else did' : `${plural(said - 1, 'other player')} did too`} <small>(${said && total ? oddsShort(said / total) : 'new'})</small>` : ''}`
     : '<i>No answer</i>'}</span>
           <em>${r.points} pts</em>
         </div>
@@ -1809,6 +1816,7 @@ function endRound(m, how, typed = '') {
     const s = scoreAnswer(atlas, rule, m.e, groups);
     result = {
       id: p.id, answer: m.e.name, typed, via: m.via, desc: describeShown(m.e),
+      ...(lang === 'en' ? {} : { shown: shown(m.e), lang }),
       points: s.points, tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
       players: s.players, said: s.said,
     };
@@ -2030,7 +2038,7 @@ function renderReveal(result, p, groups) {
   const last = game.idx >= game.ids.length;
   const kinds = kindsOf(p);
   const mineE = result.answer ? groups.get(key(result.answer))?.e : null;
-  const answer = mineE ? shown(mineE) : shownName(result.answer, kinds);
+  const answer = result.shown && result.lang === lang ? result.shown : mineE ? shown(mineE) : shownName(result.answer, kinds);
   const topShare = sm.top[0]?.share || 1;
   const pct = (share) => (share >= 0.01 ? `${Math.round(share * 100)}%` : '<1%');
   let bars = sm.top.map((t) => `
@@ -2111,7 +2119,7 @@ function renderReveal(result, p, groups) {
   const run = playJourney(stage, {
     startKm,
     tier,
-    answer: result.answer ? shownName(result.answer, kindsOf(p)) : result.answer,
+    answer: answerName(result, p),
     seed: hash(result.id + (result.answer || '')),
     reduced: reducedMotion(),
     onKm: (km) => {
@@ -2231,11 +2239,11 @@ function renderSummary(fromPlay = false) {
     const tier = tierOfResult(r);
     return `
       <li data-tier="${tier.id}">
-        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer ? shownName(r.answer, kindsOf(p)) : 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
+        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer ? answerName(r, p) : 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
           <span class="dot" aria-hidden="true">${tierIcon(tier.id, 'tinted')}</span>
           <div>
             <div class="q">${esc(p?.text || '')}</div>
-            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(shownName(r.answer, kindsOf(p))) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
+            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(answerName(r, p)) : r.how === 'time' ? 'Out of time' : 'Gave up'} <span class="tier-name">${esc(tier.name)}</span></div>
           </div>
           <span class="pts">${r.points}</span>
           <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
@@ -2389,7 +2397,7 @@ function runVideoInfo() {
       const tier = tierOfResult(r);
       return {
         prompt: t(byId.get(r.id)?.text || ''),
-        answer: r.answer ? shownName(r.answer, kindsOf(byId.get(r.id))) : r.answer,
+        answer: answerName(r, byId.get(r.id)),
         missed: t(r.how === 'time' ? 'Out of time' : 'Gave up'),
         tier: { ...tier, name: t(tier.name) },
         points: r.points,

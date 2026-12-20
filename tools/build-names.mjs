@@ -34,6 +34,27 @@ const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const data = (f) => readJSON(path.join(root, 'data', `${f}.json`));
 const ids = readJSON(path.join(cacheDir, 'ids.json'));
 const names = readJSON(path.join(cacheDir, 'names.json'));
+// Wikipedia article titles (tools/fetch-names.mjs), if downloaded.
+const titlesFile = path.join(cacheDir, 'titles.json');
+const titles = fs.existsSync(titlesFile) ? readJSON(titlesFile) : {};
+// Countries are shown by their usual short name (CLDR: "Chine", not "République
+// populaire de Chine"); Portuguese in Brazil's spelling, as the menus are.
+const CLDR_LOCALE = { pt: 'pt-BR' };
+const PREFER_LABEL = { CI: ['es', 'de', 'id'], US: ['ru', 'el', 'hi'], NL: ['el'], CD: ['de'], CG: ['de'] };
+function countryName(a2, lang) {
+  if (!a2) return '';
+  try {
+    const n = new Intl.DisplayNames([CLDR_LOCALE[lang] || lang], { type: 'region', fallback: 'none' }).of(a2) || '';
+    // Qualified names ("Congo - Kinshasa", "RAE de Hong Kong (China)", "о-ва Кайман")
+    // read badly as answers; there the usual label is better.
+    if (/[(),.–]| - |RAE|SAR|САР|ΕΔΠ|DAK|Sonderverwaltung|Kinshasa|Brazzaville|Киншаса|Браззавиль|Darussalam|\bо-в/.test(n)) return '';
+    // Where players use another name than the standard one (Costa de Marfil, США).
+    if (PREFER_LABEL[a2]?.includes(lang)) return '';
+    return n;
+  } catch {
+    return '';
+  }
+}
 
 // The rows of each data file: [code or row number, English name, English aliases, kind].
 const countries = data('countries');
@@ -41,7 +62,7 @@ const states = data('states');
 const history = data('history');
 const split = (al) => (al ? al.split('|') : []);
 const FILES = {
-  countries: { countries: countries.map((c) => [c.a3, c.name, c.aliases, 'country']) },
+  countries: { countries: countries.map((c) => [c.a3, c.name, c.aliases, 'country', c.a2]) },
   states: { states: states.map((s) => [s.code, s.name, s.aliases, 'state']) },
   physical: { physical: data('physical').rows.map((r, i) => [i, r[0], split(r[1]), 'physical']) },
   cities: { cities: data('cities').rows.map((r, i) => [i, r[0], split(r[1]), 'city']) },
@@ -68,7 +89,13 @@ const RULES = {
   event: { max: [1, 1], shared: true },
 };
 
-const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+// "Burlington (Vermont)" is Burlington; Hebrew abbreviations keep their
+// gershayim (ארה"ב as ארה״ב), which names can't otherwise contain.
+const tidy = (s) => String(s || '')
+  .replace(/\s*\([^()]*\)\s*$/, '')
+  .replace(/([\u05d0-\u05ea])"(?=[\u05d0-\u05ea])/g, '$1\u05f4')
+  .replace(/\s+/g, ' ')
+  .trim();
 function usable(name, lang) {
   if (!name || name.length > 60 || /[(),/;:[\]{}"«»?!]|^\d+$/.test(name)) return false;
   if (SCRIPT[lang]) return SCRIPT[lang].test(name);
@@ -82,10 +109,16 @@ for (const lang of LANGS) {
     const out = {};
     for (const [group, rows] of Object.entries(groups)) {
       const map = {};
-      for (const [id, english, aliases, kind] of rows) {
+      for (const [id, english, aliases, kind, a2] of rows) {
         const q = ids[group]?.[id];
-        const list = q && names[q]?.[lang];
-        if (!list?.length) continue;
+        const labels = (q && names[q]?.[lang]) || [];
+        const title = tidy(q && titles[q]?.[lang]);
+        const cldr = kind === 'country' ? countryName(a2, lang) : '';
+        // The name to show first: a country's short name; a person's article
+        // title ("Donald Trump", where the label is "Presidente Trump"); else the label.
+        const first = cldr || (kind === 'person' && usable(title, lang) ? title : labels[0]);
+        const list = [first, ...labels, title].filter(Boolean);
+        if (!list.length) continue;
         const rule = RULES[kind];
         const max = rule.max[SCRIPT[lang] ? 1 : 0];
         const englishKeys = new Set([english, ...aliases].map(key));
@@ -107,6 +140,12 @@ for (const lang of LANGS) {
           if (rule.shared && !words(n).some((w) => mainWords.has(w))) continue;
           seen.add(k);
           more.push(n);
+        }
+        // The article title is a name people know: kept whatever the limits.
+        const t = tidy(title);
+        if (usable(t, lang) && !seen.has(key(t)) && t !== english) {
+          seen.add(key(t));
+          more.push(t);
         }
         if (shown || more.length) map[id] = [shown, ...more];
       }

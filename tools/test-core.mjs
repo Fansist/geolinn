@@ -927,6 +927,27 @@ if (hasHistory && hasEvents) {
   const de = atlasIn('de');
   checkIn(de, 'de', 'c-cont-EU', 'Oesterreich', 'correct', 'Austria');
   checkIn(de, 'de', 'n-river-any', 'Donau', 'correct', 'Danube');
+
+  // Cases from the December 2026 translation test.
+  const el = atlasIn('el');
+  checkIn(el, 'el', 'c-cont-SA', 'Εκουαδόρ', 'correct', 'Ecuador');
+  checkIn(he, 'he', 'c-cont-NA', 'ארה"ב', 'correct', 'United States');
+  checkIn(he, 'he', 'c-cont-NA', 'ארה״ב', 'correct', 'United States');
+  const vt = checkIn(he, 'he', 'us-city-VT', 'ברלינגטון', 'correct', 'Burlington');
+  assert.equal(vt.e?.admin1, 'VT');
+  checkIn(es, 'es', 'h-p-chinaemp', 'Emperador Kangxi', 'correct', 'Kangxi Emperor');
+  checkIn(hi, 'hi', 'h-bt-sinojapanese2', 'शंघाई की लड़ाई', 'correct', 'Battle of Shanghai');
+  const pt = atlasIn('pt');
+  checkIn(pt, 'pt', 'h-bt-in-GR', 'Termópilas', 'correct', 'Battle of Thermopylae');
+  checkIn(pt, 'pt', 'c-cont-AS', 'Irão', 'correct', 'Iran');
+  // Countries by their short names, Portuguese as in Brazil.
+  assert.equal(pt.countryBy2.get('IR').local, 'Irã');
+  assert.equal(atlasIn('fr').countryBy2.get('CN').local, 'Chine');
+  assert.equal(el.countryBy2.get('CN').local, 'Κίνα');
+  assert.equal(he.countryBy2.get('CN').local, 'סין');
+  // A namesake without a name of its own borrows one of the same length, not "Toledo City".
+  const toledoOH = atlasIn('de').entities.find((e) => e.kind === 'city' && e.name === 'Toledo' && e.admin1 === 'OH');
+  assert.ok(!/city/i.test(toledoOH.local || ''), `Toledo, Ohio shown as ${toledoOH.local}`);
 }
 
 // Data fixes from the accuracy audit.

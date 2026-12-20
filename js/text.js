@@ -58,12 +58,27 @@ const LOCAL_GENERIC = {
   hi: 'नदी झील पर्वत पहाड़ पर्वतमाला पर्वत श्रृंखला द्वीप द्वीपसमूह सागर समुद्र रेगिस्तान मरुस्थल खाड़ी जलडमरूमध्य ज्वालामुखी जलप्रपात झरना प्रायद्वीप महासागर पठार शहर नगर',
   he: 'נהר אגם הר הרי רכס האי אי איי ים מדבר מפרץ מצר הר געש מפל חצי האי אוקיינוס רמה העיר עיר',
 };
+// Words for battles, wars and sieges, and titles before a ruler's name: "Termópilas"
+// is the Batalha das Termópilas, "शंघाई की लड़ाई" the शंघाई का युद्ध, "Emperador
+// Kangxi" is Kangxi (not a typo of Emperador Yangdi).
+const LOCAL_HISTORY = {
+  es: 'batalla sitio asedio guerra combate emperador emperatriz rey reina presidente',
+  pt: 'batalha cerco guerra combate imperador imperatriz rei rainha presidente',
+  fr: 'bataille siege guerre combat empereur imperatrice roi reine president',
+  de: 'schlacht belagerung krieg von bei um am an im kaiser kaiserin konig konigin prasident',
+  id: 'pertempuran pengepungan perang kaisar raja ratu presiden',
+  ru: 'битва сражение осада война при под за император императрица король королева царь президент',
+  el: 'μαχη πολιορκια πολεμος του της των αυτοκρατορας βασιλιας βασιλισσα προεδρος',
+  hi: 'युद्ध लड़ाई संग्राम घेराबंदी का की के सम्राट राजा रानी राष्ट्रपति',
+  he: 'קרב מצור מלחמת מלחמה הקיסר קיסר המלך מלך המלכה מלכה הנשיא נשיא',
+};
 const localGeneric = {};
 /** The generic words of a language, normalized like names. */
 function genericWords(lang) {
   if (!lang || !LOCAL_GENERIC[lang]) return GENERIC_WORDS;
   if (!localGeneric[lang]) {
-    localGeneric[lang] = new Set([...GENERIC_WORDS, ...LOCAL_GENERIC[lang].split(' ').map((w) => normalize(w)).filter(Boolean)]);
+    const words = `${LOCAL_GENERIC[lang]} ${LOCAL_HISTORY[lang] || ''}`.split(' ');
+    localGeneric[lang] = new Set([...GENERIC_WORDS, ...words.map((w) => normalize(w)).filter(Boolean)]);
   }
   return localGeneric[lang];
 }
@@ -142,6 +157,10 @@ export function editDistance(a, b, max = 2) {
  */
 export function skeleton(k) {
   return k
+    // Greek spellings of the same sound: Εκουαδόρ and Εκουαντόρ, Γκάνα and Γάνα.
+    .replace(/ντ/g, 'δ')
+    .replace(/γκ/g, 'γ')
+    .replace(/μπ/g, 'β')
     .replace(/(borough|burgh|bourg|burg|berg|borg)$/, 'burg')
     .replace(/ph/g, 'f')
     .replace(/ck/g, 'k')

@@ -296,7 +296,7 @@ export const HISTORY_AUDIT = {
     'Duchy of Prussia': { ccs: 'PL RU', conts: 'EU' },
     Goguryeo: { ccs: 'CN KP KR', conts: 'AS' },
     'South Vietnam': { ccs: 'VN', conts: 'AS' },
-    'Hasmonean Judea': { ccs: 'IL PS JO', conts: 'AS' },
+    'Hasmonean Judea': { ccs: 'IL JO', conts: 'AS' },
     'French India': { ccs: 'IN', conts: 'AS' },
     'Republic of Madawaska': { ccs: 'US CA', conts: 'NA' },
     'Tarascan State': { conts: 'NA' }, // Michoacán
@@ -349,6 +349,11 @@ export const EVENT_AUDIT = {
   'Annexation of Goa': { ccs: 'IN', conts: 'AS' },
   'Napoleonic Wars': { ccs: 'ES PT FR DE AT IT PL CZ SK RU BY LT BE NL CH DK SE NO GB IE HR SI ZA MU ID AR UY', conts: 'EU AF AS SA' },
   'Full-scale Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
+  // Wikidata gives the Republic of China (today Taiwan) as the country of
+  // battles fought on the mainland before 1949.
+  'Battle of Shanghai@1937': { ccs: 'CN', conts: 'AS' },
+  'Battle of Kashgar@1933': { ccs: 'CN', conts: 'AS' },
+  'Soviet–Japanese border conflicts': { ccs: 'CN RU MN', conts: 'AS' },
   'Russo-Ukrainian war': { ccs: 'RU UA', conts: 'EU' },
   '2026 Iran War': { ccs: 'IR IL', conts: 'AS' },
   'Mongol invasions and conquests': { conts: 'AS EU' },
@@ -546,7 +551,7 @@ export const EVENT_AUDIT = {
   'Spanish–American War': { ccs: 'CU PR PH', conts: 'NA AS' },
   'Second Sino-Japanese War': { ccs: 'CN MM', conts: 'AS' },
   'Pacific War': { ccs: 'JP MM PG US TH ID CN PH AU SB PW MY MH BN IN KI TW SG FM LK', conts: 'AS OC NA' },
-  'Six-Day War@1967': { ccs: 'IL EG JO SY PS', conts: 'AS AF' },
+  'Six-Day War@1967': { ccs: 'IL EG JO SY', conts: 'AS AF' },
   'Falklands War': { ccs: 'FK GS', conts: 'SA' },
   'Russo-Japanese War': { ccs: 'CN KR RU', conts: 'AS' },
   'Winter War': { ccs: 'FI RU', conts: 'EU' },

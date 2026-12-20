@@ -293,3 +293,24 @@ for (const r of got) {
 }
 fs.writeFileSync(namesFile, JSON.stringify(names));
 console.log(`names.json: ${Object.keys(names).length} items`);
+
+// ---------------------------------------------------------- article titles
+
+// The title of each item's Wikipedia article: often the name a language's
+// readers know best ("Εκουαδόρ", where Wikidata's label is "Ισημερινός").
+// Kept in <out>/titles.json, { item: { lang: title } }; a second run only asks
+// for items it hasn't seen.
+const titlesFile = path.join(outDir, 'titles.json');
+const titlesBefore = fs.existsSync(titlesFile) ? readJSON(titlesFile) : {};
+const titleTodo = all.filter((q) => !titlesBefore[q]);
+console.log(`article titles of ${all.length} items, ${titleTodo.length} not fetched before`);
+const sites = LANGS.map((l) => `<https://${l}.wikipedia.org/>`).join(' ');
+const gotTitles = await inBatches(titleTodo, 150, (part) => sparql(`SELECT ?item ?t WHERE {
+  VALUES ?item { ${part.map((q) => `wd:${q}`).join(' ')} }
+  VALUES ?site { ${sites} }
+  ?article schema:about ?item ; schema:isPartOf ?site ; schema:name ?t }`), 'titles');
+const titles = {};
+for (const q of all) titles[q] = titlesBefore[q] || {};
+for (const r of gotTitles) if (LANGS.includes(r.tLang)) titles[qOf(r.item)][r.tLang] = r.t;
+fs.writeFileSync(titlesFile, JSON.stringify(titles));
+console.log(`titles.json: ${Object.values(titles).filter((t) => Object.keys(t).length).length} items with an article`);

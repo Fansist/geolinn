@@ -64,6 +64,8 @@ const FUZZY_MIN_FAME = 25;
 const ANSWER_FUZZY_MIN_FAME = 12;
 
 const NO_TAGS = Object.freeze([]);
+// Kinds whose namesakes are different things with their own names in other languages.
+const NO_NAMESAKES = new Set(['country', 'state', 'person', 'pastcountry', 'site', 'battle', 'war', 'event']);
 
 export const weightOf = (fame, kind = 'city') => {
   const { knee, lo, hi } = SCALES[kind] ?? PHYSICAL;
@@ -149,6 +151,27 @@ export function buildAtlas({ countries, states, cities, physical, history = null
   (events?.rows || []).forEach(([name, al, kind, tags, start, end, ccs, conts, fame, desc], i) => {
     add({ kind, name, aliases: al ? al.split('|') : [], tags: split(tags), start, end, ccs: split(ccs), conts: split(conts), fame, desc }, local('events', i));
   });
+
+  // A place with no name of its own in the player's language takes its
+  // namesake's: Burlington, Vermont is written as Burlington, North Carolina
+  // is. Not when the namesake's name says more than the English one ("Toledo City").
+  if (names) {
+    const words = (s) => normalize(s).split(' ').length;
+    const donors = new Map();
+    for (const e of entities) {
+      if (!e.local || NO_NAMESAKES.has(e.kind) || words(e.local) !== words(e.name)) continue;
+      const t = `${e.kind}:${key(e.name)}`;
+      if (!donors.has(t) || donors.get(t).fame < e.fame) donors.set(t, e);
+    }
+    for (const e of entities) {
+      if (e.localNames || NO_NAMESAKES.has(e.kind)) continue;
+      const d = donors.get(`${e.kind}:${key(e.name)}`);
+      if (d) {
+        e.local = d.local;
+        e.localNames = d.localNames;
+      }
+    }
+  }
 
   const index = new Map(); // exact key -> [{ e, label }]
   const loose = new Map(); // key without generic words -> [{ e, label }]

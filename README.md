@@ -264,10 +264,12 @@ there.
 The answers' names come from Wikidata. `tools/fetch-names.mjs` finds the Wikidata item
 of every answer (by the IDs in Natural Earth and GeoNames, by label for people, former
 countries, sites and lesser nature, and by the IDs `tools/build-events.mjs` keeps for
-events), then downloads each item's names in every language; every answer it gets is kept
-in its cache folder, so a second run asks only for what's new. `tools/build-names.mjs`
-then picks the names to use: one shown name per answer (left out where it's written like
-the English one), and a few other names it can be typed as, which must be in the
+events), then downloads each item's names and Wikipedia article titles in every language;
+every answer it gets is kept in its cache folder, so a second run asks only for what's new.
+`tools/build-names.mjs` then picks the names to use: one shown name per answer (left out
+where it's written like the English one; for countries, the usual short name from the
+Unicode CLDR, in Brazilian Portuguese for `pt`; for people, their article's title), and
+a few other names it can be typed as, among them the article title, which must be in the
 language's own script and, for cities, people and events, share a word with the main
 name (Wikidata's other names include nicknames and vandalism). Each file records how many
 rows of each data file it was built for and a fingerprint of their English names; the
@@ -281,7 +283,11 @@ node --max-old-space-size=4096 tools/build-names.mjs --names path/to/names-cache
 ```
 
 Each language also has its own generic words (*río*, *река*, *נהר*) that may be left out
-when typing, in `LOCAL_GENERIC` in `js/text.js`, and the kinds of answer and roles of
+when typing, in `LOCAL_GENERIC` in `js/text.js`, with the words for battles, wars and
+rulers' titles (*Batalha das*, *की लड़ाई*, *Emperador*) in `LOCAL_HISTORY`. A city or
+natural feature with no name of its own in a language takes the name of its best-known
+namesake when that is just as short (Burlington, Vermont as Burlington, North Carolina).
+The kinds of answer and roles of
 people used in descriptions are in `tools/i18n/answers.mjs`.
 
 Open the game with `?i18n-collect` and call `__i18nMissing()` in the browser console
