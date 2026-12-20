@@ -4,7 +4,7 @@
 
 import { ICON, HIKER, SCENERY, tierIcon } from './art.js';
 import { asImage } from './share-image.js';
-import { KM_PER_POINT, fmtKm } from './tiers.js';
+import { KM_PER_POINT, fmtKm, fmtPlusKm } from './tiers.js';
 import { t, lang } from './i18n.js';
 
 const W = 720;
@@ -414,7 +414,7 @@ function drawStep(ctx, art, run, k, local) {
   ctx.textAlign = 'center';
   ctx.fillStyle = pal.sea;
   ctx.font = `700 34px ${SANS}`;
-  ctx.fillText(step.points ? `+${fmtKm(step.points * KM_PER_POINT)}` : t('No distance'), cx, 750);
+  ctx.fillText(step.points ? fmtPlusKm(step.points * KM_PER_POINT) : t('No distance'), cx, 750);
   if (step.odds) {
     ctx.fillStyle = pal.soft;
     ctx.font = `500 22px ${SANS}`;

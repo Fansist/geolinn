@@ -253,7 +253,7 @@ export const strings = [
 ];
 
 export const patterns = [
-  ['^\\+#N (km|км|χλμ\\.|किमी|ק״מ)$', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}'],
+  ['^\\+#N (km|км|χλμ\\.|किमी|ק״מ)$', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '+{1} {2}', '\u2066+{1}\u2069 {2}'],
   ['^#N pts$', '{1} pts', '{1} pts', '{1} pts', '{1} Pkt.', '{1} poin', '{1} очк.', '{1} πόντ.', '{1} अंक', '{1} נק׳'],
   ['^#N s$', '{1} s', '{1} s', '{1} s', '{1} s', '{1} dtk', '{1} с', '{1} δ', '{1} से.', '{1} שנ׳'],
   ['^Clock starts in #N$', 'El reloj empieza en {1}', 'O relógio começa em {1}', 'Le chrono démarre dans {1}', 'Die Uhr startet in {1}', 'Waktu mulai dalam {1}', 'Время пойдёт через {1}', 'Το ρολόι ξεκινά σε {1}', 'घड़ी {1} में शुरू होगी', 'השעון מתחיל בעוד {1}'],
@@ -267,8 +267,8 @@ export const patterns = [
   ['^(.+): (.+), (Lost in the fog|Beaten path|Tourist trap|Well-trodden|Scenic route|Remote|Uncharted|X marks the spot), #N points\\. See every answer\\.$', '{1}: {2}, {3}, {4} puntos. Ver todas las respuestas.', '{1}: {2}, {3}, {4} pontos. Ver todas as respostas.', '{1} : {2}, {3}, {4} points. Voir toutes les réponses.', '{1}: {2}, {3}, {4} Punkte. Alle Antworten ansehen.', '{1}: {2}, {3}, {4} poin. Lihat semua jawaban.', '{1}: {2}, {3}, очков: {4}. Все ответы.', '{1}: {2}, {3}, {4} πόντοι. Δες όλες τις απαντήσεις.', '{1}: {2}, {3}, {4} अंक। सभी उत्तर देखें।', '{1}: {2}, {3}, {4} נקודות. לכל התשובות.'],
   ['^#N places, people and events · #N prompts ·$', '{1} lugares, personas y acontecimientos · {2} preguntas ·', '{1} lugares, pessoas e acontecimentos · {2} perguntas ·', '{1} lieux, personnes et événements · {2} questions ·', '{1} Orte, Menschen und Ereignisse · {2} Fragen ·', '{1} tempat, tokoh, dan peristiwa · {2} pertanyaan ·', '{1} мест, людей и событий · {2} вопросов ·', '{1} τόποι, πρόσωπα και γεγονότα · {2} ερωτήσεις ·', '{1} जगहें, लोग और घटनाएँ · {2} प्रश्न ·', '{1} מקומות, אנשים ואירועים · {2} שאלות ·'],
   ['^Edge of the world · (.+)$', 'Fin del mundo · {1}', 'Fim do mundo · {1}', 'Bord du monde · {1}', 'Rand der Welt · {1}', 'Ujung dunia · {1}', 'Край света · {1}', 'Άκρη του κόσμου · {1}', 'दुनिया का छोर · {1}', 'קצה העולם · {1}'],
-  ['^\\+0 pts · went nowhere$', '+0 pts · no avanzaste', '+0 pts · não saiu do lugar', '+0 pts · sur place', '+0 Pkt. · nicht vom Fleck', '+0 poin · tidak ke mana-mana', '+0 очк. · ни шагу', '+0 πόντ. · καμία πρόοδος', '+0 अंक · कहीं नहीं पहुँचे', '+0 נק׳ · לא זזתם'],
-  ['^\\+#N pts · (.+) travelled$', '+{1} pts · {2} recorridos', '+{1} pts · {2} percorridos', '+{1} pts · {2} parcourus', '+{1} Pkt. · {2} zurückgelegt', '+{1} poin · {2} ditempuh', '+{1} очк. · пройдено {2}', '+{1} πόντ. · {2} διανύθηκαν', '+{1} अंक · {2} तय किए', '+{1} נק׳ · {2} נעשו'],
+  ['^\\+0 pts · went nowhere$', '+0 pts · no avanzaste', '+0 pts · não saiu do lugar', '+0 pts · sur place', '+0 Pkt. · nicht vom Fleck', '+0 poin · tidak ke mana-mana', '+0 очк. · ни шагу', '+0 πόντ. · καμία πρόοδος', '+0 अंक · कहीं नहीं पहुँचे', '\u2066+0\u2069 נק׳ · לא זזתם'],
+  ['^\\+#N pts · (.+) travelled$', '+{1} pts · {2} recorridos', '+{1} pts · {2} percorridos', '+{1} pts · {2} parcourus', '+{1} Pkt. · {2} zurückgelegt', '+{1} poin · {2} ditempuh', '+{1} очк. · пройдено {2}', '+{1} πόντ. · {2} διανύθηκαν', '+{1} अंक · {2} तय किए', '\u2066+{1}\u2069 נק׳ · {2} נעשו'],
   ['^#N pts · (.+)$', '{1} pts · {2}', '{1} pts · {2}', '{1} pts · {2}', '{1} Pkt. · {2}', '{1} poin · {2}', '{1} очк. · {2}', '{1} πόντ. · {2}', '{1} अंक · {2}', '{1} נק׳ · {2}'],
   ['^(.+) · #N pts$', '{1} · {2} pts', '{1} · {2} pts', '{1} · {2} pts', '{1} · {2} Pkt.', '{1} · {2} poin', '{1} · {2} очк.', '{1} · {2} πόντ.', '{1} · {2} अंक', '{1} · {2} נק׳'],
   ['^(.+),$', '{1},', '{1},', '{1},', '{1},', '{1},', '{1},', '{1},', '{1},', '{1},'],

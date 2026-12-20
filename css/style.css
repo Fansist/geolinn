@@ -6264,3 +6264,21 @@ button.friends-card:active {
 :lang(hi) * {
   letter-spacing: normal !important;
 }
+
+/* ------------------------------------------------------- right to left */
+
+/* Hebrew and Hindi have no italics: a slanted fallback runs into the word before. */
+:lang(he) em,
+:lang(hi) em {
+  font-style: normal;
+}
+
+/* Route bars run from the right in right-to-left text; their labels stay readable. */
+[dir='rtl'] .route,
+[dir='rtl'] .route-map {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .route-map .you span {
+  transform: scaleX(-1);
+}

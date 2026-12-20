@@ -23,14 +23,14 @@ import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
-import { initI18n, LANGS, lang, setLang, locale, fmtNum, t } from './i18n.js';
+import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t } from './i18n.js';
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '18';
+const DATA_VERSION = '19';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -1348,7 +1348,7 @@ function renderBlitzSoon() {
         <h2 class="prompt-text">Name a country in Africa</h2>
         <div class="blitz-input" aria-hidden="true"><span>Malaw</span><i></i></div>
         <ul class="blitz-finds">${finds.map(([name, pts, tier], i) => `
-          <li style="--i:${i}" data-tier="${tier}">${tierIcon(tier, 'tinted')}<span>${esc(name)}</span><b>+${pts}</b></li>`).join('')}
+          <li style="--i:${i}" data-tier="${tier}">${tierIcon(tier, 'tinted')}<span>${esc(name)}</span><b>${ltr(`+${pts}`)}</b></li>`).join('')}
         </ul>
         <div class="blitz-total"><span>6 answers</span><b>270 points</b></div>
       </article>
@@ -2260,7 +2260,7 @@ function renderSummary(fromPlay = false) {
       </li>`;
   }).join('');
   const ranks = RANKS.map((r) => `
-    <li class="${r === rank ? 'mine' : ''}"><span class="min">${r.min}+</span><b>${esc(r.name)}</b><span class="note">${esc(r.note)}</span></li>`).join('');
+    <li class="${r === rank ? 'mine' : ''}"><span class="min">${ltr(`${r.min}+`)}</span><b>${esc(r.name)}</b><span class="note">${esc(r.note)}</span></li>`).join('');
   const daily = isDaily(game.mode);
   const animate = fromPlay && !reducedMotion();
   // A finished challenge leaves the home screen.
@@ -2758,7 +2758,7 @@ function openStats(mode = statsMode) {
   const today = s.scores[dayNumber()];
   const hist = buckets.map(([a, b], i) => `
     <div class="row ${today != null && today >= a && today <= b ? 'today' : ''}">
-      <span>${b === Infinity ? `${a}+` : `${a}–${b}`}</span>
+      <span>${b === Infinity ? ltr(`${a}+`) : ltr(`${a}–${b}`)}</span>
       <div><div class="bar" style="width:${(counts[i] / maxCount) * 100}%"></div></div>
       <span>${counts[i]}</span>
     </div>`).join('');

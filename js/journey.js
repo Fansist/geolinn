@@ -3,7 +3,7 @@
 // at the one it earned. Rarer answers travel farther. The map scrolls with the
 // hiker, and the day's distance carries over from one prompt to the next.
 
-import { SIGNPOSTS, REGIONS, LANDMARKS, KM_PER_POINT, QUIPS, fmtKm, regionAt } from './tiers.js';
+import { SIGNPOSTS, REGIONS, LANDMARKS, KM_PER_POINT, QUIPS, fmtKm, fmtPlusKm, regionAt } from './tiers.js';
 import { HIKER, BOAT, TOURIST, DRAGON, CHEST, DIG_X, flag, sceneryIcon, tierIcon } from './art.js';
 import { sfx } from './sound.js';
 
@@ -303,7 +303,7 @@ export function playJourney(stage, opts) {
     const endKm = startKm + travel;
     place(endKm, endKm);
     onKm(endKm);
-    odo.textContent = `+${fmtKm(travel)}`;
+    odo.textContent = fmtPlusKm(travel);
     flipper.style.transform = `scaleX(${facing})`;
     hikerSvg.style.transform = '';
     phase = 0;
@@ -377,7 +377,7 @@ export function playJourney(stage, opts) {
     camKm += (km - camKm) * (1 - Math.exp(-dt / 110));
     place(km, camKm);
     onKm(km);
-    odo.textContent = `+${fmtKm(Math.round(off / 10) * 10)}`;
+    odo.textContent = fmtPlusKm(Math.round(off / 10) * 10);
 
     // Walk: legs swing with the distance covered, capped so a long trip
     // reads as a run rather than a blur.

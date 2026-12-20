@@ -80,6 +80,9 @@ export function isRtl() {
   return RTL.has(lang);
 }
 
+/** Text that must read left to right, like "+10" or "1,000+", kept whole in right-to-left text. */
+export const ltr = (s) => (RTL.has(lang) ? `\u2066${s}\u2069` : s);
+
 /** Save a language and reload, since prompts and answers load per language. */
 export function setLang(code) {
   if (!CODES.has(code)) return;
