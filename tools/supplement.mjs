@@ -246,6 +246,7 @@ desert|Great Sandy Desert||AU|18||
 desert|Tanami Desert||AU|10||
 desert|Strzelecki Desert||AU|8||
 desert|Negev|Negev Desert|IL|30||
+plateau|Golan Heights|Golan;Golan Plateau;Ramat HaGolan|IL SY|40||
 desert|Syrian Desert||SY JO IQ SA|20||
 desert|Danakil Desert|Danakil|ET ER DJ|20||
 desert|Libyan Desert||LY EG SD|25||
