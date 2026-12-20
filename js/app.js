@@ -30,7 +30,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '17';
+const DATA_VERSION = '18';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -812,14 +812,22 @@ const SCROLL_SVG = `
     <circle cx="33" cy="30" r="4.5" class="seal"/>
   </svg>`;
 
+/** An On this day event's name in the player's language (built into the prompt translations). */
+function eventName(name) {
+  if (lang === 'en') return name;
+  const local = t(`otd:${name}`);
+  return local.startsWith('otd:') ? shownName(name, ['battle', 'war', 'event']) : local;
+}
+
 async function fillOnThisDay() {
   const slot = $('#otd-slot');
   const file = await loadOnThisDay();
   const pick = otdPick(file);
   if (!pick || !slot?.isConnected) return;
+  const name = eventName(pick.name);
   const p = byId.get(pick.prompt);
   const done = store.otd?.[dayNumber()];
-  const event = `<b>${yearText(pick.year)}</b> · ${esc(shownName(pick.name, ['battle', 'war', 'event']))}${pick.began ? ' began' : ''}`;
+  const event = `<b>${yearText(pick.year)}</b> · ${pick.began ? esc(t('{event} began', { event: name })) : esc(name)}`;
   slot.outerHTML = done
     ? `<div class="card otd-card is-done">
         ${SCROLL_SVG}
@@ -1680,7 +1688,7 @@ function mapRoundHtml() {
             <details class="tm-list">
               <summary>Choose from a list instead</summary>
               <label class="sr-only" for="tm-select">Country</label>
-              <select id="tm-select"><option value="">Choose a country…</option>${options}</select>
+              <select id="tm-select"><option value="">${esc(t('Choose a country…'))}</option>${options}</select>
             </details>
           </div>`;
 }
@@ -2064,15 +2072,15 @@ function renderReveal(result, p, groups) {
   if (result.answer) {
     // "You wrote" only when the typed text wasn't one of the answer's own names.
     const ownNames = [result.answer, answer, ...(mineE?.localNames || [])].map(key);
-    const typedNote = result.typed && !ownNames.includes(key(result.typed)) ? ` · you wrote “${esc(result.typed)}”` : '';
+    const typedNote = result.typed && !ownNames.includes(key(result.typed)) ? ` · ${t('you wrote “{typed}”', { typed: esc(result.typed) })}` : '';
     text = `
       <h3>${esc(answer)}</h3>
       <p class="desc">${esc(cap(mineE ? describeShown(mineE) : result.desc))}${typedNote}</p>
       <p class="fact" id="fact" hidden></p>
       <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
       ${result.players ? `<p class="share said">${result.said
-        ? `${plural(result.said, 'other player')} said ${esc(answer)} too.`
-        : `Nobody else has said ${esc(answer)} yet.`}</p>` : ''}
+        ? t(result.said === 1 ? '1 other player said {answer} too.' : '{n} other players said {answer} too.', { n: fmt(result.said), answer: esc(answer) })
+        : t('Nobody else has said {answer} yet.', { answer: esc(answer) })}</p>` : ''}
       ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}`;
   } else {
     text = `
@@ -2510,7 +2518,7 @@ function allRowHtml(k, first = false) {
   }
   const t = TIER_BY_ID[r.tier];
   const d = describeShown(r.e);
-  const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? `said by ${fmt(r.n)}` : ''].filter(Boolean).join(' · ');
+  const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? t('said by {n}', { n: fmt(r.n) }) : ''].filter(Boolean).join(' · ');
   const desc = sub ? `<small>${sub}</small>` : '';
   const mine = r.i === v.mineIdx;
   html += `

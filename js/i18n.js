@@ -102,9 +102,9 @@ function fill(template, groups) {
 function lookup(text) {
   const hit = strings.get(text);
   if (hit !== undefined) return hit;
-  for (const [re, template] of patterns) {
+  for (const [re, template, one] of patterns) {
     const m = re.exec(text);
-    if (m) return fill(template, m);
+    if (m) return fill(form(m, template, one), m);
   }
   return undefined;
 }
@@ -165,10 +165,10 @@ function translateMixed(el) {
   key = norm(key);
   let out = html.get(key);
   if (out === undefined) {
-    for (const [re, template] of htmlPatterns) {
+    for (const [re, template, one] of htmlPatterns) {
       const m = re.exec(key);
       if (m) {
-        out = template.replace(/\{\$(\d+)\}/g, (s, g) => lookup(m[Number(g)]) ?? m[Number(g)]);
+        out = form(m, template, one).replace(/\{\$(\d+)\}/g, (s, g) => lookup(m[Number(g)]) ?? m[Number(g)]);
         break;
       }
     }
@@ -260,7 +260,15 @@ function onMutations(records) {
 }
 
 function compile(list) {
-  return (list || []).map(([source, template]) => [new RegExp(source, 'u'), template]);
+  return (list || []).map(([source, template, one]) => [new RegExp(source, 'u'), template, one]);
+}
+
+// A pattern's singular form, when its first number is exactly 1.
+const NUMBER = /^\d[\d.,\u00a0\u202f ]*$/;
+function form(m, template, one) {
+  if (!one) return template;
+  const n = m.slice(1).find((g) => g != null && NUMBER.test(g.trim()));
+  return n != null && n.trim() === '1' ? one : template;
 }
 
 /** Load the language and start translating the page. Call before drawing. */

@@ -5,6 +5,8 @@
 // country that is comfortably big on screen; otherwise it zooms in on the
 // spot. Countries too small to draw (and tiny islands) get a ring marker.
 
+import { t } from './i18n.js';
+
 const MAX_ZOOM = 40; // the closest view is 1/40 of the map's width
 const TAP_SLOP = 9; // px a finger may move and still count as a tap
 const MARK_R = 4.5; // px, a marker's ring
@@ -56,7 +58,7 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'tm-svg');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'World map. Tap a country to pick it.');
+  svg.setAttribute('aria-label', t('World map. Tap a country to pick it.'));
   svg.innerHTML = `
     <rect class="tm-sea" x="-${W}" y="-${W}" width="${W * 3}" height="${W * 3}"/>
     <g class="tm-lands">${shapes.map((s) => `<path class="tm-c" data-a2="${s.a2}" d="${s.d}"/>`).join('')}</g>

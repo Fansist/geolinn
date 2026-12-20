@@ -229,7 +229,9 @@ fetched in their language through Wikidata, and no fact is shown if it has none.
 Every English text the game shows is a row in `tools/i18n/*.mjs`, with one column per
 language in the order `en, es, pt, fr, de, id, ru, el, hi, he`. Texts with numbers or names
 in them use `{name}` placeholders, and sentences that contain links or bold words use
-`{1}`, `{2}` for those parts. After changing a table, run:
+`{1}`, `{2}` for those parts. A row whose English has a count ("#N players?") can end with
+`{ one: [...] }`, the wording for exactly 1 in each language ("1 jugador", not "1 jugadores").
+After changing a table, run:
 
 ```sh
 node tools/build-lang.mjs    # checks every row and rewrites lang/*.json
@@ -251,7 +253,9 @@ parts, and `node tools/build-lang.mjs` writes every question and its hint to
 - `hints.mjs`: the small line under each question.
 
 A new question that the parts can't build makes the build stop and name it; add its
-missing part or a whole phrase.
+missing part or a whole phrase. The build also adds each On this day event's name in every
+language, from `lang/<code>-names-events.json`, so the home card shows it without loading
+every event.
 
 To add a language, add a column to every table (the question parts and
 `tools/i18n/answers.mjs` included), a `tools/i18n/help/<code>.html` page, the code and

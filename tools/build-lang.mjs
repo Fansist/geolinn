@@ -7,6 +7,8 @@
 //   html          a sentence that runs around inline elements, with each
 //                 element written {1}, {2} in order
 //   htmlPatterns  a regex over such a sentence; {$1} are its groups
+// A pattern row may end with { one: [...] }: translations used when the
+// pattern's first number is exactly 1 ("1 player", not "1 players").
 // The help dialog is translated whole, from tools/i18n/help/<code>.html.
 //
 // In regexes, #N matches a number written in any language's style.
@@ -33,6 +35,9 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort())
   for (const kind of kinds) {
     for (const row of mod[kind] || []) {
       const [raw, ...rest] = row;
+      const extra = rest.length && typeof rest.at(-1) === 'object' ? rest.pop() : null;
+      if (extra && !kind.endsWith('atterns')) problems.push(`${file} ${kind}: singular forms only work in patterns, "${raw}"`);
+      if (extra?.one && extra.one.length !== LANGS.length) problems.push(`${file} ${kind}: ${extra.one.length} singular forms for "${raw}"`);
       // In regexes, #N stands for a number as the language writes it.
       const source = kind.endsWith('atterns') ? raw.replaceAll('(#N)', '#N').replaceAll('#N', '(\\d[\\d.,\\u00a0\\u202f ]*)') : raw;
       if (rest.length !== LANGS.length) {
@@ -68,7 +73,11 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort())
             problems.push(`${file} ${kind} ${lang}: "${source}" translated twice`);
           }
           out[lang][kind][source] = text;
-        } else out[lang][kind].push([source, text]);
+        } else {
+          const one = extra?.one?.[i];
+          if (one && tokens(one, /\{\$?\d+\}/g) !== tokens(text, /\{\$?\d+\}/g)) problems.push(`${file} ${kind} ${lang}: singular placeholders differ in ${source}`);
+          out[lang][kind].push(one ? [source, text, one] : [source, text]);
+        }
       });
     }
   }
@@ -94,6 +103,25 @@ for (const p of allPrompts) {
     const hint = hintText(p.hint, lang);
     if (!hint) problems.push(`no ${lang} for the hint "${p.hint}" (${p.id})`);
     else questions[lang][p.hint] = hint;
+  }
+}
+
+// On this day: each event's own name, so the home card needn't load every event.
+const otd = JSON.parse(fs.readFileSync(path.join(root, 'data', 'onthisday.json'), 'utf8'));
+const eventRows = JSON.parse(fs.readFileSync(path.join(root, 'data', 'events.json'), 'utf8')).rows;
+const eventRow = new Map(eventRows.map((r, i) => [r[0], i]));
+const otdNames = new Set(Object.values(otd.days).flat().map((row) => row[0]));
+for (const lang of LANGS) {
+  const file = path.join(root, 'lang', `${lang}-names-events.json`);
+  if (!fs.existsSync(file)) continue;
+  const names = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (names.rows?.events !== eventRows.length) {
+    problems.push(`${lang}-names-events.json does not fit data/events.json`);
+    continue;
+  }
+  for (const name of otdNames) {
+    const local = names.events?.[eventRow.get(name)]?.[0];
+    if (local) questions[lang][`otd:${name}`] = local[0].toUpperCase() + local.slice(1);
   }
 }
 
