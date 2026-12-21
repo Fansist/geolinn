@@ -1263,3 +1263,42 @@ select cron.unschedule('geolinn-trim-claims') where exists (select 1 from cron.j
 select cron.schedule('geolinn-trim-claims', '29 3 * * *', 'select private.trim_claims()');
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- The Outline daily's leaderboard ('outline', from 2026-12-21), and room for the
+-- summit: from 2026-12-23 a daily's last question counts double, so a day can
+-- reach 6 × 150 + 300 = 1,200. An Outline daily scores at most 7 × 100.
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+alter table private.daily_scores drop constraint if exists daily_scores_mode_check;
+alter table private.daily_scores add constraint daily_scores_mode_check
+  check (mode in ('daily', 'history', 'themed', 'outline'));
+
+create or replace function public.submit_score(p_mode text, p_day int, p_device uuid, p_score int, p_name text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_today int := (current_date - date '2026-12-15') + 1;
+  v_max   int := case when p_mode = 'outline' then 700 when p_day >= 9 then 1200 else 1050 end;
+begin
+  if p_device is null or p_mode not in ('daily', 'history', 'themed', 'outline')
+     or (p_mode in ('themed', 'outline') and p_day < 7) -- launched 2026-12-21
+     or p_score is null or p_score < 0 or p_score > v_max
+     or p_day is null or p_day < v_today - 1 or p_day > v_today + 1
+     or not private.valid_explorer_name(p_name) then
+    raise exception 'invalid score' using errcode = '22023';
+  end if;
+  insert into private.daily_scores (mode, day, device, score, name)
+  values (p_mode, p_day, p_device, p_score, p_name)
+  on conflict do nothing;
+  return public.day_board(p_mode, p_day, p_device);
+end;
+$$;
+revoke all on function public.submit_score(text, int, uuid, int, text) from public;
+grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
+
+commit;
