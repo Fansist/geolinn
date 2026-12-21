@@ -381,6 +381,24 @@ export function compileRule(rule) {
   };
 }
 
+/**
+ * A compiled rule that also takes the answers accepted by hand after a
+ * player's claim ("That should count!"), given as "kind|key" strings.
+ */
+export function withAccepted(rule, accepted) {
+  if (!accepted?.size) return rule;
+  const has = (e) => accepted.has(`${e.kind}|${e.k ?? key(e.name)}`);
+  const kinds = [...new Set([...rule.kinds, ...[...accepted].map((x) => x.split('|')[0])])];
+  return {
+    ...rule,
+    kinds,
+    entityOk: (e) => rule.entityOk(e) || has(e),
+    test: (e, label) => rule.test(e, label) || has(e),
+    // An accepted answer may not fit the spelling the prompt asks for.
+    guessOk: () => true,
+  };
+}
+
 // ---------------------------------------------------------------- matching
 
 const VIA_RANK = { exact: 0, loose: 1, surname: 2, fuzzy: 3 };

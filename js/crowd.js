@@ -20,6 +20,7 @@ const FRESH_MS = 60_000;
 const BATCH = 10;
 
 const cache = new Map(); // prompt id -> { counts: Map(answer key -> players), at }
+const accepted = new Map(); // prompt id -> Set("kind|key") accepted by hand after a player's claim
 let rejectedEnabled = false; // advertised by the answer-counts RPC after migration
 const inflight = new Map(); // prompt id -> Promise
 
@@ -97,7 +98,12 @@ export function loadCounts(ids, { maxAge = FRESH_MS, timeout = 5000 } = {}) {
       .then((json) => {
         rejectedEnabled = json?.__rejected === true;
         const at = Date.now();
-        for (const id of part) cache.set(id, { counts: new Map(json?.[id] || []), at });
+        for (const id of part) {
+          cache.set(id, { counts: new Map(json?.[id] || []), at });
+          const list = json?.__accepted?.[id];
+          if (Array.isArray(list) && list.length) accepted.set(id, new Set(list.filter((x) => typeof x === 'string')));
+          else accepted.delete(id);
+        }
       })
       .catch(() => {})
       .finally(() => part.forEach((id) => inflight.delete(id)));
@@ -168,6 +174,32 @@ export function submitRejected(prompt, guess) {
   if (inflight.has(prompt.id)) return inflight.get(prompt.id).then(send);
   return send();
 }
+
+/** Answers accepted by hand for a prompt ("kind|key"), as loaded with its counts. */
+export const acceptedFor = (id) => accepted.get(id) || null;
+
+/**
+ * "That should count!": send a rejected guess for review, with what the game
+ * read it as (null when it found nothing). Resolves to 'sent', 'already',
+ * 'accepted' or 'limit'; rejects when the network or the server fails.
+ */
+export function claimAnswer(prompt, guess, e) {
+  return call('claim_answer', {
+    p_device: deviceId(),
+    p_prompt: prompt.id,
+    p_prompt_text: String(prompt.text).slice(0, 200),
+    p_guess: String(guess).slice(0, 60),
+    p_kind: e ? e.kind : null,
+    p_key: e ? String(e.k ?? normalize(e.name)).slice(0, 120) : null,
+    p_name: e ? String(e.name).slice(0, 120) : null,
+    p_desc: e?.desc ? String(e.desc).slice(0, 200) : null,
+  }, 10000);
+}
+
+/** A review link's claim, or null. */
+export const claimDetails = (id, token) => call('claim_details', { p_id: id, p_token: token }, 10000);
+/** Accept or decline a claim: 'accepted', 'declined' or 'invalid'. */
+export const reviewClaim = (id, token, accept) => call('review_claim', { p_id: id, p_token: token, p_accept: accept }, 10000);
 
 /**
  * Report a problem with a prompt or answer. It is stored and emailed to the

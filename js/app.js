@@ -4,7 +4,7 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes, specialWeekFor, LAUNCH,
+  OUTLINE_FROM, outlineDailyCodes, specialWeekFor, LAUNCH, withAccepted,
 } from './engine.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash } from './text.js';
@@ -13,7 +13,7 @@ import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId,
-  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard } from './crowd.js';
+  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim } from './crowd.js';
 import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
@@ -34,7 +34,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '28';
+const DATA_VERSION = '29';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -197,13 +197,17 @@ let byId = new Map();
 const ruleCache = new Map();
 let groupCache = { id: null, groups: null };
 
+// A prompt's rule, with any answers accepted by hand after a player's claim.
 function ruleFor(p) {
-  if (!ruleCache.has(p.id)) ruleCache.set(p.id, compileRule(p.rule));
-  return ruleCache.get(p.id);
+  const acc = acceptedFor(p.id);
+  const sig = acc ? `${p.id}:${[...acc].sort().join(',')}` : p.id;
+  if (!ruleCache.has(sig)) ruleCache.set(sig, withAccepted(compileRule(p.rule), acc));
+  return ruleCache.get(sig);
 }
 
 function groupsFor(p) {
-  if (groupCache.id !== p.id) groupCache = { id: p.id, groups: answerGroups(atlas, ruleFor(p)) };
+  const rule = ruleFor(p);
+  if (groupCache.id !== p.id || groupCache.rule !== rule) groupCache = { id: p.id, rule, groups: answerGroups(atlas, rule) };
   return groupCache.groups;
 }
 
@@ -1938,6 +1942,95 @@ function endRound(m, how, typed = '') {
   renderReveal(result, p, groups);
 }
 
+// ---------------------------------------------------- "That should count!"
+
+/** The round's rejected guesses, each with a button to send it for review. */
+function claimsHtml(result, p) {
+  if (!result.tried?.length || isMapPrompt(p) || isOutline(p)) return '';
+  const list = [...new Set(result.tried)].slice(-3);
+  return `
+    <div class="claims">
+      <span class="claims-head">${esc(t('Rejected, but you think it fits?'))}</span>
+      ${list.map((g) => `<button type="button" class="claim-btn" data-action="claim" data-guess="${esc(g)}">${CLAIM_SVG}<span>${esc(t('“{guess}” should count!', { guess: g }))}</span></button>`).join('')}
+    </div>`;
+}
+const CLAIM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+
+async function sendClaim(btn) {
+  const r = game?.results.at(-1);
+  const p = r && byId.get(r.id);
+  const guess = btn.dataset.guess;
+  if (!p || !guess) return;
+  btn.disabled = true;
+  const m = matchGuess(atlas, ruleFor(p), guess);
+  const e = m.status === 'wrong' && m.e ? { ...m.e, desc: describe(atlas, m.e) } : null;
+  let msg;
+  try {
+    const status = await claimAnswer(p, guess, e);
+    msg = {
+      sent: t('Sent. If it’s accepted, it counts for everyone from then on.'),
+      already: t('Already sent for review.'),
+      accepted: t('That answer counts now. Try it next time.'),
+      limit: t('That’s a lot of claims for now. Try again later.'),
+    }[status] || t('Sent.');
+  } catch {
+    btn.disabled = false;
+    toast(t('Couldn’t send it. Check your connection and try again.'));
+    return;
+  }
+  btn.outerHTML = `<span class="claim-done">${CLAIM_SVG}<span>${esc(`“${guess}”: ${msg}`)}</span></span>`;
+}
+
+/** ?review=<id>.<token>: the maintainer's page for accepting or declining a claim. */
+function readReviewLink() {
+  const params = new URLSearchParams(location.search);
+  const raw = params.get('review');
+  if (!raw) return null;
+  params.delete('review');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  const m = /^(\d{1,12})\.([0-9a-f-]{36})$/i.exec(raw);
+  return m ? { id: Number(m[1]), token: m[2] } : { bad: true };
+}
+
+async function renderReview(link) {
+  const shell = (body) => {
+    app.innerHTML = `<section class="screen review" translate="no"><article class="card review-card">${body}<button class="btn-link" data-action="home" style="margin-top:14px">Back to the game</button></article></section>`;
+  };
+  if (link.bad) return shell('<h2>That review link is broken</h2><p>Copy the whole link from the email.</p>');
+  shell('<p>Loading the claim…</p>');
+  let c;
+  try {
+    c = await claimDetails(link.id, link.token);
+  } catch {
+    return shell('<h2>Couldn’t load the claim</h2><p>Check your connection and open the link again.</p>');
+  }
+  if (!c) return shell('<h2>No claim with that link</h2><p>It may have been removed.</p>');
+  const status = c.status === 'accepted' ? '<p class="review-status ok">Accepted: it counts for everyone.</p>'
+    : c.status === 'declined' ? '<p class="review-status no">Declined.</p>' : '';
+  shell(`
+    <span class="eyebrow">Should this answer count?</span>
+    <h2>${esc(c.promptText || c.prompt)}</h2>
+    <dl class="review-facts">
+      <dt>The player typed</dt><dd>${esc(c.guess)}</dd>
+      <dt>The game read it as</dt><dd>${c.key ? `${esc(c.name)}${c.desc ? ` <small>(${esc(c.desc)})</small>` : ''}` : 'Nothing: it isn’t in the atlas, so it can’t be accepted here.'}</dd>
+    </dl>
+    ${status}
+    ${c.key ? `<div class="review-actions">
+      <button class="btn btn-primary" data-review="accept">${c.status === 'accepted' ? 'Accepted' : 'Accept: it counts'}</button>
+      <button class="btn btn-ghost" data-review="decline">${c.status === 'declined' ? 'Declined' : 'Decline'}</button>
+    </div>
+    <p class="small">Once accepted, it counts for everyone from then on. Scores already made stay as they were.</p>` : ''}`);
+  app.querySelectorAll('[data-review]').forEach((b) => b.addEventListener('click', async () => {
+    app.querySelectorAll('[data-review]').forEach((x) => (x.disabled = true));
+    try {
+      await reviewClaim(link.id, link.token, b.dataset.review === 'accept');
+    } catch {
+      toast('Couldn’t save that. Try again.');
+    }
+    renderReview(link);
+  }));
+}
+
 // --------------------------------------------------------- outline daily
 
 /** An outline named: 50 points for the name, up to 50 more for speed. */
@@ -2325,6 +2418,7 @@ function renderReveal(result, p, groups) {
           <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
         </div>
         <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)} · <button type="button" class="btn-link" data-action="report" data-i="${game.results.length - 1}">Report a problem</button></p>
+        ${claimsHtml(result, p)}
       </div>
     </div>`;
   fillWhere(result, p, groups, sm, tier);
@@ -3380,6 +3474,9 @@ document.addEventListener('click', (ev) => {
     case 'language':
       openLanguages();
       break;
+    case 'claim':
+      sendClaim(el);
+      break;
     case 'report': {
       const r = game?.results[Number(el.dataset.i)];
       if (r) openReport({ p: byId.get(r.id), result: r, from: 'result screen' });
@@ -3789,8 +3886,10 @@ $('#lang-list').addEventListener('click', (ev) => {
     await loadData();
     readChallengeLink();
     const groupCode = readGroupLink();
+    const review = readReviewLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
-    if (groupCode !== null) {
+    if (review) renderReview(review);
+    else if (groupCode !== null) {
       renderHome();
       openGroups({ view: 'join', prefill: groupCode ? showGroupCode(groupCode) : '' });
     } else if (isNewPlayer()) await startPractice().catch(() => renderHome());

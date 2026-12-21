@@ -1157,6 +1157,22 @@ if (hasHistory && hasEvents) {
   assert.equal(addCard(pp, week, { name: 'Rovaniemi', prompt: 'Name a city north of the Arctic Circle', day: 11, year: 2026 }), null);
   assert.equal(Object.keys(pp.cards).length, 1);
 }
+// "That should count!": an answer accepted by hand counts for that prompt only.
+{
+  console.log('accepted answers');
+  const { withAccepted } = await import('../js/engine.js');
+  const p = byId.get('ci-in-FR');
+  const plain = compileRule(p.rule);
+  const madrid = atlas.entities.find((e) => e.kind === 'city' && e.name === 'Madrid');
+  assert.equal(matchGuess(atlas, plain, 'Madrid').status, 'wrong');
+  const rule = withAccepted(plain, new Set([`city|${madrid.k}`]));
+  const m = matchGuess(atlas, rule, 'Madrid');
+  assert.equal(m.status, 'correct');
+  assert.equal(m.e, madrid);
+  assert.ok(answerGroups(atlas, rule).has(madrid.k), 'accepted answer missing from the list');
+  assert.equal(matchGuess(atlas, rule, 'Lisbon').status, 'wrong');
+  assert.equal(withAccepted(plain, null), plain);
+}
 
 // Merging progress between two devices (account sync).
 {

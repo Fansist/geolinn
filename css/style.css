@@ -6698,3 +6698,89 @@ button.friends-card:active {
 @media (prefers-reduced-motion: reduce) {
   .card-emblem, .special-xmas::after, .xcard, .xcard::before { animation: none; }
 }
+
+/* ------------------------------------------------- "That should count!" */
+
+.claims {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.claims-head {
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.claim-btn,
+.claim-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.claim-btn {
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.claim-btn:hover {
+  background: var(--accent);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.claim-btn svg,
+.claim-done svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.claim-done {
+  color: var(--sea);
+  background: color-mix(in srgb, var(--sea) 10%, transparent);
+  animation: name-in 0.35s ease both;
+}
+
+.review-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 16px 0;
+}
+
+.review-card dt {
+  color: var(--ink-soft);
+}
+
+.review-card dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.review-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.review-status.ok { color: var(--sea); font-weight: 700; }
+.review-status.no { color: var(--accent); font-weight: 700; }
