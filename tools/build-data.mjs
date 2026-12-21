@@ -42,6 +42,18 @@ const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
 // Micronesia the US dollar;
 // Cambodia's riel is its only legal tender.
 const CURRENCY_FIXES = { ZWE: ['USD', 'ZWG'], FSM: ['USD'], KHM: ['KHR'] };
+// Land borders the source leaves out because they run through a country's
+// overseas parts: France borders Brazil and Suriname in French Guiana, and the
+// Netherlands on Saint Martin. Added both ways.
+const OVERSEAS_BORDERS = [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD']];
+function withOverseasBorders(a3, borders) {
+  const out = [...borders];
+  for (const [x, y] of OVERSEAS_BORDERS) {
+    const other = a3 === x ? y : a3 === y ? x : null;
+    if (other && !out.includes(other)) out.push(other);
+  }
+  return out;
+}
 function officialLanguages(c) {
   const out = [];
   for (const raw of Object.values(c.languages || {})) {
@@ -211,7 +223,7 @@ const countries = wc
       kind: isCountry ? 'country' : 'territory',
       continents: COUNTRY_CONTINENTS[c.cca2] || (CONT[c.cca2] ? [CONT[c.cca2]] : []),
       subregion: SUBREGION_FIXES[c.cca3] || c.subregion || '',
-      borders: c.borders || [],
+      borders: withOverseasBorders(c.cca3, c.borders || []),
       landlocked: !!c.landlocked,
       languages: officialLanguages(c),
       currencies,
