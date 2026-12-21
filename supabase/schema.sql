@@ -1302,3 +1302,163 @@ revoke all on function public.submit_score(text, int, uuid, int, text) from publ
 grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Weekly group totals and goals, and public explorer profiles.
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+
+-- A week of a group's expedition scores (daily, history and themed; not the
+-- Outline daily): each member's points from p_from to p_to (at most 7 days).
+-- The goal is 1,000 points (10,000 km) a member; reaching it is remembered.
+create table if not exists private.group_goals (
+  code       text        not null references private.groups (code) on delete cascade,
+  week_from  int         not null,
+  reached_at timestamptz not null default now(),
+  primary key (code, week_from)
+);
+alter table private.group_goals enable row level security;
+revoke all on private.group_goals from anon, authenticated;
+
+create or replace function public.group_week(p_member uuid, p_code text, p_from int, p_to int)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name    text;
+  v_members int;
+  v_total   bigint;
+  v_goal    int;
+begin
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 6 then
+    return json_build_object('error', 'bad_week');
+  end if;
+  select g.name into v_name from private.groups g
+  join private.group_members m on m.code = g.code and m.member = p_member
+  where g.code = p_code;
+  if v_name is null then
+    return json_build_object('error', 'not_member');
+  end if;
+  select count(*) into v_members from private.group_members where code = p_code;
+  v_goal := 1000 * v_members;
+  select coalesce(sum(s.score), 0) into v_total
+  from private.group_members m
+  join private.daily_scores s on s.device = m.member and s.mode in ('daily', 'history', 'themed') and s.day between p_from and p_to
+  where m.code = p_code;
+  if v_total >= v_goal then
+    insert into private.group_goals (code, week_from) values (p_code, p_from) on conflict do nothing;
+  end if;
+  return json_build_object('code', p_code, 'name', v_name, 'from', p_from, 'to', p_to,
+    'total', v_total, 'goal', v_goal,
+    'reached', exists (select 1 from private.group_goals where code = p_code and week_from = p_from),
+    'goals', (select count(*) from private.group_goals where code = p_code),
+    'rows', (
+      select coalesce(json_agg(json_build_object('nick', r.nick, 'me', r.member = p_member, 'total', r.total)
+                      order by r.total desc, lower(r.nick)), '[]'::json)
+      from (
+        select m.nick, m.member, coalesce(sum(s.score), 0) as total
+        from private.group_members m
+        left join private.daily_scores s on s.device = m.member and s.mode in ('daily', 'history', 'themed') and s.day between p_from and p_to
+        where m.code = p_code
+        group by m.nick, m.member
+      ) r));
+end;
+$$;
+revoke all on function public.group_week(uuid, text, int, int) from public;
+grant execute on function public.group_week(uuid, text, int, int) to anon, authenticated;
+
+-- Public explorer profiles: nothing is public until a player publishes one.
+create table if not exists private.profiles (
+  code       text        primary key check (code ~ '^[A-HJ-KM-NP-Z2-9]{8}$'),
+  member     uuid        not null unique,
+  nick       text        not null,
+  data       jsonb       not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 8192),
+  updated_at timestamptz not null default now()
+);
+alter table private.profiles enable row level security;
+revoke all on private.profiles from anon, authenticated;
+
+-- Publish or update this player's profile. Returns { code } or { error }.
+create or replace function public.publish_profile(p_member uuid, p_nick text, p_data jsonb)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code     text;
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_bytes    bytea;
+begin
+  if p_member is null or not private.valid_label(p_nick, 16) then
+    return json_build_object('error', 'nick');
+  end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' or pg_column_size(p_data) >= 8192 then
+    return json_build_object('error', 'too_big');
+  end if;
+  select code into v_code from private.profiles where member = p_member;
+  if v_code is not null then
+    update private.profiles set nick = p_nick, data = p_data, updated_at = now() where member = p_member;
+    return json_build_object('code', v_code);
+  end if;
+  if (select count(*) from private.profiles where updated_at > now() - interval '1 minute') > 60 then
+    return json_build_object('error', 'busy');
+  end if;
+  loop
+    v_bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_code := '';
+    for i in 0..7 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(v_bytes, i) % 31), 1);
+    end loop;
+    exit when not exists (select 1 from private.profiles where code = v_code);
+  end loop;
+  insert into private.profiles (code, member, nick, data) values (v_code, p_member, p_nick, p_data);
+  return json_build_object('code', v_code);
+end;
+$$;
+revoke all on function public.publish_profile(uuid, text, jsonb) from public;
+grant execute on function public.publish_profile(uuid, text, jsonb) to anon, authenticated;
+
+create or replace function public.view_profile(p_code text)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('nick', nick, 'data', data, 'updated', updated_at)
+  from private.profiles where code = upper(p_code) and p_code ~* '^[A-HJ-KM-NP-Z2-9]{8}$'
+$$;
+revoke all on function public.view_profile(text) from public;
+grant execute on function public.view_profile(text) to anon, authenticated;
+
+create or replace function public.unpublish_profile(p_member uuid)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  with d as (delete from private.profiles where member = p_member returning 1)
+  select exists (select 1 from d)
+$$;
+revoke all on function public.unpublish_profile(uuid) from public;
+grant execute on function public.unpublish_profile(uuid) to anon, authenticated;
+
+-- Every night: profiles nobody has updated in a year, and goals of past weeks
+-- older than a year, are removed.
+create or replace function private.trim_profiles()
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from private.profiles where updated_at < now() - interval '365 days';
+  delete from private.group_goals where reached_at < now() - interval '365 days';
+$$;
+revoke all on function private.trim_profiles() from public, anon, authenticated;
+select cron.unschedule('geolinn-trim-profiles') where exists (select 1 from cron.job where jobname = 'geolinn-trim-profiles');
+select cron.schedule('geolinn-trim-profiles', '41 3 * * *', 'select private.trim_profiles()');
+
+commit;
