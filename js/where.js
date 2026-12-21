@@ -40,6 +40,35 @@ export function outlineHtml(a2) {
   return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
 }
 
+/**
+ * A faint map behind a question: the outlines of `codes` (country codes), drawing
+ * themselves in, with a ring at `pin` (a US state's centre) if given. Big groups
+ * (a continent) are framed on their largest members, so far-flung islands don't
+ * shrink the rest to nothing.
+ */
+export function watermarkHtml(codes, pin = null) {
+  const have = codes.filter((c) => world?.countries[c] && world?.boxes[c]);
+  if (!have.length) return '';
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+  const frame = have.length > 6 ? [...have].sort((a, b) => area(world.boxes[b]) - area(world.boxes[a])).slice(0, 12) : have;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const c of frame) {
+    const b = world.boxes[c];
+    x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]);
+  }
+  // Shapes that wrap round the map (Russia, Oceania) would be thin slivers: leave them out.
+  if (x1 - x0 > world.w * 0.6) return '';
+  const size = Math.max(x1 - x0, y1 - y0);
+  const pad = size * 0.06;
+  const vb = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map((v) => v.toFixed(1)).join(' ');
+  const sw = (size * 0.006).toFixed(3);
+  const ring = pin ? `<circle class="mark-pin" cx="${pin[0].toFixed(1)}" cy="${pin[1].toFixed(1)}" r="${(size * 0.035).toFixed(2)}" stroke-width="${(size * 0.008).toFixed(3)}"/>` : '';
+  return `<svg class="card-mark" viewBox="${vb}" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">${have.map((c) => `<path d="${world.countries[c]}" pathLength="1" stroke-width="${sw}"/>`).join('')}${ring}</svg>`;
+}
+
+/** A US state's centre on the world map. */
+export const statePoint = (code) => world?.states?.[code] || null;
+
 /** A country's outline path and its box, for drawing on a canvas. */
 export function outlineShape(a2) {
   const d = world?.countries[a2];

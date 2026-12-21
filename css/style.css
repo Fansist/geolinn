@@ -784,7 +784,69 @@ main {
 .leg[data-tier] { background: var(--c); }
 
 .prompt-card {
+  position: relative;
   padding: 22px 22px 20px;
+  overflow: hidden;
+}
+
+.prompt-card > :not(.card-mark) {
+  position: relative;
+}
+
+/* A faint map of the place the question names, drawing itself in behind it. */
+.card-mark {
+  position: absolute;
+  right: -4%;
+  bottom: -6%;
+  width: 72%;
+  height: 78%;
+  pointer-events: none;
+  fill: var(--sea);
+  fill-opacity: 0;
+  stroke: var(--sea);
+  stroke-linejoin: round;
+  opacity: 0.16;
+}
+
+.card-mark path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mark-draw 2.4s var(--ease) 0.2s forwards, mark-fill 1.2s ease 1.6s forwards;
+}
+
+.card-mark .mark-pin {
+  fill: none;
+  stroke: var(--accent);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mark-pin 1s var(--ease) 1.8s forwards, mark-pulse 2.4s ease-in-out 2.8s infinite;
+}
+
+@keyframes mark-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes mark-fill {
+  to { fill-opacity: 0.35; }
+}
+
+@keyframes mark-pin {
+  from { opacity: 0; transform: scale(2.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mark-pulse {
+  50% { transform: scale(1.35); }
+}
+
+:root[data-theme='dark'] .card-mark {
+  opacity: 0.22;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-mark path { animation: none; stroke-dashoffset: 0; fill-opacity: 0.35; }
+  .card-mark .mark-pin { animation: none; opacity: 1; }
 }
 
 .prompt-meta {
@@ -7311,4 +7373,31 @@ button.friends-card:active {
 
 @media (prefers-reduced-motion: reduce) {
   .potd img { transition: none; }
+}
+
+/* A weekday theme's emblem on the Themed card, drawn like the History column. */
+.theme-emblem {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  width: 84px;
+  height: 84px;
+  z-index: 0;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.22;
+  transform-origin: 50% 100%;
+  animation: emblem-sway 7s ease-in-out infinite;
+}
+
+@keyframes emblem-sway {
+  50% { transform: rotate(-4deg) translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-emblem { animation: none; }
 }

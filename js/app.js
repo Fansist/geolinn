@@ -20,7 +20,7 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
-import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator } from './where.js';
+import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
 import { makePostImage } from './post-image.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
@@ -36,7 +36,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '33';
+const DATA_VERSION = '34';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -62,6 +62,35 @@ const HOT_BONUS = 25;
 const hotOn = () => store.free.hot !== false;
 const FLAME_SVG = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c1 3.2 4.8 5.6 4.8 10.3a4.8 4.8 0 0 1-9.6 0c0-2.3 1-3.8 2.3-5 .2 1.8 1 2.9 2 3.3-.3-3.2.2-6 .5-8.6z"/><path d="M12 21c-1.6 0-2.6-1.2-2.6-2.7 0-1.6 1.3-2.4 2.6-4 1.3 1.6 2.6 2.4 2.6 4 0 1.5-1 2.7-2.6 2.7z" class="core"/></svg>';
 const SUMMIT_SVG = '<svg class="summit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 20 7-12.5 3.6 6.2 2.4-3.7 6 10z"/><path d="M9.5 7.5V2.8l4 1.6-4 1.6"/></svg>';
+
+/**
+ * The faint map behind a question that names a place: its country (a US state's
+ * prompt gets the US with a ring on the state), the country it borders, or its
+ * continent. Never for picture, outline or map questions, or lists of countries,
+ * where a map would give answers away.
+ */
+function markFor(p) {
+  if (!worldReady() || !atlas || p.show || isOutline(p) || isMapPrompt(p)) return '';
+  const w = p.rule.where || {};
+  if (w.in || w.subregion) return '';
+  if (typeof w.country === 'string') return watermarkHtml([w.country], w.state ? statePoint(w.state) : null);
+  if (typeof w.borders === 'string') {
+    const c = [...atlas.countryBy2.values()].find((e) => e.a3 === w.borders);
+    return c ? watermarkHtml([c.a2]) : '';
+  }
+  if (typeof w.continent === 'string' && !w.language) {
+    return watermarkHtml([...atlas.countryBy2.values()].filter((e) => e.conts?.includes(w.continent)).map((e) => e.a2));
+  }
+  return '';
+}
+
+/** A weekday theme's emblem: the icon of the topic most of its questions come from. */
+function themeEmblem(list) {
+  const count = new Map();
+  for (const p of list) count.set(p.cat, (count.get(p.cat) || 0) + 1);
+  const [cat] = [...count].sort((a, b) => b[1] - a[1])[0] || [];
+  return cat ? catIcon(cat).replace('<svg ', '<svg class="theme-emblem" ') : '';
+}
 
 /** A picture question's flag or outline, which stands in for the country's name. */
 function pictureHtml(p, small = false) {
@@ -788,7 +817,7 @@ function dailyCardHtml(mode) {
   }
   return `
     <article class="card daily-card ${hist ? 'history-card' : themed ? `themed-card${week ? ` special special-${week.ids[0]}` : ''}` : outlines ? 'outline-card' : ''}">
-      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : ''}
+      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themed ? themeEmblem(d.pick(day)) : ''}
       ${week ? '<span class="special-ribbon">Special week</span>' : ''}
       <div class="daily-top">
         <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
@@ -1711,6 +1740,7 @@ function renderPlay(keepScroll = false) {
         <p>${otd.began ? 'Began on this day' : 'On this day'} in ${yearText(otd.year)}: <b>${esc(otd.name)}</b>. Here's a bonus question about it. It doesn't count towards your score or streak.</p>
       </aside>` : ''}
       <article class="card prompt-card enter">
+        ${markFor(p)}
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
           ${isSummit() ? `<span class="summit-tag">${SUMMIT_SVG}Summit · counts double</span>` : ''}
@@ -1742,6 +1772,13 @@ function renderPlay(keepScroll = false) {
         </div>
       </article>
     </section>`;
+  // The map behind the question arrives with the world map if it isn't loaded yet.
+  if (!worldReady()) {
+    loadWorld(worldUrl()).then(() => {
+      const card = $('.prompt-card');
+      if (card && byId.get(game?.ids?.[game.idx]) === p && !card.querySelector('.card-mark')) card.insertAdjacentHTML('afterbegin', markFor(p));
+    }, () => {});
+  }
   // Start at the top (after an answer, next() scrolls up smoothly instead).
   if (!keepScroll) window.scrollTo({ top: 0 });
   if (onMap) mountMap(p);
