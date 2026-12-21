@@ -1065,6 +1065,8 @@ export function historyDailyPrompts(prompts, day) {
 // Each weekday has its own pool. These families are part of the schedule:
 // add new eligible families only with a future start day.
 export const THEME_DAILY_FROM = 7; // Monday, 21 December 2026
+// Special weeks start with Christmas & New Year 2026 (day 10, 24 December).
+export const SPECIAL_FROM = 10;
 const CAPITAL_FAMILIES = ['ci-capital', 'ci-regional', 'us-capital', 'h-formercap'];
 const THEMED_WEEK = [
   { label: 'Empires and former states', families: ['h-lost', 'h-lost-era', 'h-empire', 'h-part', 'h-lost-cont-era', 'h-dynasty', 'h-part-more'] },
@@ -1075,7 +1077,94 @@ const THEMED_WEEK = [
   { label: 'Famous people', matches: (p) => historyTheme(p.family) === 'people' },
   { label: 'Islands and mountains', families: ['n-island', 'n-range', 'n-mountain', 'n-high', 'n-volcano', 'c-island', 'c-island-regions'] },
 ];
-const themeForDay = (day) => THEMED_WEEK[new Date(LAUNCH + (day - 1) * 86400000).getUTCDay()];
+
+/**
+ * Special weeks: holidays and big events. During one, the Themed daily takes
+ * its theme instead of the weekday's. Dates that move are written out (not
+ * worked out from calendars in the browser) so every device has the same days.
+ * Weeks that overlap are joined ("Easter & Passover").
+ */
+const HOLIDAYS = {
+  lny: { 2027: '02-06', 2028: '01-26', 2029: '02-13', 2030: '02-03', 2031: '01-23', 2032: '02-11', 2033: '01-31', 2034: '02-19', 2035: '02-08' },
+  easter: { 2027: '03-28', 2028: '04-16', 2029: '04-01', 2030: '04-21', 2031: '04-13', 2032: '03-28', 2033: '04-17', 2034: '04-09', 2035: '03-25' },
+  passover: { 2027: '04-22', 2028: '04-11', 2029: '03-31', 2030: '04-18', 2031: '04-08', 2032: '03-27', 2033: '04-14', 2034: '04-04', 2035: '04-24' },
+  eid: { 2027: '03-09', 2028: '02-26', 2029: '02-14', 2030: '02-04', 2031: '01-24', 2032: '01-14', 2033: '01-03', 2034: '12-12', 2035: '12-01' },
+  diwali: { 2027: '10-29', 2028: '10-17', 2029: '11-05', 2030: '10-26', 2031: '11-14', 2032: '11-02', 2033: '10-22', 2034: '11-10', 2035: '10-30' },
+  vesak: { 2027: '05-20', 2028: '05-08', 2029: '05-27', 2030: '05-17', 2031: '05-06', 2032: '05-24', 2033: '05-13', 2034: '05-03', 2035: '05-22' },
+};
+const SPORTS = [
+  ['wwc', "Women's World Cup", '2027-06-24'], ['olympics', 'Olympics', '2028-07-14'],
+  ['winterolympics', 'Winter Olympics', '2030-02-01'], ['worldcup', 'World Cup', '2030-06-13'], ['olympics', 'Olympics', '2032-07-23'],
+];
+const NOT_TYPED = (p) => p.cat === 'map' || p.cat === 'picture' || /starting with|ending in|same letter|letters or|English name/.test(p.text);
+const textIs = (re) => (p) => !NOT_TYPED(p) && re.test(p.text);
+export const SPECIALS = {
+  xmas: { label: 'Christmas & New Year', matches: textIs(/Nordic|Northern Europe|Norway|Sweden|Denmark|Finland|Iceland|Greenland|Arctic|Alps|Winter Olympics|Alaska|Vermont|Colorado|New England|Southern Hemisphere|composer|pope|only red and white|^Name a country (in Europe )?whose flag has (red|green) on it$|city in (Germany|Austria|Switzerland|Canada|Russia|Poland|Israel)|Russian regional capital|Russian is an official|mountain range in Europe|island in Europe/) },
+  lny: { label: 'Lunar New Year', matches: textIs(/China|Chinese|Vietnam|Korea|Taiwan|Singapore|Mongolia|East Asia|Southeast Asia|Malaysia|dynast/) },
+  halloween: { label: 'Halloween', matches: textIs(/Romania|Ireland|Irish|Scotland|Scottish|Mexico|Hungary|Wales|volcano|Slovakia|Czech|Haiti|Massachusetts|Louisiana|Transylvania/) },
+  easter: { label: 'Easter', matches: textIs(/Italy|Italian|pope|Vatican|Israel|Greece|Greek|Ethiopia|Spain|Spanish|Philippines|Poland|Portugal|Chile|Oceania|Pacific|Byzantine|Roman/) },
+  passover: { label: 'Passover', matches: textIs(/Israel|Egypt|Jordan|Middle East|Mesopotamia|pharaoh|Red Sea|Nile|Iraq|Syria|Lebanon|Babylon|ancient/) },
+  eid: { label: 'Eid al-Fitr', matches: textIs(/Saudi|Turkey|Turkish|Egypt|Indonesia|Pakistan|Bangladesh|Iran|Iraq|Morocco|Arab|Middle East|North Africa|caliph|Ottoman|Malaysia|Jordan|Syria|Algeria|Tunisia/) },
+  diwali: { label: 'Diwali', matches: textIs(/India|Indian|Nepal|Sri Lanka|Ganges|Himalaya|South Asia|Mughal|Bangladesh/) },
+  vesak: { label: 'Vesak', matches: textIs(/Sri Lanka|Nepal|Thailand|Myanmar|Cambodia|Laos|Japan|Bhutan|Buddh|Southeast Asia|Himalaya|Mongolia|Korea|Vietnam/) },
+  vaisakhi: { label: 'Vaisakhi', matches: textIs(/India|Indian|Pakistan|Punjab|Indus|Sikh|South Asia|Himalaya|Afghanistan|Mughal/) },
+  nowruz: { label: 'Nowruz', matches: textIs(/Iran|Persia|Afghanistan|Tajikistan|Azerbaijan|Uzbekistan|Turkmenistan|Kazakhstan|Kyrgyzstan|Central Asia|Caspian|Silk|Iraq|Achaemenid|Sasanian/) },
+  wwc: { label: "Women's World Cup", matches: textIs(/World Cup|Olympic|Brazil|South America/) },
+  worldcup: { label: 'World Cup', matches: textIs(/World Cup|Olympic|Spain|Portugal|Morocco|Argentina|Uruguay|Paraguay|South America/) },
+  olympics: { label: 'Olympics', matches: textIs(/Olympic|World Cup|Greece|Greek|ancient/) },
+  winterolympics: { label: 'Winter Olympics', matches: textIs(/Winter Olympics|Olympic|Alps|France|Italy|mountain range in Europe|Nordic|Norway|Switzerland|Austria/) },
+};
+const DAY_MS = 86400000;
+const dayOfDate = (iso) => Math.floor((Date.parse(`${iso}T00:00:00Z`) - LAUNCH) / DAY_MS) + 1;
+const SPECIAL_DAYS = (() => {
+  const spans = [];
+  const span = (id, startIso, days, label = SPECIALS[id].label) => spans.push({ ids: [id], label, from: dayOfDate(startIso), to: dayOfDate(startIso) + days - 1 });
+  const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+  for (let y = 2026; y <= 2035; y++) {
+    span('xmas', `${y}-12-24`, 9);
+    span('halloween', `${y}-10-25`, 7);
+    span('nowruz', `${y}-03-19`, 7);
+    span('vaisakhi', `${y}-04-11`, 7);
+    const at = (h) => HOLIDAYS[h][y] && `${y}-${HOLIDAYS[h][y]}`;
+    if (at('lny')) span('lny', at('lny'), 7);
+    if (at('easter')) span('easter', shift(at('easter'), -6), 7);
+    if (at('passover')) span('passover', at('passover'), 7);
+    if (at('eid')) span('eid', shift(at('eid'), -1), 7);
+    if (at('diwali')) span('diwali', shift(at('diwali'), -3), 7);
+    if (at('vesak')) span('vesak', shift(at('vesak'), -3), 7);
+  }
+  for (const [id, label, iso] of SPORTS) span(id, iso, 7, label);
+  // Join weeks that overlap into one.
+  spans.sort((a, b) => a.from - b.from);
+  const joined = [];
+  for (const s of spans) {
+    const last = joined.at(-1);
+    if (last && s.from <= last.to) {
+      last.ids.push(...s.ids);
+      last.label += ` & ${s.label}`;
+      last.to = Math.max(last.to, s.to);
+    } else joined.push({ ...s, ids: [...s.ids] });
+  }
+  return joined.filter((s) => s.to >= SPECIAL_FROM);
+})();
+
+/** The special week a day falls in: { key, ids, label, from, to }, or null. */
+export function specialWeekFor(day) {
+  const s = SPECIAL_DAYS.find((w) => day >= w.from && day <= w.to);
+  return s ? { key: `${s.ids.join('+')}:${s.from}`, ...s } : null;
+}
+
+const weekdayTheme = (day) => THEMED_WEEK[new Date(LAUNCH + (day - 1) * DAY_MS).getUTCDay()];
+const specialThemes = new Map();
+const themeForDay = (day) => {
+  const s = specialWeekFor(day);
+  if (!s) return weekdayTheme(day);
+  if (!specialThemes.has(s.key)) {
+    const tests = s.ids.map((id) => SPECIALS[id].matches);
+    specialThemes.set(s.key, { label: s.label, special: s.ids, matches: (p) => tests.some((f) => f(p)) });
+  }
+  return specialThemes.get(s.key);
+};
 export const themeDailyLabel = (day) => themeForDay(day).label;
 export const themeDayNumber = (day) => day - THEME_DAILY_FROM + 1;
 const themeCache = new WeakMap();
@@ -1088,16 +1177,34 @@ export function themeDailyPrompts(prompts, day) {
     const pools = new Map(THEMED_WEEK.map((t) => [
       t, prompts.filter((p) => t.families?.includes(p.family) || t.matches?.(p)),
     ]));
+    // Special weeks' pools are filled the first time one comes up.
+    pools.getOrFill = (t) => {
+      if (!pools.has(t)) pools.set(t, prompts.filter((p) => t.families?.includes(p.family) || t.matches?.(p)));
+      return pools.get(t);
+    };
     cache = { days: [], pools, lastPlayed: new Map() };
     themeCache.set(prompts, cache);
   }
   while (cache.days.length < themeDayNumber(day)) {
     const n = THEME_DAILY_FROM + cache.days.length;
-    const candidates = cache.pools.get(themeForDay(n))
+    const candidates = cache.pools.getOrFill(themeForDay(n))
       .filter((p) => (p.since || 1) <= n && isLive(p, n))
       .map((p) => ({ p, prev: cache.lastPlayed.get(p.id) ?? 0, tie: hash('geolinn:theme:' + n + ':' + p.id) }));
     candidates.sort((a, b) => a.prev - b.prev || a.tie - b.tie || (a.p.id < b.p.id ? -1 : 1));
-    const picks = candidates.slice(0, PROMPTS_PER_GAME).map(({ p }) => p);
+    let picks = candidates.slice(0, PROMPTS_PER_GAME).map(({ p }) => p);
+    // A special week mixes many families: one prompt from each a day, where it can.
+    if (themeForDay(n).special) {
+      const fams = new Set();
+      const varied = [];
+      for (const { p } of candidates) {
+        if (varied.length >= PROMPTS_PER_GAME) break;
+        if (fams.has(p.family)) continue;
+        fams.add(p.family);
+        varied.push(p);
+      }
+      for (const { p } of candidates) if (varied.length < PROMPTS_PER_GAME && !varied.includes(p)) varied.push(p);
+      picks = varied;
+    }
     for (const p of picks) cache.lastPlayed.set(p.id, n);
     cache.days.push(summitLast(shuffle(picks, rng(hash('geolinn:theme-order:' + n))), n));
   }

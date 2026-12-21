@@ -4,8 +4,9 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes,
+  OUTLINE_FROM, outlineDailyCodes, specialWeekFor, LAUNCH,
 } from './engine.js';
+import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { playJourney, confetti } from './journey.js';
@@ -33,7 +34,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '27';
+const DATA_VERSION = '28';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -744,7 +745,8 @@ function dailyCardHtml(mode) {
   const hist = mode === 'hdaily';
   const themed = mode === 'tdaily';
   const outlines = mode === 'odaily';
-  const theme = themed ? themeDailyLabel(day) : null;
+  const week = themed ? specialWeekFor(day) : null;
+  const theme = themed ? (week ? specialLabel(week.ids) : themeDailyLabel(day)) : null;
   const stops = ids.map((id) => byId.get(id))
     .map((p) => `<span class="stop">${esc(hist && p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
   const date = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' });
@@ -773,8 +775,9 @@ function dailyCardHtml(mode) {
       </div>`;
   }
   return `
-    <article class="card daily-card ${hist ? 'history-card' : themed ? 'themed-card' : outlines ? 'outline-card' : ''}">
-      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : ''}
+    <article class="card daily-card ${hist ? 'history-card' : themed ? `themed-card${week ? ` special special-${week.ids[0]}` : ''}` : outlines ? 'outline-card' : ''}">
+      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : ''}
+      ${week ? '<span class="special-ribbon">Special week</span>' : ''}
       <div class="daily-top">
         <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
         <span class="eyebrow">${hist ? 'Every day' : esc(date)}</span>
@@ -1916,6 +1919,7 @@ function endRound(m, how, typed = '') {
     submitAnswer(p.id, m.e.k);
     recordPerf(store.passport, { cat: p.cat, region: regionOf(p, m.e), points: s.points });
     stampAnswer(m.e, p, s.tier);
+    if (s.tier === 'gem' && game.mode !== 'practice') collectCard(m.e, p);
   } else {
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
     recordPerf(store.passport, { cat: p.cat, region: regionOf(p, null), points: 0 });
@@ -2067,6 +2071,16 @@ function stampAnswer(e, p, tier) {
   }
 }
 
+/** A treasure dug up during a special week earns that week's card. */
+function collectCard(e, p) {
+  const week = specialWeekFor(dayNumber());
+  if (!week) return;
+  const year = new Date(LAUNCH + (week.from - 1) * 86400000).getUTCFullYear();
+  if (!addCard(store.passport, week, { name: e.name, prompt: p.text, day: dayNumber(), year })) return;
+  save();
+  setTimeout(() => toast(t('New treasure card: {week} {year}', { week: specialLabel(week.ids), year })), 1800);
+}
+
 /** Stamp the answers of a saved daily that was played before the passport existed. */
 function backfillGame(mode, day) {
   const pp = store.passport;
@@ -2121,7 +2135,8 @@ function openPassport() {
   };
   const countries = atlas?.byKind?.get?.('country')?.length || 197;
   const draw = () => {
-    $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries }, nameOf: (kind, name) => shownName(name, [kind]) });
+    $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries }, nameOf: (kind, name) => shownName(name, [kind]) })
+      + cardsHtml(pp, (name) => shownName(name));
   };
   draw();
   if (!worldReady()) loadWorld(worldUrl()).then(() => $('#dlg-passport').open && draw()).catch(() => {});

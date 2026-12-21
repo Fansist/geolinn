@@ -6532,3 +6532,169 @@ button.friends-card:active {
   .pic .pic-shape path { animation: none; stroke-dasharray: none; fill-opacity: 0.22; }
   .pic-flag img, .outline-emblem path, .outline-reveal h3, .outline-summary .log li, .locator .loc-hit, .locator.zoomed .loc-ping { animation: none; }
 }
+
+/* ---------------------------------------------------------- special weeks */
+
+.special-emblem {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.special-emblem .fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.themed-card.special {
+  --sp: var(--accent);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--sp) 18%, transparent), transparent 60%),
+    var(--card, var(--paper));
+}
+
+.special-xmas { --sp: #b8323a; }
+.special-lny { --sp: #c8302c; }
+.special-halloween { --sp: #d9731f; }
+.special-easter, .special-passover { --sp: #7b5ea7; }
+.special-eid { --sp: #1f7a5c; }
+.special-diwali { --sp: #d99a1c; }
+.special-vesak { --sp: #c7869a; }
+.special-vaisakhi { --sp: #c9962c; }
+.special-nowruz { --sp: #3d8f4f; }
+.special-wwc, .special-worldcup, .special-olympics, .special-winterolympics { --sp: #2a6cb0; }
+
+.themed-card.special h2 {
+  color: var(--sp);
+}
+
+.card-emblem {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  width: 88px;
+  height: 88px;
+  color: var(--sp);
+  opacity: 0.32;
+  z-index: 0;
+  pointer-events: none;
+  animation: emblem-bob 4s ease-in-out infinite;
+}
+
+@keyframes emblem-bob {
+  50% { transform: translateY(-5px) rotate(-3deg); }
+}
+
+.special-ribbon {
+  position: absolute;
+  top: 14px;
+  right: -34px;
+  transform: rotate(35deg);
+  padding: 3px 40px;
+  background: var(--sp);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  z-index: 1;
+}
+
+/* Snow on the Christmas card. */
+.special-xmas::after {
+  content: '';
+  position: absolute;
+  inset: -40% 0 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, #a9c0d6 60%, transparent 61%),
+    radial-gradient(2.5px 2.5px at 70% 10%, #a9c0d6 60%, transparent 61%),
+    radial-gradient(1.8px 1.8px at 45% 60%, #a9c0d6 60%, transparent 61%),
+    radial-gradient(2.2px 2.2px at 85% 45%, #a9c0d6 60%, transparent 61%),
+    radial-gradient(1.6px 1.6px at 10% 80%, #a9c0d6 60%, transparent 61%),
+    radial-gradient(2px 2px at 60% 85%, #a9c0d6 60%, transparent 61%);
+  background-size: 180px 180px;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.15));
+  animation: snow 9s linear infinite;
+}
+
+@keyframes snow {
+  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 20px 180px, -15px 180px, 10px 180px, -20px 180px, 15px 180px, -10px 180px; }
+}
+
+/* Treasure cards in the passport. */
+.xcards {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.xcard {
+  --sp: var(--gold);
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 14px 12px 12px;
+  border-radius: 14px;
+  color: var(--ink);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--sp) 22%, var(--paper)), var(--paper) 70%);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--sp) 55%, transparent), 0 6px 16px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  animation: card-in 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation-delay: calc(var(--d, 0) * 60ms);
+}
+
+.xcard::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: card-shine 3.6s ease-in-out 1s infinite;
+}
+
+.xcard .special-emblem {
+  width: 34px;
+  height: 34px;
+  color: var(--sp);
+}
+
+.xcard-week {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp);
+}
+
+.xcard-name {
+  font-family: var(--serif, Georgia, serif);
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+.xcard-q {
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px) rotate(-2deg) scale(0.94); }
+}
+
+@keyframes card-shine {
+  60%, 100% { transform: translateX(120%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-emblem, .special-xmas::after, .xcard, .xcard::before { animation: none; }
+}

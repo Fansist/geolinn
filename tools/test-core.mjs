@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -632,12 +632,14 @@ for (const p of prompts) {
   assert.deepEqual(themeDailyPrompts(prompts, launch - 1), []);
   for (let d = launch; d < launch + 366; d++) {
     const set = themeDailyPrompts(prompts, d);
-    assert.equal(themeDailyLabel(d), labels[(d - launch) % 7]);
+    // Special weeks take a holiday's theme (tested below); other days the weekday's.
+    const special = specialWeekFor(d);
+    if (!special) assert.equal(themeDailyLabel(d), labels[(d - launch) % 7]);
     assert.equal(new Set(set.map((p) => p.id)).size, 7, `themed daily ${d}`);
     assert.deepEqual(set.map((p) => p.id), themeDailyPrompts(reverse, d).map((p) => p.id));
     for (const p of set) {
       assert.ok((p.since || 1) <= d && !(p.retired && d >= p.retired), p.id);
-      assert.ok(!seen.has(p.id) || d - seen.get(p.id) >= 14, `themed prompt repeated: ${p.id}`);
+      assert.ok(special || !seen.has(p.id) || d - seen.get(p.id) >= 14, `themed prompt repeated: ${p.id}`);
       seen.set(p.id, d);
     }
   }
@@ -1125,6 +1127,35 @@ if (hasHistory && hasEvents) {
   }
   assert.equal(outlineDailyCodes(codes, OUTLINE_FROM + days + 3).length, 7);
   assert.deepEqual(outlineDailyCodes(codes, 9), outlineDailyCodes([...codes].reverse(), 9), 'order depends on the file order');
+}
+// Special weeks: the Themed daily takes the holiday's theme, seven prompts every day.
+{
+  console.log('special weeks');
+  const { specialWeekFor, SPECIAL_FROM } = await import('../js/engine.js');
+  for (const day of [7, 8, 9]) assert.equal(specialWeekFor(day), null, `day ${day} is a special day`);
+  assert.equal(themeDailyLabel(SPECIAL_FROM), 'Christmas & New Year');
+  assert.equal(specialWeekFor(18).ids[0], 'xmas'); // 1 January 2027
+  assert.equal(specialWeekFor(19), null);
+  const last = Math.floor((Date.UTC(2035, 11, 31) - Date.UTC(2026, 11, 15)) / 86400000) + 1;
+  const seen = new Set();
+  for (let day = SPECIAL_FROM; day <= last; day++) {
+    const w = specialWeekFor(day);
+    if (!w) continue;
+    seen.add(w.ids.join('+'));
+    const list = themeDailyPrompts(prompts, day);
+    assert.equal(list.length, 7, `day ${day} (${w.label}): ${list.length} prompts`);
+    assert.ok(list.every((p) => p.cat !== 'map' && p.cat !== 'picture'), `day ${day}: a map or picture prompt`);
+  }
+  for (const id of ['xmas', 'lny', 'halloween', 'easter', 'passover', 'eid', 'diwali', 'vesak', 'vaisakhi', 'nowruz', 'olympics']) {
+    assert.ok([...seen].some((k) => k.split('+').includes(id)), `no ${id} week`);
+  }
+  // Cards: one per treasure and week, merged across devices.
+  const { addCard } = await import('../js/specials.js');
+  const pp = emptyPassport();
+  const week = specialWeekFor(10);
+  assert.ok(addCard(pp, week, { name: 'Rovaniemi', prompt: 'Name a city north of the Arctic Circle', day: 10, year: 2026 }));
+  assert.equal(addCard(pp, week, { name: 'Rovaniemi', prompt: 'Name a city north of the Arctic Circle', day: 11, year: 2026 }), null);
+  assert.equal(Object.keys(pp.cards).length, 1);
 }
 
 // Merging progress between two devices (account sync).

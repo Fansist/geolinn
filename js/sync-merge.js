@@ -98,6 +98,7 @@ function mergePassport(a, b, tallies) {
     e,
     badges,
     done: { ...(pb.done || {}), ...(pa.done || {}) },
+    cards: { ...(pb.cards || {}), ...(pa.cards || {}) },
     n: total.n,
     gems: total.gems,
     uncharted: total.uncharted,

@@ -95,6 +95,25 @@ export const strings = [
   ['Found it', 'Acertado', 'Acertou', 'Trouvé', 'Erkannt', 'Benar', 'Узнано', 'Το βρήκες', 'पहचान लिया', 'זוהה'],
   ['Your outlines', 'Tus siluetas', 'Seus contornos', 'Tes formes', 'Deine Umrisse', 'Bentukmu', 'Ваши контуры', 'Τα περιγράμματά σου', 'आपके आकार', 'הצורות שלכם'],
   ['named', 'acertados', 'acertados', 'trouvés', 'erkannt', 'ditebak', 'узнано', 'βρέθηκαν', 'पहचाने', 'זוהו'],
+  // Special weeks
+  ['Special week', 'Semana especial', 'Semana especial', 'Semaine spéciale', 'Sonderwoche', 'Pekan istimewa', 'Особая неделя', 'Ειδική εβδομάδα', 'विशेष सप्ताह', 'שבוע מיוחד'],
+  ['Christmas & New Year', 'Navidad y Año Nuevo', 'Natal e Ano-Novo', 'Noël et Nouvel An', 'Weihnachten und Neujahr', 'Natal dan Tahun Baru', 'Рождество и Новый год', 'Χριστούγεννα και Πρωτοχρονιά', 'क्रिसमस और नया साल', 'חג המולד והשנה האזרחית החדשה'],
+  ['Lunar New Year', 'Año Nuevo lunar', 'Ano-Novo Lunar', 'Nouvel An lunaire', 'Mondneujahr', 'Tahun Baru Imlek', 'Лунный Новый год', 'Σεληνιακή Πρωτοχρονιά', 'चंद्र नव वर्ष', 'ראש השנה הירחי'],
+  ['Halloween', 'Halloween', 'Halloween', 'Halloween', 'Halloween', 'Halloween', 'Хэллоуин', 'Χάλοουιν', 'हैलोवीन', 'ליל כל הקדושים'],
+  ['Easter', 'Pascua', 'Páscoa', 'Pâques', 'Ostern', 'Paskah', 'Пасха', 'Πάσχα', 'ईस्टर', 'פסחא'],
+  ['Passover', 'Pésaj', 'Pessach', 'Pâque juive', 'Pessach', 'Paskah Yahudi', 'Песах', 'Εβραϊκό Πάσχα', 'पासओवर', 'פסח'],
+  ['Eid al-Fitr', 'Eid al-Fitr', 'Eid al-Fitr', 'Aïd el-Fitr', 'Eid al-Fitr', 'Idulfitri', 'Ураза-байрам', 'Ιντ αλ-Φιτρ', 'ईद उल-फ़ित्र', 'עיד אל-פיטר'],
+  ['Diwali', 'Diwali', 'Diwali', 'Diwali', 'Diwali', 'Diwali', 'Дивали', 'Ντιβάλι', 'दीवाली', 'דיוואלי'],
+  ['Vesak', 'Vesak', 'Vesak', 'Vesak', 'Vesakh', 'Waisak', 'Весак', 'Βεσάκ', 'बुद्ध पूर्णिमा', 'וסאק'],
+  ['Vaisakhi', 'Vaisakhi', 'Vaisakhi', 'Vaisakhi', 'Vaisakhi', 'Vaisakhi', 'Вайсакхи', 'Βαϊσάκι', 'बैसाखी', 'ואיסאקי'],
+  ['Nowruz', 'Nouruz', 'Nowruz', 'Norouz', 'Nouruz', 'Nowruz', 'Навруз', 'Νοβρούζ', 'नौरोज़', 'נורוז'],
+  ["Women's World Cup", 'Mundial femenino', 'Copa do Mundo Feminina', 'Coupe du monde féminine', 'Frauen-WM', 'Piala Dunia Wanita', 'Женский чемпионат мира', 'Γυναικείο Μουντιάλ', 'महिला विश्व कप', 'המונדיאל לנשים'],
+  ['World Cup', 'Mundial', 'Copa do Mundo', 'Coupe du monde', 'Fußball-WM', 'Piala Dunia', 'Чемпионат мира', 'Μουντιάλ', 'विश्व कप', 'המונדיאל'],
+  ['Olympics', 'Juegos Olímpicos', 'Jogos Olímpicos', 'Jeux olympiques', 'Olympische Spiele', 'Olimpiade', 'Олимпиада', 'Ολυμπιακοί Αγώνες', 'ओलंपिक', 'האולימפיאדה'],
+  ['Winter Olympics', 'Juegos Olímpicos de Invierno', 'Jogos Olímpicos de Inverno', 'Jeux olympiques d’hiver', 'Olympische Winterspiele', 'Olimpiade Musim Dingin', 'Зимняя Олимпиада', 'Χειμερινοί Ολυμπιακοί Αγώνες', 'शीतकालीन ओलंपिक', 'האולימפיאדה החורפית'],
+  ['Treasure cards', 'Cartas del tesoro', 'Cartas do tesouro', 'Cartes au trésor', 'Schatzkarten', 'Kartu harta', 'Карточки кладов', 'Κάρτες θησαυρού', 'ख़ज़ाना कार्ड', 'קלפי אוצר'],
+  ['Dig up a buried treasure during a special week, such as Christmas & New Year or Diwali, to collect its card.', 'Desentierra un tesoro durante una semana especial, como Navidad y Año Nuevo o Diwali, para conseguir su carta.', 'Desenterre um tesouro durante uma semana especial, como Natal e Ano-Novo ou Diwali, para ganhar a carta.', 'Déterre un trésor pendant une semaine spéciale, comme Noël et Nouvel An ou Diwali, pour gagner sa carte.', 'Grabe in einer Sonderwoche wie Weihnachten und Neujahr oder Diwali einen Schatz aus, um seine Karte zu sammeln.', 'Gali harta karun saat pekan istimewa, seperti Natal dan Tahun Baru atau Diwali, untuk mendapat kartunya.', 'Откопайте клад во время особой недели, например на Рождество и Новый год или Дивали, чтобы получить карточку.', 'Ξέθαψε έναν θησαυρό σε μια ειδική εβδομάδα, όπως τα Χριστούγεννα και η Πρωτοχρονιά ή το Ντιβάλι, για να πάρεις την κάρτα του.', 'किसी विशेष सप्ताह में, जैसे क्रिसमस और नया साल या दीवाली, ख़ज़ाना खोदें और उसका कार्ड पाएँ।', 'חפרו אוצר בשבוע מיוחד, כמו חג המולד והשנה החדשה או דיוואלי, כדי לאסוף את הקלף שלו.'],
+  ['New treasure card: {week} {year}', 'Nueva carta del tesoro: {week} {year}', 'Nova carta do tesouro: {week} {year}', 'Nouvelle carte au trésor : {week} {year}', 'Neue Schatzkarte: {week} {year}', 'Kartu harta baru: {week} {year}', 'Новая карточка клада: {week} {year}', 'Νέα κάρτα θησαυρού: {week} {year}', 'नया ख़ज़ाना कार्ड: {week} {year}', 'קלף אוצר חדש: {week} {year}'],
 ];
 
 export const patterns = [
