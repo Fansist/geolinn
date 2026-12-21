@@ -44,8 +44,9 @@ const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
 const CURRENCY_FIXES = { ZWE: ['USD', 'ZWG'], FSM: ['USD'], KHM: ['KHR'] };
 // Land borders the source leaves out because they run through a country's
 // overseas parts: France borders Brazil and Suriname in French Guiana, and the
-// Netherlands on Saint Martin. Added both ways.
-const OVERSEAS_BORDERS = [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD']];
+// Netherlands on Saint Martin; the United Kingdom borders Spain at Gibraltar.
+// Added both ways.
+const OVERSEAS_BORDERS = [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD'], ['GBR', 'ESP']];
 function withOverseasBorders(a3, borders) {
   const out = [...borders];
   for (const [x, y] of OVERSEAS_BORDERS) {
