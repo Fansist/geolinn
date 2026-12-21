@@ -1032,6 +1032,35 @@ if (hasHistory && hasEvents) {
   const norway = scoreAnswer(atlas, winter, atlas.entities.find((e) => e.kind === 'country' && e.name === 'Norway'));
   assert.ok(norway.points <= 50, `Norway scores ${norway.points} as a Winter Olympics host`);
 }
+// Picture questions: a flag or outline stands in for the country's name.
+{
+  console.log('picture questions');
+  const world = JSON.parse(fs.readFileSync(path.join(root, 'data', 'world.json'), 'utf8'));
+  const pics = prompts.filter((p) => p.cat === 'picture');
+  assert.ok(pics.length > 100, `only ${pics.length} picture prompts`);
+  for (const p of pics) {
+    const base = byId.get(p.of);
+    assert.ok(base, `${p.id}: no base prompt`);
+    assert.deepEqual(p.rule.where, base.rule.where, `${p.id}: rule differs from ${p.of}`);
+    const a2 = p.show.flag || p.show.outline;
+    const c = atlas.countryBy2.get(a2);
+    assert.ok(c, `${p.id}: no country ${a2}`);
+    // The picture is of the country the rule is about.
+    assert.ok(p.rule.where.country === a2 || p.rule.where.borders === c.a3, `${p.id}: picture of ${a2} for ${JSON.stringify(p.rule.where)}`);
+    if (p.show.flag) assert.ok(fs.existsSync(path.join(root, 'img', 'flags', `${a2.toLowerCase()}.svg`)), `${p.id}: no flag file`);
+    else assert.ok(world.countries[a2] && world.boxes[a2], `${p.id}: no outline for ${a2}`);
+    assert.ok(!/[A-Z][a-z]+$/.test(p.text.replace(/^Name /, '').split(' ').slice(-1)[0]) || /(flag|outline)$/.test(p.text), `${p.id}: names the country`);
+  }
+  // From the 23rd, the main daily has a picture question: a flag, then an outline.
+  for (const [day, kind] of [[9, 'flag'], [10, 'outline'], [11, 'flag']]) {
+    const pic = dailyPrompts(prompts, day).filter((p) => p.cat === 'picture');
+    assert.equal(pic.length, 1, `day ${day}: ${pic.length} picture prompts`);
+    assert.ok(pic[0].show[kind], `day ${day}: expected a ${kind}`);
+  }
+  for (const day of [7, 8]) assert.ok(!dailyPrompts(prompts, day).some((p) => p.cat === 'picture'), `day ${day} changed`);
+  check('pf-ci-in-FR', 'Lyon', 'correct', 'Lyon');
+  check('pf-ci-in-FR', 'Madrid', 'wrong');
+}
 
 // Merging progress between two devices (account sync).
 {

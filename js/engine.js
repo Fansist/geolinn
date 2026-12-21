@@ -18,6 +18,7 @@ export const CATEGORIES = {
   nature: { label: 'Nature' },
   history: { label: 'History' },
   map: { label: 'Map' },
+  picture: { label: 'Pictures' },
 };
 
 /**
@@ -27,6 +28,14 @@ export const CATEGORIES = {
  * From MAP_FROM, the main daily and the History daily each have one.
  */
 export const MAP_FROM = 7; // Monday, 21 December 2026
+
+/**
+ * Picture prompts (category `picture`) show a flag or a country's outline in
+ * place of its name: "Name a city in the country with this flag". From
+ * PICTURE_FROM the main daily's second nature slot is one: a flag on odd days,
+ * an outline on even ones.
+ */
+export const PICTURE_FROM = 9; // Wednesday, 23 December 2026
 /** The typed family a family stands for: a map family counts as its typed one. */
 const baseFamily = (name) => (name.startsWith('m-') ? name.slice(2) : name);
 
@@ -749,8 +758,13 @@ export const DAILY_PLANS = [
   { from: 1, plan: ['cities', 'nature', 'countries', 'us', 'cities', 'nature', 'countries'] },
   { from: 3, plan: ['cities', 'nature', 'countries', 'us', 'history', 'nature', 'countries'] },
   { from: MAP_FROM, plan: ['cities', 'nature', 'countries', 'us', 'history', 'nature', 'map'] },
+  { from: PICTURE_FROM, plan: ['cities', 'nature', 'countries', 'us', 'history', 'picture', 'map'] },
 ];
-export const dailyPlan = (day) => DAILY_PLANS.filter((p) => p.from <= day).at(-1).plan;
+const PICTURE_SLOTS = ['picture-flag', 'picture-outline'];
+export const dailyPlan = (day) => DAILY_PLANS.filter((p) => p.from <= day).at(-1).plan
+  .map((cat) => (cat === 'picture' ? PICTURE_SLOTS[(day + 1) % 2] : cat));
+/** Which prompts fill a daily slot: a category, or a picture slot (flags or outlines). */
+const inSlot = (p, slot) => (slot.startsWith('picture-') ? p.cat === 'picture' && p.show?.[slot.slice(8)] != null : p.cat === slot);
 export const PROMPTS_PER_GAME = DAILY_PLANS[0].plan.length;
 
 /** Puzzle number for a date in the player's own time zone (1 on launch day). */
@@ -854,11 +868,11 @@ export function dailyPrompts(prompts, day) {
   }
   if (!cache.state) {
     const cats = {};
-    for (const cat of new Set(DAILY_PLANS.flatMap((p) => p.plan))) {
+    for (const cat of new Set(DAILY_PLANS.flatMap((p) => p.plan).flatMap((c) => (c === 'picture' ? PICTURE_SLOTS : [c])))) {
       const fams = new Map();
       for (const p of prompts) {
         // The main daily's map prompt is a geography one; history ones are the History daily's.
-        if (p.cat !== cat || (cat === 'map' && p.base === 'history')) continue;
+        if (!inSlot(p, cat) || (cat === 'map' && p.base === 'history')) continue;
         if (!fams.has(p.family)) fams.set(p.family, []);
         fams.get(p.family).push(p);
       }
@@ -1076,7 +1090,7 @@ export function freeRoamPick(prompts, cats, count, state, random = Math.random, 
   const turn = state.turn;
   const catKey = [...cats].sort().join(',');
   // Map questions are in Free roam before their first daily.
-  const pool = prompts.filter((p) => cats.includes(p.cat) && ((p.since || 1) <= day || p.cat === 'map') && !p.retired);
+  const pool = prompts.filter((p) => cats.includes(p.cat) && ((p.since || 1) <= day || p.cat === 'map' || p.cat === 'picture') && !p.retired);
   const start = state.starts[catKey] || 0;
   const seenAt = (p) => state.seen[p.id] || 0;
   let fresh = pool.filter((p) => seenAt(p) < start || !state.seen[p.id]);

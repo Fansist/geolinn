@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM, PICTURE_FROM } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
@@ -29,8 +29,8 @@ if (fs.existsSync(path.join(dataDir, 'events.json'))) raw.events = read('events.
 const atlas = buildAtlas(raw);
 
 const prompts = [];
-function add(cat, family, id, text, rule, { hint = '', min = 8, since = null, base = null, of = null } = {}) {
-  prompts.push({ cat, family, id, text, hint, rule, min, since, base, of });
+function add(cat, family, id, text, rule, { hint = '', min = 8, since = null, base = null, of = null, show = null } = {}) {
+  prompts.push({ cat, family, id, text, hint, rule, min, since, base, of, show });
 }
 const slug = (s) => letters(s).slice(0, 24);
 const CONT_LIST = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC'];
@@ -779,6 +779,38 @@ const MAP_FAMILIES = new Set([
   }
 }
 
+// Picture prompts: a flag or a country's outline stands in for its name, so
+// "Name a city in France" becomes "Name a city in the country with this flag".
+// The player works out the country, then answers as usual. They join the main
+// daily on PICTURE_FROM (flag one day, outline the next) and Free roam's
+// Pictures topic. Outlines only for countries big and known enough to recognise.
+{
+  const world = read('world.json');
+  const flagDir = path.join(root, 'img', 'flags');
+  const byA2 = new Map(countries.map((c) => [c.a2, c]));
+  const byA3 = new Map(countries.map((c) => [c.a3, c]));
+  const outlineOk = (c) => c.area >= 100000 && c.fame >= 75 && world.countries[c.a2];
+  const PICTURES = [
+    ['ci-country', (p) => byA2.get(p.rule.where?.country), 'city', 'a city in the country with this'],
+    ['c-borders', (p) => byA3.get(p.rule.where?.borders), 'border', 'a country that borders the country with this'],
+  ];
+  for (const [family, countryOf, slugName, object] of PICTURES) {
+    for (const p of prompts.slice()) {
+      if (p.family !== family) continue;
+      const c = countryOf(p);
+      if (!c) continue;
+      if (fs.existsSync(path.join(flagDir, `${c.a2.toLowerCase()}.svg`))) {
+        add('picture', `p-flag-${slugName}`, `pf-${p.id}`, `Name ${object} flag`, { ...p.rule },
+          { hint: 'Work out the country from its flag first', min: p.min, since: PICTURE_FROM, base: p.cat, of: p.id, show: { flag: c.a2 } });
+      }
+      if (outlineOk(c)) {
+        add('picture', `p-outline-${slugName}`, `po-${p.id}`, `Name ${object} outline`, { ...p.rule },
+          { hint: 'Work out the country from its shape first', min: p.min, since: PICTURE_FROM, base: p.cat, of: p.id, show: { outline: c.a2 } });
+      }
+    }
+  }
+}
+
 // Lists of countries name only countries in the atlas (see tools/fold-countries.mjs).
 const atlasCodes = new Set(raw.countries.map((c) => c.a3));
 const onlyAtlasCodes = (rule) => {
@@ -805,7 +837,7 @@ for (const p of prompts) {
   for (const g of groups.values()) topFame = Math.max(topFame, g.e.fame);
   if (n < p.min) dropped.push(`${p.id}(${n})`);
   else if (!easyEnough(p, topFame)) obscure.push(`${p.id}(${topFame})`);
-  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined, base: p.base || undefined, of: p.of || undefined });
+  else kept.push({ id: p.id, cat: p.cat, family: p.family, text: p.text, hint: p.hint || undefined, rule: p.rule, n, top: topFame, since: p.since || undefined, base: p.base || undefined, of: p.of || undefined, show: p.show || undefined });
 }
 // Freeze the categories that are already live (see the note at the top).
 const outFile = path.join(dataDir, 'prompts.json');

@@ -17,7 +17,7 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
-import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml } from './where.js';
+import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml } from './where.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
@@ -32,7 +32,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '23';
+const DATA_VERSION = '24';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -47,7 +47,19 @@ const CAT_ICONS = {
   nature: '<path d="m2.5 20 6.5-12 4 7 3-4.5 5.5 9.5z"/>',
   history: '<path d="M3.5 20.5h17M5 17.5h14M6.5 17.5v-7M10.2 17.5v-7M13.8 17.5v-7M17.5 17.5v-7M4 10.5h16L12 4.5z"/>',
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/>',
+  picture: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>',
 };
+
+/** A picture question's flag or outline, which stands in for the country's name. */
+function pictureHtml(p, small = false) {
+  const flag = p?.show?.flag;
+  const outline = p?.show?.outline;
+  if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="img/flags/${flag.toLowerCase()}.svg" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
+  if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline)}</figure>`;
+  return '';
+}
+const isPicturePrompt = (p) => p?.cat === 'picture';
+const pictureCountry = (p) => atlas?.countryBy2.get(p?.show?.flag || p?.show?.outline) || null;
 
 // --------------------------------------------------------------- helpers
 
@@ -104,7 +116,7 @@ function defaultStore() {
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
-    free: { cats: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
+    free: { cats: [...ALL_CATS], known: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
     challenge: null, // a friend's challenge waiting to be played
     name: null, // explorer name on the leaderboards, made up on first use
     boardSent: {}, // 'daily:3' -> true once that score is on the board
@@ -112,6 +124,15 @@ function defaultStore() {
     boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
     syncFolded: {}, // with a sync code: other devices' answer tallies already counted in the passport
   };
+}
+
+// Topics added since a player last saved their Free roam choice start switched on.
+const TOPICS_BEFORE_PICTURES = ['countries', 'cities', 'us', 'nature', 'history', 'map'];
+function freeWithNewTopics(base, saved) {
+  if (!saved) return base;
+  const known = saved.known || TOPICS_BEFORE_PICTURES;
+  const cats = [...(saved.cats || base.cats), ...ALL_CATS.filter((c) => !known.includes(c))];
+  return { ...base, ...saved, cats: ALL_CATS.filter((c) => cats.includes(c)), known: [...ALL_CATS] };
 }
 
 function loadStore() {
@@ -124,7 +145,7 @@ function loadStore() {
       stats: { ...base.stats, ...saved.stats },
       hstats: { ...base.hstats, ...saved.hstats },
       tstats: { ...base.tstats, ...saved.tstats },
-      free: { ...base.free, ...saved.free },
+      free: freeWithNewTopics(base.free, saved.free),
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
       tdaily: saved.tdaily || {},
@@ -371,8 +392,8 @@ function loadingHtml(text) {
 /** Make sure the atlas holds everything these prompts need (ids or prompts). */
 async function ensureAtlas(list) {
   const prompts = list.map((x) => (typeof x === 'string' ? byId.get(x) : x));
-  // Map questions are answered on the world map: have it ready.
-  if (prompts.some(isMapPrompt) && !worldReady()) {
+  // Map questions are answered on the world map, and outlines come from it: have it ready.
+  if (prompts.some((p) => isMapPrompt(p) || p?.show?.outline) && !worldReady()) {
     app.innerHTML = loadingHtml('Unfolding the map…');
     await loadWorld(worldUrl()).catch(() => {});
   }
@@ -1546,6 +1567,7 @@ function renderPlay(keepScroll = false) {
         </div>
         <h1 class="prompt-text">${esc(p.text)}</h1>
         ${p.hint ? `<p class="prompt-hint">${esc(p.hint)}</p>` : ''}
+        ${pictureHtml(p)}
         <div id="round">
           <div class="route" id="route" role="timer" aria-label="Time left">
             <div class="route-track"></div>
@@ -2104,6 +2126,9 @@ function renderReveal(result, p, groups) {
       <p class="desc">${result.how === 'time' ? 'Time ran out before an answer counted.' : 'You gave up on this one.'}</p>
       <p class="share">Here's where other explorers went.</p>`;
   }
+  // A picture question names its country once it's answered.
+  const pc = isPicturePrompt(p) ? pictureCountry(p) : null;
+  if (pc) text = `<p class="pic-was">${pictureHtml(p, true)}<span>${t('The country was {name}.', { name: `<b>${esc(shown(pc))}</b>` })}</span></p>` + text;
   const startScore = pointsSoFar(game.results.length - 1);
   const startKm = startScore * KM_PER_POINT;
   $('#round').innerHTML = `

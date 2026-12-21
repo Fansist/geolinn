@@ -27,6 +27,16 @@ export function loadWorld(url) {
 }
 
 export const worldReady = () => !!world;
+
+/** A country's outline alone, for a picture question: no name, no neighbours. */
+export function outlineHtml(a2) {
+  const d = world?.countries[a2];
+  const b = world?.boxes[a2];
+  if (!d || !b) return '';
+  const pad = Math.max(b[2] - b[0], b[3] - b[1]) * 0.08;
+  const vb = [b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad].map((v) => v.toFixed(1)).join(' ');
+  return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}"/></svg>`;
+}
 /** The loaded world outlines (data/world.json), or null. */
 export const worldData = () => world;
 

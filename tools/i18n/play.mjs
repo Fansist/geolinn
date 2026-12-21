@@ -66,6 +66,11 @@ export const strings = [
   ['{km} to {rank}', '{km} hasta {rank}', '{km} até {rank}', '{km} jusqu’à {rank}', '{km} bis {rank}', '{km} lagi menuju {rank}', '{km} до ранга «{rank}»', '{km} ως {rank}', '{rank} तक {km}', '{km} עד {rank}'],
   ['Trailhead', 'Salida', 'Partida', 'Départ', 'Start', 'Titik awal', 'Старт', 'Αφετηρία', 'शुरुआत', 'נקודת ההתחלה'],
   ['{name} on the map', '{name} en el mapa', '{name} no mapa', '{name} sur la carte', '{name} auf der Karte', '{name} di peta', '{name} на карте', '{name} στον χάρτη', 'नक्शे पर {name}', '{name} על המפה'],
+  // Picture questions
+  ['Pictures', 'Imágenes', 'Imagens', 'Images', 'Bilder', 'Gambar', 'Картинки', 'Εικόνες', 'तस्वीरें', 'תמונות'],
+  ['A country’s flag', 'La bandera de un país', 'A bandeira de um país', 'Le drapeau d’un pays', 'Die Flagge eines Landes', 'Bendera sebuah negara', 'Флаг страны', 'Η σημαία μιας χώρας', 'एक देश का झंडा', 'דגל של מדינה'],
+  ['A country’s outline', 'La silueta de un país', 'O contorno de um país', 'La forme d’un pays', 'Der Umriss eines Landes', 'Bentuk sebuah negara', 'Очертания страны', 'Το σχήμα μιας χώρας', 'एक देश का आकार', 'הצורה של מדינה'],
+  ['The country was {name}.', 'El país era {name}.', 'O país era {name}.', 'Le pays était {name}.', 'Das Land war {name}.', 'Negaranya adalah {name}.', 'Это была страна {name}.', 'Η χώρα ήταν {name}.', 'देश था {name}।', 'המדינה הייתה {name}.'],
 ];
 
 export const patterns = [

@@ -6287,3 +6287,59 @@ button.friends-card:active {
 .i18n-wait body {
   visibility: hidden;
 }
+
+/* ------------------------------------------------------ picture questions */
+
+.pic {
+  display: grid;
+  place-items: center;
+  margin: 14px auto 4px;
+}
+
+.pic-flag img {
+  width: min(220px, 60vw);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.pic-shape {
+  width: min(240px, 64vw);
+  height: auto;
+  max-height: 200px;
+}
+
+.pic-shape path {
+  fill: var(--sea);
+  fill-opacity: 0.22;
+  stroke: var(--sea);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.pic.small {
+  display: inline-grid;
+  margin: 0;
+  vertical-align: middle;
+}
+
+.pic.small img {
+  width: 42px;
+  box-shadow: 0 0 0 1px var(--line);
+  border-radius: 3px;
+}
+
+.pic.small .pic-shape {
+  width: 48px;
+  max-height: 36px;
+}
+
+.pic-was {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
