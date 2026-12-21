@@ -3,7 +3,7 @@
 import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
-  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish,
+  themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -32,7 +32,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '25';
+const DATA_VERSION = '26';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -49,6 +49,8 @@ const CAT_ICONS = {
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/>',
   picture: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>',
 };
+
+const SUMMIT_SVG = '<svg class="summit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 20 7-12.5 3.6 6.2 2.4-3.7 6 10z"/><path d="M9.5 7.5V2.8l4 1.6-4 1.6"/></svg>';
 
 /** A picture question's flag or outline, which stands in for the country's name. */
 function pictureHtml(p, small = false) {
@@ -461,6 +463,8 @@ const DAILIES = {
   },
 };
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
+/** A daily's last question from SUMMIT_FROM: its hardest, and it counts double. */
+const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
 const dailyNum = (g = game) => DAILIES[g.mode].num(g.day);
 
 function dailyIds(day, mode = 'daily') {
@@ -1563,6 +1567,7 @@ function renderPlay(keepScroll = false) {
       <article class="card prompt-card enter">
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
+          ${isSummit() ? `<span class="summit-tag">${SUMMIT_SVG}Summit · counts double</span>` : ''}
           <span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>
         </div>
         <h1 class="prompt-text">${esc(p.text)}</h1>
@@ -1860,7 +1865,8 @@ function endRound(m, how, typed = '') {
     result = {
       id: p.id, answer: m.e.name, typed, via: m.via, desc: describeShown(m.e),
       ...(lang === 'en' ? {} : { shown: shown(m.e), lang }),
-      points: s.points, tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
+      points: s.points * (isSummit() ? 2 : 1), tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
+      ...(isSummit() ? { summit: true } : {}),
       players: s.players, said: s.said,
     };
     submitAnswer(p.id, m.e.k);
@@ -2119,7 +2125,8 @@ function renderReveal(result, p, groups) {
       ${result.players ? `<p class="share said">${result.said
         ? t(result.said === 1 ? '1 other player said {answer} too.' : '{n} other players said {answer} too.', { n: fmt(result.said), answer: esc(answer) })
         : t('Nobody else has said {answer} yet.', { answer: esc(answer) })}</p>` : ''}
-      ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}`;
+      ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}
+      ${result.summit && result.points ? `<p class="share summit-note">${SUMMIT_SVG}<span>${esc(t('Summit: {points} points, doubled from {base}.', { points: fmt(result.points), base: fmt(result.points / 2) }))}</span></p>` : ''}`;
   } else {
     text = `
       <h3>No answer</h3>
@@ -2196,6 +2203,8 @@ function renderReveal(result, p, groups) {
     if (legs) legs.innerHTML = legsHtml(false);
     const scoreEl = $('#hud-score');
     if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
+    // The summit's second half: the walk covered the tier, the bonus doubles it.
+    if (result.summit && result.points && kmEl) kmEl.textContent = fmtKm((startScore + result.points) * KM_PER_POINT);
     revealAt = performance.now();
     $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
   });

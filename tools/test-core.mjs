@@ -1090,6 +1090,18 @@ if (hasHistory && hasEvents) {
   check('pf-ci-in-FR', 'Lyon', 'correct', 'Lyon');
   check('pf-ci-in-FR', 'Madrid', 'wrong');
 }
+// The summit: from the 23rd each daily ends on its hardest question.
+{
+  console.log('summit question');
+  const ease = (p) => p.best ?? p.top ?? 100;
+  for (const day of [9, 10, 11, 14]) {
+    for (const [name, list] of [['daily', dailyPrompts(prompts, day)], ['history', historyDailyPrompts(prompts, day)], ['themed', themeDailyPrompts(prompts, day)]]) {
+      if (list.length < 2) continue;
+      const last = list.at(-1);
+      assert.ok(list.every((p) => ease(p) >= ease(last)), `${name} day ${day}: ${last.id} isn't the hardest`);
+    }
+  }
+}
 
 // Merging progress between two devices (account sync).
 {

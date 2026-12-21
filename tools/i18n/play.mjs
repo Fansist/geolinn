@@ -71,6 +71,9 @@ export const strings = [
   ['A country’s flag', 'La bandera de un país', 'A bandeira de um país', 'Le drapeau d’un pays', 'Die Flagge eines Landes', 'Bendera sebuah negara', 'Флаг страны', 'Η σημαία μιας χώρας', 'एक देश का झंडा', 'דגל של מדינה'],
   ['A country’s outline', 'La silueta de un país', 'O contorno de um país', 'La forme d’un pays', 'Der Umriss eines Landes', 'Bentuk sebuah negara', 'Очертания страны', 'Το σχήμα μιας χώρας', 'एक देश का आकार', 'הצורה של מדינה'],
   ['The country was {name}.', 'El país era {name}.', 'O país era {name}.', 'Le pays était {name}.', 'Das Land war {name}.', 'Negaranya adalah {name}.', 'Это была страна {name}.', 'Η χώρα ήταν {name}.', 'देश था {name}।', 'המדינה הייתה {name}.'],
+  // The summit
+  ['Summit · counts double', 'Cumbre · cuenta doble', 'Cume · vale o dobro', 'Sommet · compte double', 'Gipfel · zählt doppelt', 'Puncak · nilai ganda', 'Вершина · очки ×2', 'Κορυφή · μετράει διπλά', 'शिखर · दोगुने अंक', 'פסגה · שווה כפול'],
+  ['Summit: {points} points, doubled from {base}.', 'Cumbre: {points} puntos, el doble de {base}.', 'Cume: {points} pontos, o dobro de {base}.', 'Sommet : {points} points, le double de {base}.', 'Gipfel: {points} Punkte, doppelt so viele wie {base}.', 'Puncak: {points} poin, dua kali {base}.', 'Вершина: {points} очков, вдвое больше {base}.', 'Κορυφή: {points} πόντοι, διπλάσιοι από {base}.', 'शिखर: {points} अंक, {base} के दोगुने।', 'פסגה: {points} נקודות, פי שניים מ־{base}.'],
 ];
 
 export const patterns = [

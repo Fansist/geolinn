@@ -36,6 +36,19 @@ export const MAP_FROM = 7; // Monday, 21 December 2026
  * an outline on even ones.
  */
 export const PICTURE_FROM = 9; // Wednesday, 23 December 2026
+
+/**
+ * The summit: from SUMMIT_FROM, each daily's last question is its hardest
+ * (the one whose best-known answer is least famous) and counts double.
+ */
+export const SUMMIT_FROM = 9; // Wednesday, 23 December 2026
+const ease = (p) => p.best ?? p.top ?? 100;
+function summitLast(list, day) {
+  if (day < SUMMIT_FROM || list.length < 2) return list;
+  let hardest = 0;
+  list.forEach((p, i) => { if (ease(p) < ease(list[hardest])) hardest = i; });
+  return [...list.slice(0, hardest), ...list.slice(hardest + 1), list[hardest]];
+}
 /** The typed family a family stands for: a map family counts as its typed one. */
 const baseFamily = (name) => (name.startsWith('m-') ? name.slice(2) : name);
 
@@ -927,7 +940,7 @@ export function dailyPrompts(prompts, day) {
       best.pass += 1 / (Math.pow(liveSize(best.members, n), 0.6) * familyBias(best.name, n));
       picks.push(n >= DAILY_FRESH_FROM ? nextFresh(best, n, lastSeenBefore(prompts, n)) : nextLive(best, n));
     }
-    cache.days.push(shuffle(picks, rng(hash(`geolinn:day:${n}`))));
+    cache.days.push(summitLast(shuffle(picks, rng(hash(`geolinn:day:${n}`))), n));
   }
   return cache.days[day - 1];
 }
@@ -1023,7 +1036,7 @@ export function historyDailyPrompts(prompts, day) {
       f.pass += 1 / (f.weight * Math.pow(liveSize(f.members, n) / f.members.length, 0.5));
       picks.push(n >= DAILY_FRESH_FROM ? nextFresh(f, n, lastSeenBefore(prompts, n, true)) : nextLive(f, n));
     }
-    cache.days.push(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))));
+    cache.days.push(summitLast(shuffle(picks, rng(hash(`geolinn:hd:day:${n}`))), n));
   }
   return cache.days[day - HISTORY_DAILY_FROM];
 }
@@ -1065,7 +1078,7 @@ export function themeDailyPrompts(prompts, day) {
     candidates.sort((a, b) => a.prev - b.prev || a.tie - b.tie || (a.p.id < b.p.id ? -1 : 1));
     const picks = candidates.slice(0, PROMPTS_PER_GAME).map(({ p }) => p);
     for (const p of picks) cache.lastPlayed.set(p.id, n);
-    cache.days.push(shuffle(picks, rng(hash('geolinn:theme-order:' + n))));
+    cache.days.push(summitLast(shuffle(picks, rng(hash('geolinn:theme-order:' + n))), n));
   }
   return cache.days[themeDayNumber(day) - 1];
 }
