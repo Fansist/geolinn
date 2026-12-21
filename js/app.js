@@ -20,13 +20,14 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
-import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, locatorHtml, zoomLocator } from './where.js';
+import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator } from './where.js';
+import { makePostImage } from './post-image.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { makeShareImage, shareResultFile } from './share-image.js';
 import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
-import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t } from './i18n.js';
+import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t, isRtl } from './i18n.js';
 
 const tr = t; // for functions where `t` names something else
 import { encodeChallenge, decodeChallenge } from './challenge.js';
@@ -35,7 +36,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '31';
+const DATA_VERSION = '32';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -2208,6 +2209,120 @@ async function renderProfile(code) {
     </section>`;
 }
 
+// ------------------------------------------------------------- post kit
+
+/** ?post (linked from nowhere in the game): a daily's question as an image to post. */
+function readPostLink() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('post')) return null;
+  const mode = params.get('post');
+  params.delete('post');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  const alias = { history: 'hdaily', themed: 'tdaily', outlines: 'odaily', outline: 'odaily' }[mode] || mode;
+  return { mode: POST_MODES.includes(alias) ? alias : 'daily', ahead: 0, idx: 0, tall: false };
+}
+
+const POST_MODES = ['daily', 'hdaily', 'tdaily', 'odaily'];
+let postState = null;
+let postFile = null;
+let postDrawn = 0;
+
+function postQuestion(st = postState) {
+  const day = dayNumber() + st.ahead;
+  const list = DAILIES[st.mode].pick(day);
+  const idx = Math.max(0, Math.min(st.idx, list.length - 1));
+  return { day, list, idx, p: list[idx] || null };
+}
+
+function postDate(day) {
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(LAUNCH + (day - 1) * 86400000));
+}
+
+function postCaption(st = postState) {
+  const { p } = postQuestion(st);
+  if (!p) return '';
+  const url = siteUrl();
+  if (isOutline(p)) return t('Can you name this country from its outline alone? Play today’s Geolinn outlines: {url}', { url });
+  return [
+    t('Today’s Geolinn question: {q}', { q: t(p.text) }),
+    t('What’s the rarest right answer you can think of? The rarer it is, the more it scores.'),
+    t('Play free: {url}', { url }),
+  ].join('\n');
+}
+
+function renderPost(st) {
+  postState = st;
+  const { day, list, idx, p } = postQuestion(st);
+  const seg = (action, key, value, label, on) => `<button type="button" class="seg ${on ? 'on' : ''}" data-action="${action}" data-${key}="${value}" aria-pressed="${on}">${esc(t(label))}</button>`;
+  app.innerHTML = `
+    <section class="screen post-kit">
+      <article class="card enter">
+        <span class="eyebrow">${esc(t('Post kit'))}</span>
+        <h1>${esc(t('Today’s question as an image'))}</h1>
+        <p class="small">${esc(t('For YouTube Community posts, Shorts and social media. This page isn’t linked from the game.'))}</p>
+        <div class="segmented" role="group" aria-label="${esc(t('Daily'))}">${POST_MODES.map((m) => seg('post-mode', 'mode', m, DAILIES[m].short, m === st.mode)).join('')}</div>
+        <div class="post-opts">
+          <div class="segmented" role="group" aria-label="${esc(t('Day'))}">${seg('post-ahead', 'ahead', 0, 'Today', st.ahead === 0)}${seg('post-ahead', 'ahead', 1, 'Tomorrow', st.ahead === 1)}</div>
+          <div class="segmented" role="group" aria-label="${esc(t('Shape'))}">${seg('post-format', 'tall', 0, 'Square', !st.tall)}${seg('post-format', 'tall', 1, 'Tall', st.tall)}</div>
+        </div>
+        ${p ? `
+        <div class="post-step">
+          <button type="button" class="btn btn-ghost" data-action="post-q" data-step="-1" ${idx ? '' : 'disabled'} aria-label="${esc(t('Previous question'))}">&larr;</button>
+          <span>${esc(t('Prompt {k} of {n}', { k: fmt(idx + 1), n: fmt(list.length) }))} · ${esc(postDate(day))}</span>
+          <button type="button" class="btn btn-ghost" data-action="post-q" data-step="1" ${idx < list.length - 1 ? '' : 'disabled'} aria-label="${esc(t('Next question'))}">&rarr;</button>
+        </div>
+        <figure class="post-preview ${st.tall ? 'tall' : ''}" aria-busy="true"><span class="small">${esc(t('Drawing…'))}</span></figure>
+        <div class="post-actions">
+          <button type="button" class="btn btn-primary" data-action="post-download" disabled>${esc(t('Download image'))}</button>
+          <button type="button" class="btn btn-ghost" data-action="post-copy">${esc(t('Copy caption'))}</button>
+        </div>
+        <label class="post-caption"><span class="small">${esc(t('Caption'))}</span><textarea readonly rows="4">${esc(postCaption(st))}</textarea></label>`
+        : `<p>${esc(t('No questions that day.'))}</p>`}
+        <button class="btn btn-ghost" data-action="home">${esc(t('Back to the game'))}</button>
+      </article>
+    </section>`;
+  if (p) drawPost();
+}
+
+async function drawPost() {
+  const st = postState;
+  const ticket = ++postDrawn;
+  const { day, idx, p, list } = postQuestion(st);
+  const fig = $('.post-preview');
+  if (p.show?.outline || isOutline(p)) await loadWorld(worldUrl()).catch(() => {});
+  const summit = st.mode !== 'odaily' && day >= SUMMIT_FROM && idx === list.length - 1;
+  const week = st.mode === 'tdaily' ? specialWeekFor(day) : null;
+  const daily = DAILIES[st.mode];
+  // A special week's name is on the badge, so the heading only names a weekday's theme.
+  const theme = st.mode === 'tdaily' && !week ? ` · ${t(themeDailyLabel(day))}` : '';
+  const outline = p.show?.outline ? outlineShape(p.show.outline) : null;
+  try {
+    const { blob, url } = await makePostImage({
+      tall: st.tall,
+      rtl: isRtl(),
+      eyebrow: `${t(daily.title)} #${fmt(daily.num(day))}${theme}`,
+      kicker: idx === 0 ? t('Today’s question') : t('Prompt {k} of {n}', { k: fmt(idx + 1), n: fmt(list.length) }),
+      badge: summit ? t('Summit') : week ? specialLabel(week.ids) : '',
+      emblem: summit ? SUMMIT_SVG : week ? specialEmblem(week.ids) : '',
+      question: isOutline(p) ? t('Name this country') : cap(t(p.text)),
+      ask: isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
+      common: isOutline(p) ? '' : t('Common'),
+      rare: isOutline(p) ? '' : t('Rare'),
+      flag: p.show?.flag ? `img/flags/${p.show.flag.toLowerCase()}.svg` : '',
+      outline,
+    });
+    if (ticket !== postDrawn || !fig.isConnected) return URL.revokeObjectURL(url);
+    const name = `geolinn-${st.mode}-${daily.num(day)}-q${idx + 1}${st.tall ? '-tall' : ''}.png`;
+    postFile = new File([blob], name, { type: 'image/png' });
+    fig.innerHTML = `<img src="${url}" alt="${esc(t('Preview of the image'))}">`;
+    fig.removeAttribute('aria-busy');
+    const btn = $('[data-action="post-download"]');
+    if (btn) btn.disabled = false;
+  } catch {
+    if (ticket === postDrawn) fig.innerHTML = `<span class="small">${esc(t('Could not draw the image.'))}</span>`;
+  }
+}
+
 /** ?review=<id>.<token>: the maintainer's page for accepting or declining a claim. */
 function readReviewLink() {
   const params = new URLSearchParams(location.search);
@@ -3726,6 +3841,31 @@ document.addEventListener('click', (ev) => {
         toast(t('Your profile is down.'));
       });
       break;
+    case 'post-mode':
+      renderPost({ ...postState, mode: el.dataset.mode, idx: 0 });
+      break;
+    case 'post-ahead':
+      renderPost({ ...postState, ahead: Number(el.dataset.ahead), idx: 0 });
+      break;
+    case 'post-format':
+      renderPost({ ...postState, tall: el.dataset.tall === '1' });
+      break;
+    case 'post-q':
+      renderPost({ ...postState, idx: postState.idx + Number(el.dataset.step) });
+      break;
+    case 'post-download':
+      if (postFile) {
+        const url = URL.createObjectURL(postFile);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = postFile.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      break;
+    case 'post-copy':
+      navigator.clipboard.writeText(postCaption()).then(() => toast(t('Caption copied'))).catch(() => $('.post-caption textarea')?.select());
+      break;
     case 'recap-close':
       store.recapSeen = lastWeek()?.[0] ?? null;
       save();
@@ -4145,8 +4285,10 @@ $('#lang-list').addEventListener('click', (ev) => {
     const groupCode = readGroupLink();
     const review = readReviewLink();
     const profile = readProfileLink();
+    const post = readPostLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
     if (review) renderReview(review);
+    else if (post) renderPost(post);
     else if (profile !== null) renderProfile(profile);
     else if (groupCode !== null) {
       renderHome();

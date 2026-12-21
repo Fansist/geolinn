@@ -40,6 +40,13 @@ export function outlineHtml(a2) {
   return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
 }
 
+/** A country's outline path and its box, for drawing on a canvas. */
+export function outlineShape(a2) {
+  const d = world?.countries[a2];
+  const box = world?.boxes[a2];
+  return d && box ? { d, box } : null;
+}
+
 /** The world map, ready to zoom in on one country (see zoomLocator). */
 export function locatorHtml(a2) {
   const hit = world?.countries[a2];

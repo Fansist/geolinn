@@ -7135,3 +7135,114 @@ button.friends-card:active {
 @media (prefers-reduced-motion: reduce) {
   .recap-art path:first-child, .recap-stats b, .goal-bar span, .profile-card > svg:first-child { animation: none; }
 }
+
+/* ------------------------------------------------------------ post kit */
+
+/* Cards on the pages reached by a link (profile, review, post kit) get the same padding as the home cards. */
+.screen.profile > .card,
+.screen.review > .card,
+.screen.post-kit > .card {
+  padding: 24px 22px 22px;
+}
+
+.post-kit .card {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.post-kit h1 {
+  font: 700 clamp(1.5rem, 5vw, 2rem) / 1.15 var(--font-display);
+  margin: 4px 0 6px;
+}
+
+.post-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.post-opts .segmented {
+  margin-bottom: 12px;
+}
+
+.post-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 12px;
+  font: 600 0.92rem var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.post-step .btn {
+  min-width: 44px;
+  padding-inline: 12px;
+}
+
+.post-preview {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+  aspect-ratio: 1;
+  max-height: 70vh;
+  border-radius: 14px;
+  background: var(--paper-2);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+.post-preview.tall {
+  aspect-ratio: 9 / 16;
+}
+
+.post-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: post-in 0.45s var(--ease) both;
+}
+
+@keyframes post-in {
+  from { opacity: 0; transform: scale(0.97); }
+}
+
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.post-actions .btn {
+  flex: 1 1 160px;
+}
+
+.post-caption {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.post-caption textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: 0.92rem / 1.45 var(--font-ui);
+}
+
+@media (max-width: 420px) {
+  .post-opts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-preview img { animation: none; }
+}
