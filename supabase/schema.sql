@@ -1037,3 +1037,229 @@ select cron.unschedule('geolinn-trim-groups') where exists (select 1 from cron.j
 select cron.schedule('geolinn-trim-groups', '23 3 * * *', 'select private.trim_groups()');
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- "That should count!": a player claims a rejected answer; the maintainer gets
+-- an email with a review link (<site_url>?review=<id>.<token>) and can accept
+-- it, after which it counts for everyone. Earlier scores stay as they were.
+-- Optional: insert into private.settings (name, value) values ('site_url', 'https://…/');
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+
+create table if not exists private.claims (
+  id          bigint generated always as identity primary key,
+  created_at  timestamptz not null default now(),
+  device      uuid        not null,
+  prompt_id   text        not null,
+  prompt_text text,
+  guess       text        not null,
+  answer_kind text,
+  answer_key  text,
+  answer_name text,
+  answer_desc text,
+  token       uuid        not null default gen_random_uuid(),
+  status      text        not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+  emailed     boolean     not null default false,
+  reviewed_at timestamptz
+);
+create index if not exists claims_device_time on private.claims (device, created_at desc);
+create index if not exists claims_answer on private.claims (prompt_id, answer_kind, answer_key);
+alter table private.claims enable row level security;
+revoke all on private.claims from anon, authenticated;
+
+create table if not exists private.accepted_answers (
+  prompt_id   text        not null,
+  answer_kind text        not null,
+  answer_key  text        not null,
+  answer_name text,
+  accepted_at timestamptz not null default now(),
+  primary key (prompt_id, answer_kind, answer_key)
+);
+alter table private.accepted_answers enable row level security;
+revoke all on private.accepted_answers from anon, authenticated;
+
+-- 'sent', 'already' (sent before, or declined), 'accepted' (counts already) or
+-- 'limit' (10 claims an hour from one device). At most 200 emails a day.
+create or replace function public.claim_answer(
+  p_device uuid, p_prompt text, p_prompt_text text, p_guess text,
+  p_kind text, p_key text, p_name text, p_desc text
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id     bigint;
+  v_token  uuid;
+  v_key    text;
+  v_to     text;
+  v_from   text;
+  v_site   text;
+  v_body   text;
+begin
+  if p_device is null
+     or p_prompt is null or p_prompt !~ '^[A-Za-z0-9-]{1,40}$'
+     or p_guess is null or length(trim(p_guess)) = 0 or length(p_guess) > 60
+     or length(coalesce(p_prompt_text, '')) > 200
+     or (p_kind is not null and p_kind !~ '^[a-z]{2,20}$')
+     or length(coalesce(p_key, '')) > 120
+     or length(coalesce(p_name, '')) > 120
+     or length(coalesce(p_desc, '')) > 200
+     or ((p_kind is null) <> (p_key is null)) then
+    raise exception 'invalid claim' using errcode = '22023';
+  end if;
+  if p_key is not null and exists (
+    select 1 from private.accepted_answers
+    where prompt_id = p_prompt and answer_kind = p_kind and answer_key = p_key
+  ) then
+    return 'accepted';
+  end if;
+  if exists (
+    select 1 from private.claims
+    where prompt_id = p_prompt
+      and (case when p_key is null then answer_key is null and lower(guess) = lower(trim(p_guess))
+                else answer_kind = p_kind and answer_key = p_key end)
+  ) then
+    return 'already';
+  end if;
+  if (select count(*) from private.claims where device = p_device and created_at > now() - interval '1 hour') >= 10 then
+    return 'limit';
+  end if;
+  insert into private.claims (device, prompt_id, prompt_text, guess, answer_kind, answer_key, answer_name, answer_desc)
+  values (p_device, p_prompt, p_prompt_text, trim(p_guess), p_kind, p_key, p_name, p_desc)
+  returning id, token into v_id, v_token;
+  if (select count(*) from private.claims where emailed and created_at > now() - interval '1 day') >= 200 then
+    return 'sent';
+  end if;
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'geolinn_resend_key';
+  select value into v_to from private.settings where name = 'report_to';
+  select value into v_from from private.settings where name = 'report_from';
+  select coalesce((select value from private.settings where name = 'site_url'), 'https://fansist.github.io/geolinn/') into v_site;
+  if v_key is null or v_to is null or v_from is null then
+    return 'sent';
+  end if;
+  v_body := 'A player says this answer should count.' || E'\n\n'
+    || 'Question: ' || coalesce(p_prompt_text, '-') || ' (' || p_prompt || E')\n'
+    || 'They typed: ' || trim(p_guess) || E'\n'
+    || case when p_key is null
+         then E'The game found nothing by that name, so it can''t be accepted with one click.\nIf it should count, ask for it to be added to the atlas.\n'
+         else 'The game read it as: ' || coalesce(p_name, p_key) || coalesce(' (' || nullif(p_desc, '') || ')', '') || E'\n\n'
+           || 'Accept or decline it here (once accepted, it counts for everyone from then on):' || E'\n'
+           || v_site || '?review=' || v_id || '.' || v_token || E'\n'
+       end;
+  perform net.http_post(
+    url := 'https://api.resend.com/emails',
+    headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'),
+    body := jsonb_build_object('from', v_from, 'to', jsonb_build_array(v_to),
+      'subject', regexp_replace(left('Geolinn: should "' || trim(p_guess) || '" count for "' || coalesce(p_prompt_text, p_prompt) || '"?', 150), '[\r\n]+', ' ', 'g'),
+      'text', v_body)
+  );
+  update private.claims set emailed = true where id = v_id;
+  return 'sent';
+end;
+$$;
+revoke all on function public.claim_answer(uuid, text, text, text, text, text, text, text) from public;
+grant execute on function public.claim_answer(uuid, text, text, text, text, text, text, text) to anon, authenticated;
+
+-- What a review link points at, or null when the link is wrong.
+create or replace function public.claim_details(p_id bigint, p_token uuid)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('prompt', c.prompt_id, 'promptText', c.prompt_text, 'guess', c.guess,
+    'kind', c.answer_kind, 'key', c.answer_key, 'name', c.answer_name, 'desc', c.answer_desc,
+    'status', case when exists (select 1 from private.accepted_answers a where a.prompt_id = c.prompt_id
+                                and a.answer_kind = c.answer_kind and a.answer_key = c.answer_key)
+                   then 'accepted' else c.status end)
+  from private.claims c
+  where c.id = p_id and c.token = p_token;
+$$;
+revoke all on function public.claim_details(bigint, uuid) from public;
+grant execute on function public.claim_details(bigint, uuid) to anon, authenticated;
+
+-- Accept or decline a claim from its review link: 'accepted', 'declined' or 'invalid'.
+-- Other claims for the same answer to the same question follow it.
+create or replace function public.review_claim(p_id bigint, p_token uuid, p_accept boolean)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  c private.claims;
+begin
+  select * into c from private.claims where id = p_id and token = p_token;
+  if not found or c.answer_key is null or p_accept is null then
+    return 'invalid';
+  end if;
+  if p_accept then
+    insert into private.accepted_answers (prompt_id, answer_kind, answer_key, answer_name)
+    values (c.prompt_id, c.answer_kind, c.answer_key, c.answer_name)
+    on conflict do nothing;
+  else
+    delete from private.accepted_answers
+    where prompt_id = c.prompt_id and answer_kind = c.answer_kind and answer_key = c.answer_key;
+  end if;
+  update private.claims
+  set status = case when p_accept then 'accepted' else 'declined' end, reviewed_at = now()
+  where prompt_id = c.prompt_id and answer_kind = c.answer_kind and answer_key = c.answer_key;
+  return case when p_accept then 'accepted' else 'declined' end;
+end;
+$$;
+revoke all on function public.review_claim(bigint, uuid, boolean) from public;
+grant execute on function public.review_claim(bigint, uuid, boolean) to anon, authenticated;
+
+-- Answer counts now also carry the answers accepted by hand ("kind|key").
+create or replace function public.answer_counts_for(p_prompts text[])
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(p.id, coalesce(c.rows, '[]'::json)), '{}'::jsonb)
+    || '{"__rejected":true}'::jsonb
+    || jsonb_build_object('__accepted', coalesce((
+      select jsonb_object_agg(x.prompt_id, x.keys)
+      from (
+        select a.prompt_id, jsonb_agg(a.answer_kind || '|' || a.answer_key) as keys
+        from private.accepted_answers a
+        where a.prompt_id = any (p_prompts[1:10])
+        group by a.prompt_id
+      ) x
+    ), '{}'::jsonb))
+  from (select distinct unnest(p_prompts[1:10]) as id) p
+  left join lateral (
+    select json_agg(json_build_array(t.answer_key, t.n) order by t.n desc) as rows
+    from (
+      select a.answer_key, a.n
+      from public.answer_counts a
+      where a.prompt_id = p.id
+      order by a.n desc
+      limit 3000
+    ) t
+  ) c on true
+  where p.id ~ '^[A-Za-z0-9-]{1,40}$';
+$$;
+revoke all on function public.answer_counts_for(text[]) from public;
+grant execute on function public.answer_counts_for(text[]) to anon, authenticated;
+
+-- Reviewed claims are kept for a year; accepted answers for good.
+create or replace function private.trim_claims()
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from private.claims where status <> 'pending' and reviewed_at < now() - interval '365 days';
+  delete from private.claims where status = 'pending' and created_at < now() - interval '365 days';
+$$;
+revoke all on function private.trim_claims() from public, anon, authenticated;
+select cron.unschedule('geolinn-trim-claims') where exists (select 1 from cron.job where jobname = 'geolinn-trim-claims');
+select cron.schedule('geolinn-trim-claims', '29 3 * * *', 'select private.trim_claims()');
+
+commit;
