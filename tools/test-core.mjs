@@ -928,7 +928,7 @@ if (hasHistory && hasEvents) {
   checkIn(de, 'de', 'c-cont-EU', 'Oesterreich', 'correct', 'Austria');
   checkIn(de, 'de', 'n-river-any', 'Donau', 'correct', 'Danube');
 
-  // France's overseas neighbours are accepted under their local names too.
+  // France's overseas neighbours, and the UK for Spain, are accepted under their local names too.
   for (const code of ['de', 'el', 'es', 'fr', 'he', 'hi', 'id', 'pt', 'ru']) {
     const a = code === 'de' ? de : atlasIn(code);
     for (const cc of ['BR', 'SR', 'NL']) {
@@ -936,6 +936,8 @@ if (hasHistory && hasEvents) {
       // No local name means the name is spelt the same (Suriname in German).
       checkIn(a, code, 'c-border-FRA', c.local || c.name, 'correct', c.name);
     }
+    const uk = a.countryBy2.get('GB');
+    checkIn(a, code, 'c-border-ESP', uk.local || uk.name, 'correct', uk.name);
   }
 
   // Cases from the December 2026 translation test.
@@ -1025,9 +1027,12 @@ if (hasHistory && hasEvents) {
   check('c-border-FRA', 'Guyana', 'wrong', 'Guyana');
   check('c-border-FRA', 'United Kingdom', 'wrong', 'United Kingdom');
   check('c-border-BRA', 'France', 'correct', 'France');
+  // The United Kingdom borders Spain at Gibraltar.
+  for (const guess of ['United Kingdom', 'UK', 'Britain']) check('c-border-ESP', guess, 'correct', 'United Kingdom');
+  check('m-c-border-ESP', 'United Kingdom', 'correct', 'United Kingdom');
   const countries = read('countries.json');
   const by3 = new Map(countries.map((c) => [c.a3, c]));
-  for (const [a, b] of [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD']]) {
+  for (const [a, b] of [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD'], ['GBR', 'ESP']]) {
     assert.ok(by3.get(a).borders.includes(b) && by3.get(b).borders.includes(a), `${a} and ${b} don't border both ways`);
   }
 }
