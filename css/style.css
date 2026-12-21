@@ -7246,3 +7246,69 @@ button.friends-card:active {
 @media (prefers-reduced-motion: reduce) {
   .post-preview img { animation: none; }
 }
+
+/* --------------------------------------------------- picture of the day */
+
+.picture-card h3 {
+  margin-bottom: 12px;
+}
+
+.potd {
+  margin: 0;
+}
+
+.potd-frame {
+  display: block;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 5px var(--card), 0 6px 18px rgba(60, 45, 20, 0.12);
+}
+
+.potd img {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  background: var(--paper-2);
+  border-radius: 2px;
+  /* Like a print developing: it starts faint, warm and soft, then comes up. */
+  opacity: 0.15;
+  filter: sepia(0.9) blur(6px) brightness(1.15);
+  transition: opacity 1.4s var(--ease), filter 2.2s var(--ease);
+}
+
+.picture-card.developed .potd img {
+  opacity: 1;
+  filter: none;
+}
+
+.potd figcaption {
+  display: grid;
+  gap: 3px;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.potd figcaption b {
+  font: 700 1.15rem / 1.25 var(--font-display);
+}
+
+.potd figcaption span {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.potd figcaption small {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.potd figcaption small a {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .potd img { transition: none; }
+}

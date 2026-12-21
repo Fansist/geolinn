@@ -54,6 +54,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Weekly group goals:** each friend group has a goal for the week, Monday to Sunday, of 10,000 km for each member. Everyone's daily, History and Themed distances add up towards it (the Outline daily scores points, not distance, so it doesn't count), and the group page shows the total and a progress bar. Each week the group reaches its goal adds a flag to its tally.
 - **Monday recap:** on Mondays the home screen shows last week: distance travelled, days out, treasures dug up, your rarest find and where you finished in each of your groups' weekly totals. It can be closed and only comes back next Monday.
 - **Public explorer profile:** in the passport, *Make my profile* publishes a page at `?p=CODE` with a nickname (checked like group nicknames), rank, distance, stamps, treasures, best streak, countries reached on a map and the three rarest finds. Nothing is public until a player makes it; *Update* republishes it and *Take it down* deletes it. Profiles not updated for a year are removed.
+- **Picture of the day:** the History daily's results show a public-domain painting or photo of one of the day's answers: the summit's buried treasure if it has one, then another prompt's treasure, then a best-known answer. It is framed like a print and "develops" as it loads, with the artist, year and a link to its Wikimedia Commons page. `tools/build-pictures.mjs` looks up each History prompt's treasure and five best-known answers on Wikidata (image, P18) and keeps only files Wikimedia Commons marks public domain or CC0 (`data/pictures.json`, about 1,260 pictures); the image itself is loaded from Commons. Every History daily of the next year has one.
 - **Post kit (`?post`):** a page that isn't linked from the game. It draws a daily's question as an image to post on YouTube Community, Shorts or social media: pick the daily (main, History, Themed or Outlines), today or tomorrow, square (1080 × 1080) or tall (1080 × 1920) and which of the seven questions, then download the PNG and copy a ready-made caption with the link. Images are drawn in the browser (`js/post-image.js`) in the page's language, with flags and outlines for picture questions, the special week's emblem, a *Summit* badge on the seventh question and the rarity ladder. Open `fansist.github.io/geolinn/?post` (or `?post=history`, `?post=themed`, `?post=outlines` to open on that daily).
 - **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
@@ -126,6 +127,7 @@ tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
+tools/build-pictures.mjs     builds data/pictures.json: public-domain pictures of History answers, for the picture of the day
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
 tools/must-accept-more.mjs   the same, for the history prompts that join on day 10
 tools/country-lists.mjs      hand-curated country lists: groups, monarchies, independence, coasts, flags
@@ -218,6 +220,7 @@ node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder
 node tools/build-prompts.mjs
 node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-history   # asks Wikidata for exact days
+node --max-old-space-size=8000 tools/build-pictures.mjs --raw path/to/raw-history     # asks Wikidata and Commons for images and licences
 node tools/test-core.mjs
 ```
 

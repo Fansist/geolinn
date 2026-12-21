@@ -36,7 +36,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '32';
+const DATA_VERSION = '33';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -2965,6 +2965,7 @@ function renderSummary(fromPlay = false) {
         <h3>Expedition log <small>higher = rarer</small></h3>
         ${logChartHtml(game.results)}
       </article>
+      ${game.mode === 'hdaily' ? '<article class="card picture-card" hidden></article>' : ''}
       <article class="card log-card">
         <div class="log-head"><h3>Your answers</h3><span>Tap one to see every possible answer and its rating</span></div>
         <ol class="log">${rows}</ol>
@@ -2976,6 +2977,7 @@ function renderSummary(fromPlay = false) {
   loadBoard();
   $('[data-action="share"]').focus({ preventScroll: true });
   prepareShareImage(km);
+  if (game.mode === 'hdaily') showPicture(game.ids);
   if (!animate) return;
   const screen = $('.summary');
   setTimeout(() => {
@@ -3001,6 +3003,67 @@ function renderSummary(fromPlay = false) {
       }
     }, 1450);
   }, 950);
+}
+
+// --------------------------------------------------------- picture of the day
+
+// data/pictures.json (tools/build-pictures.mjs): public-domain pictures of
+// History answers from Wikimedia Commons, loaded only for the History daily's results.
+let pictures = null;
+function loadPictures() {
+  pictures ||= fetch(new URL(`../data/pictures.json?v=${DATA_VERSION}`, import.meta.url))
+    .then((res) => (res.ok ? res.json() : {}))
+    .catch(() => ({}));
+  return pictures;
+}
+
+/** The day's picture: the summit's treasure first, then the other treasures, then each prompt's best-known answers. */
+function pictureFor(pics, ids) {
+  const ps = ids.map((id) => byId.get(id)).filter(Boolean);
+  for (const p of [...ps].reverse()) {
+    const k = p.rule.gem && key(p.rule.gem);
+    if (k && pics[k]) return { p, k, gem: true };
+  }
+  for (const p of ps) {
+    const top = [...groupsFor(p).entries()].sort((a, b) => b[1].w - a[1].w).slice(0, 5);
+    for (const [k] of top) if (pics[k]) return { p, k, gem: false };
+  }
+  return null;
+}
+
+const commonsFile = (file) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`;
+const commonsImage = (file, width) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, '_'))}?width=${width}`;
+
+async function showPicture(ids) {
+  const card = $('.picture-card');
+  const pics = await loadPictures();
+  if (!card?.isConnected) return;
+  let pick = null;
+  try {
+    pick = pictureFor(pics, ids);
+  } catch {
+    /* the atlas isn't ready: no picture */
+  }
+  if (!pick) return;
+  const [file, artist, year, licence] = pics[pick.k];
+  const name = groupsFor(pick.p).get(pick.k)?.name || pick.p.rule.gem;
+  const credit = [artist, year].filter(Boolean).join(', ');
+  card.innerHTML = `
+    <h3>${esc(t('Picture of the day'))}</h3>
+    <figure class="potd">
+      <a class="potd-frame" href="${commonsFile(file)}" target="_blank" rel="noopener">
+        <img src="${commonsImage(file, 720)}" srcset="${commonsImage(file, 480)} 480w, ${commonsImage(file, 720)} 720w, ${commonsImage(file, 1080)} 1080w" sizes="(max-width: 600px) 92vw, 560px" alt="${esc(shownName(name))}" decoding="async">
+      </a>
+      <figcaption>
+        <b>${esc(shownName(name))}</b>
+        <span>${esc(pick.gem ? t('The buried treasure of “{q}”', { q: t(pick.p.text) }) : t('One of the answers to “{q}”', { q: t(pick.p.text) }))}</span>
+        <small>${credit ? `${esc(credit)} · ` : ''}${esc(licence === 'CC0' ? 'CC0' : t('Public domain'))} · <a href="${commonsFile(file)}" target="_blank" rel="noopener">Wikimedia Commons</a></small>
+      </figcaption>
+    </figure>`;
+  const img = card.querySelector('img');
+  img.addEventListener('load', () => card.classList.add('developed'), { once: true });
+  img.addEventListener('error', () => card.remove(), { once: true });
+  card.hidden = false;
 }
 
 async function share() {

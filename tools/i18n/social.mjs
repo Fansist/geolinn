@@ -192,4 +192,9 @@ export const strings = [
   ['The rarer your answer, the more it scores.', 'Cuanto más rara tu respuesta, más puntos.', 'Quanto mais rara a resposta, mais pontos.', 'Plus ta réponse est rare, plus elle rapporte.', 'Je seltener deine Antwort, desto mehr Punkte.', 'Makin langka jawabanmu, makin besar poinnya.', 'Чем реже ваш ответ, тем больше очков.', 'Όσο πιο σπάνια η απάντησή σου, τόσο περισσότερους πόντους παίρνει.', 'आपका जवाब जितना दुर्लभ, उतने ज़्यादा अंक।', 'ככל שהתשובה נדירה יותר, היא שווה יותר נקודות.'],
   ['Common', 'Común', 'Comum', 'Courante', 'Häufig', 'Umum', 'Частый', 'Συνηθισμένη', 'आम', 'נפוצה'],
   ['Rare', 'Rara', 'Rara', 'Rare', 'Selten', 'Langka', 'Редкий', 'Σπάνια', 'दुर्लभ', 'נדירה'],
+  // Picture of the day (History daily results)
+  ['Picture of the day', 'Imagen del día', 'Imagem do dia', 'Image du jour', 'Bild des Tages', 'Gambar hari ini', 'Картина дня', 'Εικόνα της ημέρας', 'आज की तस्वीर', 'התמונה של היום'],
+  ['The buried treasure of “{q}”', 'El tesoro enterrado de «{q}»', 'O tesouro enterrado de “{q}”', 'Le trésor enfoui de « {q} »', 'Der vergrabene Schatz von „{q}“', 'Harta karun terpendam dari “{q}”', 'Зарытый клад вопроса «{q}»', 'Ο θαμμένος θησαυρός του «{q}»', '“{q}” का गड़ा हुआ ख़ज़ाना', 'האוצר הקבור של "{q}"'],
+  ['One of the answers to “{q}”', 'Una de las respuestas a «{q}»', 'Uma das respostas para “{q}”', 'Une des réponses à « {q} »', 'Eine der Antworten auf „{q}“', 'Salah satu jawaban untuk “{q}”', 'Один из ответов на «{q}»', 'Μία από τις απαντήσεις στο «{q}»', '“{q}” के जवाबों में से एक', 'אחת התשובות ל-"{q}"'],
+  ['Public domain', 'Dominio público', 'Domínio público', 'Domaine public', 'Gemeinfrei', 'Domain publik', 'Общественное достояние', 'Κοινό κτήμα', 'सार्वजनिक डोमेन', 'נחלת הכלל'],
 ];
