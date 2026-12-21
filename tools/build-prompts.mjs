@@ -789,7 +789,9 @@ const MAP_FAMILIES = new Set([
   const flagDir = path.join(root, 'img', 'flags');
   const byA2 = new Map(countries.map((c) => [c.a2, c]));
   const byA3 = new Map(countries.map((c) => [c.a3, c]));
-  const outlineOk = (c) => c.area >= 100000 && c.fame >= 75 && world.countries[c.a2];
+  // Outlines only for "a city in the country with this outline": naming the
+  // country from its shape is the Outline daily's game, with no rarity to it.
+  const outlineOk = (c, slugName) => slugName === 'city' && c.area >= 100000 && c.fame >= 75 && world.countries[c.a2];
   const PICTURES = [
     ['ci-country', (p) => byA2.get(p.rule.where?.country), 'city', 'a city in the country with this'],
     ['c-borders', (p) => byA3.get(p.rule.where?.borders), 'border', 'a country that borders the country with this'],
@@ -803,12 +805,21 @@ const MAP_FAMILIES = new Set([
         add('picture', `p-flag-${slugName}`, `pf-${p.id}`, `Name ${object} flag`, { ...p.rule },
           { hint: 'Work out the country from its flag first', min: p.min, since: PICTURE_FROM, base: p.cat, of: p.id, show: { flag: c.a2 } });
       }
-      if (outlineOk(c)) {
+      if (outlineOk(c, slugName)) {
         add('picture', `p-outline-${slugName}`, `po-${p.id}`, `Name ${object} outline`, { ...p.rule },
           { hint: 'Work out the country from its shape first', min: p.min, since: PICTURE_FROM, base: p.cat, of: p.id, show: { outline: c.a2 } });
       }
     }
   }
+}
+
+// The Outline daily names countries from their shape: any country the world
+// map draws. Its order is worked out in the browser (outlineDailyCodes).
+{
+  const world = read('world.json');
+  const codes = countries.filter((c) => world.countries[c.a2] && world.boxes[c.a2]).map((c) => c.a2).sort();
+  fs.writeFileSync(path.join(dataDir, 'outlines.json'), `${JSON.stringify({ codes })}\n`);
+  console.log(`outlines: ${codes.length} countries`);
 }
 
 // Lists of countries name only countries in the atlas (see tools/fold-countries.mjs).
@@ -878,6 +889,9 @@ const defined = new Map(prompts.map((p) => [p.id, p]));
 // Prompts that a check by hand found can't be answered reliably (too few real
 // answers, or the data can't tell them apart). Not asked from the day after tomorrow.
 const RETIRE = new Set([
+  // "A country that borders the country with this outline": outlines are now
+  // only for cities; naming the country is the Outline daily.
+  ...before.filter((b) => b.id.startsWith('po-c-border-')).map((b) => b.id),
   'c-lang2-afrikaans', // official only in South Africa
   'h-whs2-MK', 'h-whs2-BY', // too few inscribed sites once the rest are left out
   'h-anc2-CA', // mostly modern wrecks and islands

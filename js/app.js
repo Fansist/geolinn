@@ -4,6 +4,7 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
+  OUTLINE_FROM, outlineDailyCodes,
 } from './engine.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -17,7 +18,7 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
-import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml } from './where.js';
+import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, locatorHtml, zoomLocator } from './where.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
@@ -32,13 +33,13 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '26';
+const DATA_VERSION = '27';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
 const isMapPrompt = (p) => p?.cat === 'map';
 const roundTotal = (p) => ROUND_SECONDS + (isMapPrompt(p) ? MAP_EXTRA : 0);
-const ALL_CATS = Object.keys(CATEGORIES);
+const ALL_CATS = Object.keys(CATEGORIES).filter((c) => c !== 'outline');
 
 const CAT_ICONS = {
   countries: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
@@ -48,6 +49,7 @@ const CAT_ICONS = {
   history: '<path d="M3.5 20.5h17M5 17.5h14M6.5 17.5v-7M10.2 17.5v-7M13.8 17.5v-7M17.5 17.5v-7M4 10.5h16L12 4.5z"/>',
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/>',
   picture: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>',
+  outline: '<path d="M7 4.5 12 3l5.5 2.5 2 5.5-1.5 6-6 4-5.5-2.5L4 13z"/>',
 };
 
 const SUMMIT_SVG = '<svg class="summit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 20 7-12.5 3.6 6.2 2.4-3.7 6 10z"/><path d="M9.5 7.5V2.8l4 1.6-4 1.6"/></svg>';
@@ -117,6 +119,7 @@ function defaultStore() {
     // scores: day -> total; at: day -> when it was finished (to keep the first result across devices)
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    ostats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     free: { cats: [...ALL_CATS], known: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
     challenge: null, // a friend's challenge waiting to be played
@@ -147,10 +150,12 @@ function loadStore() {
       stats: { ...base.stats, ...saved.stats },
       hstats: { ...base.hstats, ...saved.hstats },
       tstats: { ...base.tstats, ...saved.tstats },
+      ostats: { ...base.ostats, ...saved.ostats },
       free: freeWithNewTopics(base.free, saved.free),
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
       tdaily: saved.tdaily || {},
+      odaily: saved.odaily || {},
       boardSent: saved.boardSent || {},
       syncFolded: saved.syncFolded || {},
       passport: normalizePassport(saved.passport),
@@ -163,7 +168,7 @@ function loadStore() {
 const store = loadStore();
 
 // Sync state (see "sync codes" below); declared early because save() uses it.
-const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'stats', 'hstats', 'tstats', 'passport'];
+const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'stats', 'hstats', 'tstats', 'ostats', 'passport'];
 const SYNC_DELAY = 15000;
 let syncTimer = null;
 let syncing = null;
@@ -410,12 +415,25 @@ async function ensureAtlas(list) {
 }
 
 async function loadData() {
+  const outlinesFile = fetch(new URL(`../data/outlines.json?v=${DATA_VERSION}`, import.meta.url))
+    .then((res) => (res.ok ? res.json() : { codes: [] }))
+    .catch(() => ({ codes: [] }));
   const [countries, states, physical, promptList] = await Promise.all(CORE_FILES.map((f) => fetchData(f)));
-  void countries; void states; void physical;
+  void states; void physical;
   prompts = promptList;
   byId = new Map(prompts.map((p) => [p.id, p]));
+  // The Outline daily's questions: one per country, kept out of the prompt list
+  // (they have one answer each, so no rarity and no Free roam).
+  outlineCodes = (await outlinesFile).codes || [];
+  const a3Of = new Map(countries.map((c) => [c.a2, c.a3]));
+  for (const a2 of outlineCodes) {
+    if (!a3Of.has(a2)) continue;
+    byId.set(`o-${a2}`, { id: `o-${a2}`, cat: 'outline', family: 'outline', text: 'Name this country', hint: '', n: 1,
+      rule: { kinds: ['country'], where: { in: [a3Of.get(a2)] } }, show: { outline: a2 } });
+  }
   buildFrom(new Set());
 }
+let outlineCodes = [];
 
 /** Fetch the rest in the background, one file at a time, once the page is up. */
 function prefetchRest() {
@@ -461,10 +479,20 @@ const DAILIES = {
     stats: 'tstats', pick: (day) => themeDailyPrompts(prompts, day), num: themeDayNumber,
     short: 'Themed', title: 'Themed expedition', share: 'Geolinn Themed', board: 'themed', label: 'Themed daily',
   },
+  odaily: {
+    stats: 'ostats', pick: (day) => outlineDailyCodes(outlineCodes, day).map((a2) => byId.get(`o-${a2}`)).filter(Boolean),
+    num: (day) => day - OUTLINE_FROM + 1,
+    short: 'Outlines', title: 'Outline daily', share: 'Geolinn Outlines', board: 'outline', label: 'Outline daily',
+  },
 };
+const isOutline = (p) => p?.cat === 'outline';
+const OUTLINE_CARD_SVG = `
+  <svg class="outline-emblem" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M18 12 31 8l15 7 5 15-4 16-16 10-15-7-6-15z" fill="currentColor" opacity=".12" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round"/>
+  </svg>`;
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
 /** A daily's last question from SUMMIT_FROM: its hardest, and it counts double. */
-const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
+const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && g.mode !== 'odaily' && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
 const dailyNum = (g = game) => DAILIES[g.mode].num(g.day);
 
 function dailyIds(day, mode = 'daily') {
@@ -715,6 +743,7 @@ function dailyCardHtml(mode) {
   const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.extended || saved.timeLeft < ROUND_SECONDS);
   const hist = mode === 'hdaily';
   const themed = mode === 'tdaily';
+  const outlines = mode === 'odaily';
   const theme = themed ? themeDailyLabel(day) : null;
   const stops = ids.map((id) => byId.get(id))
     .map((p) => `<span class="stop">${esc(hist && p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
@@ -735,21 +764,22 @@ function dailyCardHtml(mode) {
       <p class="meta">${hist
         ? 'Seven history prompts: famous people, lost lands, historic places, battles, wars and events.'
         : themed ? 'Seven questions on the same theme, thirty seconds each.'
+        : outlines ? 'Seven countries to name from their outline alone. The faster you name one, the more it scores.'
         : 'Seven prompts, thirty seconds each. The same route for every explorer today.'}</p>
-      ${themed ? '' : `<div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>`}
+      ${themed || outlines ? '' : `<div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>`}
       <div class="daily-actions">
-        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : themed ? 'Play themed daily' : 'Set out'}</button>
-        ${(hist || themed) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b>${freezeHtml(mode)}</span>` : ''}
+        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : themed ? 'Play themed daily' : outlines ? 'Name the outlines' : 'Set out'}</button>
+        ${(hist || themed || outlines) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b>${freezeHtml(mode)}</span>` : ''}
       </div>`;
   }
   return `
-    <article class="card daily-card ${hist ? 'history-card' : themed ? 'themed-card' : ''}">
-      ${hist ? COLUMN_SVG : ''}
+    <article class="card daily-card ${hist ? 'history-card' : themed ? 'themed-card' : outlines ? 'outline-card' : ''}">
+      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : ''}
       <div class="daily-top">
         <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
         <span class="eyebrow">${hist ? 'Every day' : esc(date)}</span>
       </div>
-      <h2>${themed ? esc(theme) : done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
+      <h2>${themed ? esc(theme) : outlines ? (done ? 'Outlines complete' : 'Name the shape') : done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
       ${body}
     </article>`;
 }
@@ -778,6 +808,7 @@ function renderHome() {
       ${dailyCardHtml('daily')}
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
       ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
+      ${DAILIES.odaily.pick(day).length ? dailyCardHtml('odaily') : ''}
 
       ${yesterdayCardHtml()}
 
@@ -1252,6 +1283,7 @@ function readGroupLink() {
 function yesterdayGames() {
   const y = dayNumber() - 1;
   return Object.keys(DAILIES)
+    .filter((mode) => mode !== 'odaily') // no rarity to look back on
     .map((mode) => [mode, store[mode][y]])
     .filter(([, g]) => g?.ids?.length && g.idx >= g.ids.length && g.results?.length);
 }
@@ -1433,7 +1465,8 @@ function freezeHtml(mode = 'daily') {
 
 // ---------------------------------------------------------- explorer rank
 
-const myKm = () => lifetimeKm(...Object.values(DAILIES).map((d) => store[d.stats].scores));
+// Expeditions only: the Outline daily scores names, not distance.
+const myKm = () => lifetimeKm(...Object.entries(DAILIES).filter(([m]) => m !== 'odaily').map(([, d]) => store[d.stats].scores));
 
 function rankLineHtml() {
   const km = myKm();
@@ -1512,9 +1545,13 @@ function legsHtml(withCurrent = true) {
 const pointsSoFar = (upto = game.results.length) => sum(game.results.slice(0, upto).map((r) => r.points));
 
 function hudHtml(km, score, label) {
+  // The Outline daily scores names, not distance: it shows how many are named.
+  const named = game?.mode === 'odaily' ? game.results.filter((r) => r.answer).length : null;
   return `
     <div class="hud" id="hud">
-      <div class="hud-km"><b id="hud-km">${fmtKm(km)}</b><span id="hud-region">${esc(regionAt(km).name)}</span></div>
+      ${named != null
+    ? `<div class="hud-km"><b id="hud-named">${fmt(named)}</b><span>${esc(t('named'))}</span></div>`
+    : `<div class="hud-km"><b id="hud-km">${fmtKm(km)}</b><span id="hud-region">${esc(regionAt(km).name)}</span></div>`}
       <div class="hud-mid">
         <span class="eyebrow">${label}</span>
         <div class="legs" aria-hidden="true">${legsHtml()}</div>
@@ -1568,7 +1605,7 @@ function renderPlay(keepScroll = false) {
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
           ${isSummit() ? `<span class="summit-tag">${SUMMIT_SVG}Summit · counts double</span>` : ''}
-          <span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>
+          ${isOutline(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
         </div>
         <h1 class="prompt-text">${esc(p.text)}</h1>
         ${p.hint ? `<p class="prompt-hint">${esc(p.hint)}</p>` : ''}
@@ -1822,11 +1859,13 @@ function onGuess(raw) {
     return;
   }
   if (m.status === 'empty') return;
-  if (m.status === 'wrong' || m.status === 'unknown') submitRejected(p, guess);
+  if ((m.status === 'wrong' || m.status === 'unknown') && !isOutline(p)) submitRejected(p, guess);
   game.guesses.push(guess);
   persist();
   let msg;
-  if (m.status === 'wrong') {
+  if (isOutline(p) && m.status === 'wrong') {
+    msg = t('Not {name}. Try again.', { name: shown(m.e) });
+  } else if (m.status === 'wrong') {
     const name = shown(m.e);
     // English puts an article before the description; translations don't need one.
     const what = lang === 'en' ? withArticle(describe(atlas, m.e)) : describeShown(m.e, ', ');
@@ -1853,9 +1892,14 @@ function onGuess(raw) {
 function endRound(m, how, typed = '') {
   if (!liveRound) return;
   liveRound = false;
+  const leftMs = roundDeadline != null ? Math.max(0, roundDeadline - performance.now()) : game.timeLeft * 1000;
   stopTimer();
   dropMap();
   const p = byId.get(game.ids[game.idx]);
+  if (isOutline(p)) {
+    endOutlineRound(p, m, how, typed, leftMs);
+    return;
+  }
   const rule = ruleFor(p);
   // Scored against everyone who answered before you; then your answer joins the count.
   const groups = liveGroups(p);
@@ -1888,6 +1932,110 @@ function endRound(m, how, typed = '') {
   if (game.mode === 'otd') recordOnThisDay(result);
   persist();
   renderReveal(result, p, groups);
+}
+
+// --------------------------------------------------------- outline daily
+
+/** An outline named: 50 points for the name, up to 50 more for speed. */
+function endOutlineRound(p, m, how, typed, leftMs) {
+  const total = ROUND_SECONDS * 1000;
+  const result = m
+    ? { id: p.id, answer: m.e.name, typed, tier: 'found', guesses: game.guesses.length,
+        points: 50 + Math.round(50 * Math.min(1, leftMs / total)), secs: Math.round((total - leftMs) / 100) / 10 }
+    : { id: p.id, answer: null, how, points: 0, tier: 'lost', guesses: game.guesses.length };
+  if (game.guesses.length) result.tried = game.guesses.slice(-5);
+  game.results.push(result);
+  game.idx += 1;
+  game.guesses = [];
+  game.timeLeft = ROUND_SECONDS;
+  delete game.extended;
+  if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
+  persist();
+  renderOutlineReveal(result, p);
+}
+
+function renderOutlineReveal(result, p) {
+  const last = game.idx >= game.ids.length;
+  const c = pictureCountry(p);
+  const name = c ? shown(c) : p.show.outline;
+  const total = pointsSoFar();
+  const line = result.answer
+    ? t('Named in {secs} seconds: {points} points.', { secs: fmtNum(result.secs), points: fmt(result.points) })
+    : result.how === 'time' ? t('Time ran out. It was this one.') : t('You gave up on this one. It was this one.');
+  $('#round').innerHTML = `
+    <div class="reveal outline-reveal" data-tier="${result.answer ? 'found' : 'lost'}">
+      <p class="sr-only" aria-live="polite" id="sr-result">${esc(name)}. ${esc(line)}</p>
+      <div class="result-head">
+        <div class="result-text">
+          <h3>${tierIcon(result.answer ? 'found' : 'lost', 'tinted')} ${esc(name)}</h3>
+          <p class="desc">${esc(line)}</p>
+        </div>
+        <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Next outline'} →</button>
+      </div>
+      ${c ? `<figure class="outline-locator">${locatorHtml(c.a2)}<figcaption>${esc(t('Where it is'))}</figcaption></figure>` : ''}
+    </div>`;
+  setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
+  const scoreEl = $('#hud-score');
+  if (scoreEl) countUp(scoreEl, total, total - result.points);
+  const namedEl = $('#hud-named');
+  if (namedEl) namedEl.textContent = fmt(game.results.filter((r) => r.answer).length);
+  if (result.answer) {
+    sfx.land(result.points >= 85 ? 'remote' : 'scenic');
+    // A quick name gets a burst.
+    if (!reducedMotion() && result.points >= 85) confetti(result.points >= 95 ? 46 : 24);
+  } else sfx.wrong();
+  revealAt = performance.now();
+  document.activeElement?.blur?.();
+  $('[data-action="next"]')?.focus({ preventScroll: true });
+}
+
+function renderOutlineSummary() {
+  stopTimer();
+  journey = null;
+  const total = sum(game.results.map((r) => r.points));
+  const found = game.results.filter((r) => r.answer).length;
+  const rows = game.results.map((r, i) => {
+    const p = byId.get(r.id);
+    const c = pictureCountry(p);
+    return `
+      <li data-tier="${r.answer ? 'found' : 'lost'}" style="--d:${i}">
+        <div class="log-row outline-row">
+          ${pictureHtml(p, true)}
+          <div>
+            <div class="q">${esc(c ? shown(c) : '')}</div>
+            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(t('{secs} s', { secs: fmtNum(r.secs) })) : r.how === 'time' ? 'Out of time' : 'Gave up'}</div>
+          </div>
+          <span class="pts">${r.points}</span>
+        </div>
+      </li>`;
+  }).join('');
+  const today = dayNumber();
+  const other = Object.keys(DAILIES).find((mode) => mode !== 'odaily' && DAILIES[mode].pick(today).length && !(store[mode][today]?.idx >= DAILIES[mode].pick(today).length));
+  app.innerHTML = `
+    <section class="screen summary outline-summary">
+      <article class="card summary-head">
+        <span class="eyebrow">${esc(DAILIES.odaily.title)} #${dailyNum()}</span>
+        <div class="total"><span id="total">${total}</span><small> / ${game.ids.length * 100}</small></div>
+        <div class="sum-km">${esc(t('Named {found} of {n}', { found: fmt(found), n: fmt(game.ids.length) }))}</div>
+        <div class="squares" aria-label="Your outlines">${game.results.map((r) => `<span>${tierIcon(r.answer ? 'found' : 'lost', 'tinted')}</span>`).join('')}</div>
+        <div class="summary-actions">
+          <button class="btn btn-primary" data-action="share">Share result</button>
+          <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
+          ${other ? `<button class="btn btn-ghost" data-action="${other}">${DAILIES[other].label}</button>` : '<button class="btn btn-ghost" data-action="free">Free roam</button>'}
+        </div>
+        <button class="btn-link" data-action="home" style="margin-top:10px">Back to the start</button>
+      </article>
+      ${vsCardHtml()}
+      ${boardCardHtml()}
+      <article class="card log-card">
+        <div class="log-head"><h3>Today's outlines</h3></div>
+        <ol class="log">${rows}</ol>
+      </article>
+      <p class="next-up">Next outlines in <b data-countdown>${untilMidnight()}</b></p>
+    </section>`;
+  startCountdown();
+  loadBoard();
+  $('[data-action="share"]').focus({ preventScroll: true });
 }
 
 // -------------------------------------------------------------- passport
@@ -2240,6 +2388,10 @@ function next() {
 
 function shareText() {
   const total = sum(game.results.map((r) => r.points));
+  if (game.mode === 'odaily') {
+    const found = game.results.filter((r) => r.answer).length;
+    return `${t(DAILIES.odaily.share)} #${dailyNum()}: ${t(`${total} pts`)}\n${t('Named {found} of {n}', { found, n: game.ids.length })}\n${siteUrl()}`;
+  }
   const km = total * KM_PER_POINT;
   const route = game.results.map((r) => r.points).join(' · ');
   const gems = game.results.filter((r) => tierOfResult(r).id === 'gem').length;
@@ -2287,6 +2439,10 @@ function logChartHtml(results) {
 }
 
 function renderSummary(fromPlay = false) {
+  if (game.mode === 'odaily') {
+    renderOutlineSummary();
+    return;
+  }
   stopTimer();
   journey = null;
   const total = sum(game.results.map((r) => r.points));
@@ -3189,6 +3345,7 @@ document.addEventListener('click', (ev) => {
       break;
     case 'hdaily':
     case 'tdaily':
+    case 'odaily':
       startDaily(action).catch(loadFailed);
       break;
     case 'challenge':

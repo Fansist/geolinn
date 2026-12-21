@@ -12,6 +12,10 @@ const svg = (viewBox, body, cls = '', extra = '') =>
 // ----------------------------------------------------------------- tier icons
 // 24 x 24, 1.6 px outlines.
 const TIER_PATHS = {
+  // The Outline daily: a country named from its shape.
+  found: `
+    <path d="M7 4.5 12 3l5.5 2.5 2 5.5-1.5 6-6 4-5.5-2.5L4 13z" fill="currentColor" opacity=".22"/>
+    <path d="m8 12.2 3 3 5.5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   lost: `
     <circle cx="16.5" cy="8" r="3.4" fill="currentColor" opacity=".35"/>
     <path d="M3.5 10.5h12.5M6.5 14.5h14M3 18.5h11.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,

@@ -19,6 +19,7 @@ export const CATEGORIES = {
   history: { label: 'History' },
   map: { label: 'Map' },
   picture: { label: 'Pictures' },
+  outline: { label: 'Outlines' }, // the Outline daily's only: not a Free roam topic
 };
 
 /**
@@ -42,6 +43,26 @@ export const PICTURE_FROM = 9; // Wednesday, 23 December 2026
  * (the one whose best-known answer is least famous) and counts double.
  */
 export const SUMMIT_FROM = 9; // Wednesday, 23 December 2026
+
+/**
+ * The Outline daily: seven countries a day to name from their outline, the
+ * same for everyone. `codes` is data/outlines.json. Countries come round in
+ * shuffled passes, so none repeats until every one has been shown.
+ */
+export const OUTLINE_FROM = 7; // Monday, 21 December 2026
+export const OUTLINES_PER_DAY = 7;
+export function outlineDailyCodes(codes, day) {
+  if (day < OUTLINE_FROM || !codes?.length) return [];
+  const sorted = [...codes].sort();
+  const pass = (k) => shuffle(sorted, rng(hash(`geolinn:outline:${k}`)));
+  const start = (day - OUTLINE_FROM) * OUTLINES_PER_DAY;
+  const out = [];
+  for (let i = start; out.length < OUTLINES_PER_DAY && i < start + sorted.length; i++) {
+    const code = pass(Math.floor(i / sorted.length))[i % sorted.length];
+    if (!out.includes(code)) out.push(code);
+  }
+  return out;
+}
 const ease = (p) => p.best ?? p.top ?? 100;
 function summitLast(list, day) {
   if (day < SUMMIT_FROM || list.length < 2) return list;

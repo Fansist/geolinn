@@ -35,7 +35,51 @@ export function outlineHtml(a2) {
   if (!d || !b) return '';
   const pad = Math.max(b[2] - b[0], b[3] - b[1]) * 0.08;
   const vb = [b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad].map((v) => v.toFixed(1)).join(' ');
-  return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}"/></svg>`;
+  // The line is sized to the map, not the screen, so it can draw itself in (pathLength).
+  const sw = (Math.max(b[2] - b[0], b[3] - b[1]) * 0.014).toFixed(3);
+  return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
+}
+
+/** The world map, ready to zoom in on one country (see zoomLocator). */
+export function locatorHtml(a2) {
+  const hit = world?.countries[a2];
+  const b = world?.boxes[a2];
+  if (!hit || !b) return '';
+  const land = Object.entries(world.countries).filter(([c]) => c !== a2).map(([, d]) => d).join('');
+  const [cx, cy] = world.centers[a2] || [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  // Zoom to a view about three times the country's size, at least a region's worth, 2:1.
+  const size = Math.max(b[2] - b[0], (b[3] - b[1]) * 2, 70) * 3;
+  const w = Math.min(world.w, size);
+  const h = w / 2;
+  const x = Math.min(Math.max(0, cx - w / 2), world.w - w);
+  const y = Math.min(Math.max(0, cy - h / 2), world.h - h);
+  const r = Math.max(b[2] - b[0], b[3] - b[1]) * 0.6 + 2;
+  return `<svg class="locator" viewBox="0 0 ${world.w} ${world.h}" data-zoom="${[x, y, w, h].map((v) => v.toFixed(1)).join(' ')}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path class="loc-land" d="${land}"/>
+    <path class="loc-hit" d="${hit}"/>
+    <circle class="loc-ping" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"/>
+  </svg>`;
+}
+
+/** Glide a locator map from the whole world to its country. */
+export function zoomLocator(svg, ms = 1200) {
+  if (!svg?.dataset.zoom) return;
+  const to = svg.dataset.zoom.split(' ').map(Number);
+  const from = svg.getAttribute('viewBox').split(' ').map(Number);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    svg.setAttribute('viewBox', to.join(' '));
+    return;
+  }
+  const start = performance.now();
+  const ease = (k) => 1 - Math.pow(1 - k, 3);
+  const step = (now) => {
+    if (!svg.isConnected) return;
+    const k = Math.min(1, Math.max(0, (now - start) / ms));
+    svg.setAttribute('viewBox', from.map((v, i) => (v + (to[i] - v) * ease(k)).toFixed(2)).join(' '));
+    if (k < 1) requestAnimationFrame(step);
+    else svg.classList.add('zoomed');
+  };
+  requestAnimationFrame(step);
 }
 /** The loaded world outlines (data/world.json), or null. */
 export const worldData = () => world;

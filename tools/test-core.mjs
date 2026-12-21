@@ -1102,6 +1102,30 @@ if (hasHistory && hasEvents) {
     }
   }
 }
+// The Outline daily: seven different countries a day, none repeated until all have come up.
+{
+  console.log('outline daily');
+  const { outlineDailyCodes, OUTLINE_FROM } = await import('../js/engine.js');
+  const world = JSON.parse(fs.readFileSync(path.join(root, 'data', 'world.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(root, 'data', 'outlines.json'), 'utf8')).codes;
+  assert.ok(codes.length > 150, `only ${codes.length} outline countries`);
+  for (const a2 of codes) {
+    assert.ok(world.countries[a2] && world.boxes[a2], `${a2}: no outline`);
+    assert.equal(atlas.countryBy2.get(a2)?.kind, 'country', `${a2}: not a country`);
+  }
+  const days = Math.floor(codes.length / 7);
+  const seen = new Set();
+  for (let d = OUTLINE_FROM; d < OUTLINE_FROM + days; d++) {
+    const today = outlineDailyCodes(codes, d);
+    assert.equal(today.length, 7, `day ${d}: ${today.length} outlines`);
+    for (const a2 of today) {
+      assert.ok(!seen.has(a2), `day ${d}: ${a2} again`);
+      seen.add(a2);
+    }
+  }
+  assert.equal(outlineDailyCodes(codes, OUTLINE_FROM + days + 3).length, 7);
+  assert.deepEqual(outlineDailyCodes(codes, 9), outlineDailyCodes([...codes].reverse(), 9), 'order depends on the file order');
+}
 
 // Merging progress between two devices (account sync).
 {

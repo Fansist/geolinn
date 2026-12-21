@@ -3,7 +3,7 @@
 // No server is involved. Links come from other people, so decoding checks
 // every field and anything that doesn't fit is rejected.
 
-const MODES = new Set(['daily', 'hdaily', 'tdaily', 'free', 'challenge']);
+const MODES = new Set(['daily', 'hdaily', 'tdaily', 'odaily', 'free', 'challenge']);
 const MAX_PROMPTS = 7;
 const MAX_ANSWER = 80;
 const MAX_NAME = 24;

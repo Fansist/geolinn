@@ -72,7 +72,11 @@ export function tierFor(beaten, e = null, share = 0) {
 }
 
 /** Find a tier from a stored result (older saves only have points). */
+/** An Outline daily answer: right or not, no rarity. */
+export const FOUND = { id: 'found', name: 'Found it', points: 100, color: 'sea' };
+
 export function tierOfResult(r) {
+  if (r?.tier === 'found') return FOUND;
   if (r?.tier && TIER_BY_ID[r.tier]) return TIER_BY_ID[r.tier];
   const pts = r?.points || 0;
   if (!pts) return TIER_BY_ID.lost;

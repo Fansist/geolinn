@@ -1589,6 +1589,7 @@ dialog::backdrop {
    ===================================================================== */
 
 [data-tier='lost'] { --c: var(--t0); }
+[data-tier='found'] { --c: var(--sea); }
 [data-tier='path'] { --c: var(--t1); }
 [data-tier='trap'] { --c: var(--tt); }
 [data-tier='trod'] { --c: var(--t2); }
@@ -6314,9 +6315,8 @@ button.friends-card:active {
   fill: var(--sea);
   fill-opacity: 0.22;
   stroke: var(--sea);
-  stroke-width: 1.6;
   stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
 }
 
 .pic.small {
@@ -6374,4 +6374,161 @@ button.friends-card:active {
   align-items: center;
   gap: 8px;
   font-weight: 700;
+}
+
+/* ------------------------------------------------- pictures: animation */
+
+/* An outline draws itself in, then fills. */
+.pic:not(.small) .pic-shape path {
+  fill-opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: pic-draw 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.15s forwards, pic-fill 0.6s ease 1.05s forwards;
+}
+
+@keyframes pic-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pic-fill {
+  to { fill-opacity: 0.22; }
+}
+
+/* A flag is raised: it pops up, then settles with a small sway. */
+.pic:not(.small).pic-flag img {
+  transform-origin: left center;
+  animation: flag-raise 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both, flag-sway 3.2s ease-in-out 0.6s infinite;
+}
+
+@keyframes flag-raise {
+  from { opacity: 0; transform: translateY(14px) scale(0.86); }
+}
+
+@keyframes flag-sway {
+  0%, 100% { transform: perspective(500px) rotateY(0deg) skewY(0deg); }
+  50% { transform: perspective(500px) rotateY(-7deg) skewY(-1deg); }
+}
+
+/* ------------------------------------------------------- outline daily */
+
+.outline-emblem {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  width: 96px;
+  height: 96px;
+  color: var(--sea);
+  opacity: 0.5;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.outline-card .outline-emblem path {
+  stroke-dashoffset: 0;
+  animation: emblem-march 12s linear infinite;
+}
+
+@keyframes emblem-march {
+  to { stroke-dashoffset: -140; }
+}
+
+.outline-reveal h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: name-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.outline-reveal h3 .ticon {
+  width: 28px;
+  height: 28px;
+}
+
+@keyframes name-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+
+.outline-locator {
+  margin: 14px 0 4px;
+}
+
+.outline-locator figcaption {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.locator {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  height: auto;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sea) 16%, var(--paper));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.locator .loc-land {
+  fill: var(--paper);
+  stroke: color-mix(in srgb, var(--ink) 25%, transparent);
+  stroke-width: 0.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.locator .loc-hit {
+  fill: var(--accent);
+  stroke: color-mix(in srgb, var(--accent) 60%, #000);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  animation: hit-glow 1.8s ease-in-out 1.2s infinite;
+}
+
+.outline-reveal[data-tier='found'] .loc-hit {
+  fill: var(--sea);
+  stroke: color-mix(in srgb, var(--sea) 60%, #000);
+}
+
+@keyframes hit-glow {
+  50% { fill-opacity: 0.6; }
+}
+
+.locator .loc-ping {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.locator.zoomed .loc-ping {
+  animation: loc-ping 1.6s ease-out infinite;
+}
+
+@keyframes loc-ping {
+  from { opacity: 0.9; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.6); }
+}
+
+.outline-summary .log li {
+  animation: row-in 0.4s ease both;
+  animation-delay: calc(var(--d, 0) * 70ms + 150ms);
+}
+
+@keyframes row-in {
+  from { opacity: 0; transform: translateX(-10px); }
+}
+
+.outline-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pic .pic-shape path { animation: none; stroke-dasharray: none; fill-opacity: 0.22; }
+  .pic-flag img, .outline-emblem path, .outline-reveal h3, .outline-summary .log li, .locator .loc-hit, .locator.zoomed .loc-ping { animation: none; }
 }
