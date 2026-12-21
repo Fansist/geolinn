@@ -928,6 +928,16 @@ if (hasHistory && hasEvents) {
   checkIn(de, 'de', 'c-cont-EU', 'Oesterreich', 'correct', 'Austria');
   checkIn(de, 'de', 'n-river-any', 'Donau', 'correct', 'Danube');
 
+  // France's overseas neighbours are accepted under their local names too.
+  for (const code of ['de', 'el', 'es', 'fr', 'he', 'hi', 'id', 'pt', 'ru']) {
+    const a = code === 'de' ? de : atlasIn(code);
+    for (const cc of ['BR', 'SR', 'NL']) {
+      const c = a.countryBy2.get(cc);
+      // No local name means the name is spelt the same (Suriname in German).
+      checkIn(a, code, 'c-border-FRA', c.local || c.name, 'correct', c.name);
+    }
+  }
+
   // Cases from the December 2026 translation test.
   const el = atlasIn('el');
   checkIn(el, 'el', 'c-cont-SA', 'Εκουαδόρ', 'correct', 'Ecuador');
@@ -1001,6 +1011,25 @@ if (hasHistory && hasEvents) {
   const golan = atlas.entities.find((e) => e.name === 'Golan Heights');
   assert.equal(golan.kind, 'range');
   assert.deepEqual(golan.ccs, ['IL', 'SY']);
+}
+
+// France's overseas land borders: Brazil and Suriname in French Guiana, the
+// Netherlands on Saint Martin (from the weekly rejected-guesses report).
+{
+  console.log('France overseas borders');
+  for (const [guess, name] of [['Brazil', 'Brazil'], ['Suriname', 'Suriname'], ['Netherlands', 'Netherlands'], ['Holland', 'Netherlands']]) {
+    check('c-border-FRA', guess, 'correct', name);
+    check('m-c-border-FRA', guess, 'correct', name);
+  }
+  check('c-border-FRA', 'Spain', 'correct', 'Spain');
+  check('c-border-FRA', 'Guyana', 'wrong', 'Guyana');
+  check('c-border-FRA', 'United Kingdom', 'wrong', 'United Kingdom');
+  check('c-border-BRA', 'France', 'correct', 'France');
+  const countries = read('countries.json');
+  const by3 = new Map(countries.map((c) => [c.a3, c]));
+  for (const [a, b] of [['FRA', 'BRA'], ['FRA', 'SUR'], ['FRA', 'NLD']]) {
+    assert.ok(by3.get(a).borders.includes(b) && by3.get(b).borders.includes(a), `${a} and ${b} don't border both ways`);
+  }
 }
 
 // Fixes from the December 2026 translation test report's data list.
