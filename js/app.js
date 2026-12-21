@@ -34,7 +34,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '29';
+const DATA_VERSION = '30';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -53,6 +53,12 @@ const CAT_ICONS = {
   outline: '<path d="M7 4.5 12 3l5.5 2.5 2 5.5-1.5 6-6 4-5.5-2.5L4 13z"/>',
 };
 
+// Free roam's hot streak (switched off on the home screen's Free roam card).
+const HOT_MIN = 75; // Remote or rarer
+const HOT_RUN = 3;
+const HOT_BONUS = 25;
+const hotOn = () => store.free.hot !== false;
+const FLAME_SVG = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c1 3.2 4.8 5.6 4.8 10.3a4.8 4.8 0 0 1-9.6 0c0-2.3 1-3.8 2.3-5 .2 1.8 1 2.9 2 3.3-.3-3.2.2-6 .5-8.6z"/><path d="M12 21c-1.6 0-2.6-1.2-2.6-2.7 0-1.6 1.3-2.4 2.6-4 1.3 1.6 2.6 2.4 2.6 4 0 1.5-1 2.7-2.6 2.7z" class="core"/></svg>';
 const SUMMIT_SVG = '<svg class="summit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 20 7-12.5 3.6 6.2 2.4-3.7 6 10z"/><path d="M9.5 7.5V2.8l4 1.6-4 1.6"/></svg>';
 
 /** A picture question's flag or outline, which stands in for the country's name. */
@@ -837,6 +843,7 @@ function renderHome() {
       <article class="card free-card">
         <p>Seven random prompts from the topics you pick. Doesn't affect your logbook.</p>
         <div class="chips" role="group" aria-label="Topics">${chips}</div>
+        <label class="switch-row"><input type="checkbox" id="hot-toggle" ${hotOn() ? 'checked' : ''}><span class="switch" aria-hidden="true"></span><span>${FLAME_SVG}Hot streaks: three rare answers in a row earn bonus points</span></label>
         <button class="btn btn-accent" data-action="free" ${store.free.cats.length ? '' : 'disabled'}>Wander off</button>
       </article>
 
@@ -1612,6 +1619,7 @@ function renderPlay(keepScroll = false) {
         <div class="prompt-meta">
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
           ${isSummit() ? `<span class="summit-tag">${SUMMIT_SVG}Summit · counts double</span>` : ''}
+          ${game.mode === 'free' && hotOn() && game.hot >= HOT_RUN - 1 ? `<span class="hot-tag">${FLAME_SVG}${esc(game.hot >= HOT_RUN ? t('Hot streak ×{n}', { n: game.hot }) : t('One more rare answer for a hot streak'))}</span>` : ''}
           ${isOutline(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
         </div>
         <h1 class="prompt-text">${esc(p.text)}</h1>
@@ -1920,11 +1928,20 @@ function endRound(m, how, typed = '') {
       ...(isSummit() ? { summit: true } : {}),
       players: s.players, said: s.said,
     };
+    // Free roam's hot streak: from the third rare answer in a row, each one earns a bonus.
+    if (game.mode === 'free' && hotOn()) {
+      game.hot = s.points >= HOT_MIN ? (game.hot || 0) + 1 : 0;
+      if (game.hot >= HOT_RUN) {
+        result.hot = game.hot;
+        result.points += HOT_BONUS;
+      }
+    }
     submitAnswer(p.id, m.e.k);
     recordPerf(store.passport, { cat: p.cat, region: regionOf(p, m.e), points: s.points });
     stampAnswer(m.e, p, s.tier);
     if (s.tier === 'gem' && game.mode !== 'practice') collectCard(m.e, p);
   } else {
+    if (game.mode === 'free') game.hot = 0;
     result = { id: p.id, answer: null, how, points: 0, tier: 'lost', share: 0, guesses: game.guesses.length };
     recordPerf(store.passport, { cat: p.cat, region: regionOf(p, null), points: 0 });
     save();
@@ -2382,6 +2399,7 @@ function renderReveal(result, p, groups) {
         ? t(result.said === 1 ? '1 other player said {answer} too.' : '{n} other players said {answer} too.', { n: fmt(result.said), answer: esc(answer) })
         : t('Nobody else has said {answer} yet.', { answer: esc(answer) })}</p>` : ''}
       ${tier.id === 'trap' ? `<p class="share trap-note">${tierIcon('trap', 'tinted')} A famous “hidden gem”: lots of players reach for this one, so it scores as a tourist trap.</p>` : ''}
+      ${result.hot ? `<p class="share hot-note">${FLAME_SVG}<span>${esc(t('Hot streak ×{n}: +{bonus} bonus points.', { n: result.hot, bonus: HOT_BONUS }))}</span></p>` : ''}
       ${result.summit && result.points ? `<p class="share summit-note">${SUMMIT_SVG}<span>${esc(t('Summit: {points} points, doubled from {base}.', { points: fmt(result.points), base: fmt(result.points / 2) }))}</span></p>` : ''}`;
   } else {
     text = `
@@ -3427,6 +3445,13 @@ async function deleteSynced() {
 }
 
 // ---------------------------------------------------------------- events
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'hot-toggle') {
+    store.free.hot = ev.target.checked;
+    save();
+  }
+});
 
 document.addEventListener('click', (ev) => {
   const chip = ev.target.closest('[data-cat]');

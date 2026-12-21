@@ -6784,3 +6784,125 @@ button.friends-card:active {
 
 .review-status.ok { color: var(--sea); font-weight: 700; }
 .review-status.no { color: var(--accent); font-weight: 700; }
+
+/* ------------------------------------------------------------ hot streak */
+
+.flame {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: #e4572e;
+}
+
+.flame .core {
+  fill: #ffc145;
+}
+
+.hot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #e4572e 14%, var(--paper));
+  color: #b5381a;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.hot-tag .flame,
+.hot-note .flame {
+  transform-origin: 50% 90%;
+  animation: flicker 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes flicker {
+  0% { transform: scale(1, 1) rotate(-3deg); }
+  50% { transform: scale(0.94, 1.08) rotate(2deg); }
+  100% { transform: scale(1.04, 0.96) rotate(-1deg); }
+}
+
+.hot-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: #b5381a;
+  animation: name-in 0.4s ease both;
+}
+
+.hot-note .flame {
+  width: 22px;
+  height: 22px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 14px;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.switch-row > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.switch-row input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.2s;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.switch-row input:checked + .switch {
+  background: #e4572e;
+}
+
+.switch-row input:checked + .switch::after {
+  transform: translateX(16px);
+}
+
+[dir='rtl'] .switch-row input:checked + .switch::after {
+  transform: translateX(-16px);
+}
+
+[dir='rtl'] .switch::after {
+  left: auto;
+  right: 3px;
+}
+
+.switch-row input:focus-visible + .switch {
+  outline: 2px solid var(--sea);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hot-tag .flame, .hot-note .flame { animation: none; }
+}
