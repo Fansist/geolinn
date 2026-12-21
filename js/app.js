@@ -13,7 +13,8 @@ import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId,
-  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim } from './crowd.js';
+  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim,
+  groupWeek, publishProfile, viewProfile, unpublishProfile } from './crowd.js';
 import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
@@ -34,7 +35,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '30';
+const DATA_VERSION = '31';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -818,6 +819,7 @@ function renderHome() {
       </div>
 
       ${challengeCardHtml()}
+      ${recapCardHtml()}
       ${dailyCardHtml('daily')}
       ${hasHistory ? dailyCardHtml('hdaily') : ''}
       ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
@@ -861,6 +863,7 @@ function renderHome() {
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
   fillOnThisDay();
+  fillRecapGroups();
   refreshGroups();
 }
 
@@ -1128,6 +1131,7 @@ function groupsHtml() {
     }
     return `
       <p class="group-title"><b>${esc(g.name)}</b> <span>${plural(g.members, 'explorer')}</span></p>
+      ${groupGoalHtml(u.week)}
       ${tabs}
       ${list}
       ${err}
@@ -1181,8 +1185,10 @@ function openGroups(patch = {}) {
 async function loadGroupBoard() {
   const { code, mode } = groupsUi;
   try {
-    const board = await groupBoard(code, DAILIES[mode].board, dayNumber());
+    const [from, to] = weekOf(dayNumber());
+    const [board, week] = await Promise.all([groupBoard(code, DAILIES[mode].board, dayNumber()), groupWeek(code, from, to).catch(() => null)]);
     if (groupsUi.code !== code || groupsUi.mode !== mode || groupsUi.view !== 'board') return;
+    groupsUi.week = week && !week.error ? week : null;
     if (board?.error === 'not_member') {
       store.groups = myGroupList().filter((x) => x.code !== code);
       save();
@@ -1196,6 +1202,94 @@ async function loadGroupBoard() {
     if (groupsUi.code === code) showGroups({ board: { error: 'invalid' }, error: offlineText });
   }
 }
+
+// ------------------------------------------------------- weeks and goals
+
+/** The Monday-to-Sunday week a game day falls in: [first day, last day]. */
+function weekOf(day) {
+  const weekday = new Date(LAUNCH + (day - 1) * 86400000).getUTCDay(); // 0 = Sunday
+  const from = day - ((weekday + 6) % 7);
+  return [Math.max(1, from), from + 6];
+}
+
+// The Monday recap: last week's expeditions, on the home screen every Monday.
+const EXPEDITIONS = ['daily', 'hdaily', 'tdaily'];
+function lastWeek() {
+  const today = dayNumber();
+  const [from] = weekOf(today);
+  return today === from && from > 1 ? [Math.max(1, from - 7), from - 1] : null;
+}
+
+function recapCardHtml() {
+  const week = lastWeek();
+  if (!week || store.recapSeen === week[0]) return '';
+  const [from, to] = week;
+  let points = 0;
+  const days = new Set();
+  let treasures = 0;
+  let best = null;
+  for (const mode of EXPEDITIONS) {
+    for (let d = from; d <= to; d++) {
+      const g = store[mode][d];
+      if (!g?.results?.length) continue;
+      days.add(d);
+      for (const r of g.results) {
+        points += r.points || 0;
+        if (r.tier === 'gem') treasures += 1;
+        if (r.answer && (!best || (r.share ?? 1) < (best.r.share ?? 1))) best = { r, p: byId.get(r.id) };
+      }
+    }
+  }
+  const named = Object.entries(store.odaily || {}).filter(([d]) => d >= from && d <= to)
+    .reduce((n, [, g]) => n + (g.results || []).filter((r) => r.answer).length, 0);
+  if (!days.size && !named) return '';
+  return `
+    <article class="card recap-card enter">
+      ${RECAP_SVG}
+      <button type="button" class="recap-close" data-action="recap-close" aria-label="Close">×</button>
+      <span class="eyebrow">${esc(t('Your week'))}</span>
+      <h2>${esc(t('Last week on the trail'))}</h2>
+      <div class="recap-stats">
+        <div><b>${fmtKm(points * KM_PER_POINT)}</b><span>${esc(t('travelled'))}</span></div>
+        <div><b>${fmt(days.size)}</b><span>${esc(t('days out'))}</span></div>
+        <div><b>${fmt(treasures)}</b><span>${esc(t('treasures'))}</span></div>
+        ${named ? `<div><b>${fmt(named)}</b><span>${esc(t('outlines named'))}</span></div>` : ''}
+      </div>
+      ${best ? `<p class="recap-best">${tierIcon(tierOfResult(best.r).id, 'tinted')}<span>${esc(t('Rarest find:'))} <b>${esc(answerName(best.r, best.p))}</b> <small>${esc(best.p?.text || '')}</small></span></p>` : ''}
+      <ul class="recap-groups" id="recap-groups"></ul>
+    </article>`;
+}
+const RECAP_SVG = '<svg class="recap-art" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 50c8-2 10-12 18-14s10 6 18 2 8-14 14-16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="3 4" stroke-linecap="round"/><circle cx="8" cy="50" r="3.2"/><path d="M58 22V9l-7 3 7 3"/></svg>';
+
+/** Last week's place in each group, filled in once the boards load. */
+async function fillRecapGroups() {
+  const slot = $('#recap-groups');
+  const week = lastWeek();
+  if (!slot || !week) return;
+  const rows = await Promise.all(myGroupList().map((g) => groupWeek(g.code, week[0], week[1]).catch(() => null)));
+  if (!slot.isConnected) return;
+  slot.innerHTML = rows.filter((w) => w && !w.error && w.rows?.length > 1).map((w) => {
+    const place = w.rows.findIndex((r) => r.me) + 1;
+    return `<li>${GOAL_SVG}<span>${esc(t('No. {place} of {n} in {group}', { place: fmt(place), n: fmt(w.rows.length), group: w.name }))}${w.reached ? ` · <b>${esc(t('goal reached'))}</b>` : ''}</span></li>`;
+  }).join('');
+}
+
+/** A group's shared weekly goal: 10,000 km a member on the week's expeditions. */
+function groupGoalHtml(w) {
+  if (!w) return '';
+  const pct = Math.min(100, (w.total / Math.max(1, w.goal)) * 100);
+  return `
+    <div class="group-goal ${w.reached ? 'reached' : ''}">
+      <div class="goal-head">
+        ${GOAL_SVG}
+        <span><b>${esc(t('Weekly goal'))}</b> ${esc(t('{km} of {goal}', { km: fmtKm(w.total * KM_PER_POINT), goal: fmtKm(w.goal * KM_PER_POINT) }))}</span>
+        ${w.goals ? `<span class="goal-badges" title="${esc(t('Weeks the group reached its goal'))}">${GOAL_SVG}×${fmt(w.goals)}</span>` : ''}
+      </div>
+      <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="--p:${pct.toFixed(1)}%"></span></div>
+      <p class="small">${esc(w.reached ? t('Goal reached this week. The badge is the group’s for good.') : t('Everyone’s daily, history and themed expeditions count, Monday to Sunday.'))}</p>
+    </div>`;
+}
+const GOAL_SVG = '<svg class="goal-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3.5M6 4h11l-2.5 3.5L17 11H6"/></svg>';
 
 function openGroupBoard(code, mode = null) {
   const daily = mode && isDaily(mode) ? mode : 'daily';
@@ -1998,6 +2092,122 @@ async function sendClaim(btn) {
   btn.outerHTML = `<span class="claim-done">${CLAIM_SVG}<span>${esc(`“${guess}”: ${msg}`)}</span></span>`;
 }
 
+// ------------------------------------------------------- explorer profiles
+
+const profileUrl = (code) => `${siteUrl()}?p=${code}`;
+
+/** What a public profile shows: rank, distance, stamps, map and rarest finds. */
+function profileData() {
+  const pp = store.passport;
+  const s = passportSummary(pp, { bestStreak: bestStreak() });
+  const km = myKm();
+  const finds = [];
+  for (const mode of EXPEDITIONS) {
+    for (const g of Object.values(store[mode] || {})) for (const r of g.results || []) if (r.answer && r.share != null) finds.push(r);
+  }
+  finds.sort((a, b) => a.share - b.share);
+  const best = [...new Map(finds.map((f) => [f.answer, f])).values()].slice(0, 5).map((f) => [f.answer, byId.get(f.id)?.text || '', f.tier]);
+  return {
+    v: 1, level: explorerRank(km).level, km: Math.round(km), stamps: pp.n || 0, gems: pp.gems || 0,
+    streak: bestStreak(), countries: [...(s.reached || [])].slice(0, 260), badges: Object.keys(pp.badges || {}).length,
+    cards: Object.keys(pp.cards || {}).length, best,
+  };
+}
+
+function profileSectionHtml() {
+  const pr = store.profile;
+  const nick = pr?.nick || myGroupList()[0]?.nick || '';
+  return `
+    <section class="pp-section profile-section">
+      <h3>Public profile</h3>
+      ${pr?.code ? `
+      <p>Anyone with this link sees your rank, distance, rarest finds and map, under the name <b>${esc(pr.nick)}</b>. Nothing else about you is shared.</p>
+      <p class="sync-code profile-link">${esc(profileUrl(pr.code))}</p>
+      <div class="report-actions">
+        <button type="button" class="btn btn-primary" data-action="profile-copy">Copy link</button>
+        <button type="button" class="btn btn-ghost" data-action="profile-update">Update it</button>
+        <button type="button" class="btn-link account-delete" data-action="profile-remove">Take it down</button>
+      </div>` : `
+      <p>Show off your passport with a link: your rank, distance, rarest finds and map. Nothing is public until you make it, and you can take it down at any time.</p>
+      <label class="field"><span>Name to show</span><input id="profile-nick" maxlength="${NICK_MAX}" value="${esc(nick)}" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="btn btn-primary" data-action="profile-make">Make my profile</button>`}
+      <p class="small profile-err" id="profile-err" role="alert"></p>
+    </section>`;
+}
+
+async function saveProfile(nick) {
+  const err = $('#profile-err');
+  const problem = nameProblem(nick);
+  if (problem) {
+    if (err) err.textContent = t(problem);
+    return;
+  }
+  try {
+    const res = await publishProfile(tidyName(nick), profileData());
+    if (!res?.code) {
+      if (err) err.textContent = t(res?.error === 'nick' ? 'Pick another name: that one isn’t allowed.' : 'Couldn’t save it. Try again later.');
+      return;
+    }
+    store.profile = { code: res.code, nick: tidyName(nick) };
+    save();
+    openPassport();
+    toast(t('Your profile is up to date.'));
+  } catch {
+    if (err) err.textContent = t('Couldn’t save it. Check your connection and try again.');
+  }
+}
+
+/** ?p=<code>: someone's public profile. */
+function readProfileLink() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('p');
+  if (!code) return null;
+  params.delete('p');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  return /^[A-HJ-KM-NP-Z2-9]{8}$/i.test(code) ? code.toUpperCase() : '';
+}
+
+async function renderProfile(code) {
+  app.innerHTML = loadingHtml('Opening the passport…');
+  let pr = null;
+  try {
+    pr = code ? await viewProfile(code) : null;
+  } catch {
+    /* shown as not found */
+  }
+  if (!pr?.data) {
+    app.innerHTML = `<section class="screen profile"><article class="card"><h2>${esc(t('No explorer with that link'))}</h2><p>${esc(t('It may have been taken down.'))}</p><button class="btn btn-primary" data-action="home">${esc(t('Play Geolinn'))}</button></article></section>`;
+    return;
+  }
+  const d = pr.data;
+  const rank = EXPLORER_RANKS[Math.max(0, Math.min(EXPLORER_RANKS.length, d.level || 1) - 1)];
+  await loadWorld(worldUrl()).catch(() => {});
+  const lonLat = (a2) => {
+    const c = atlas?.countryBy2.get(a2);
+    return c && c.lon != null ? [c.lon, c.lat] : null;
+  };
+  const best = (d.best || []).map(([name, prompt, tier]) => `<li data-tier="${esc(tier)}">${tierIcon(TIER_BY_ID[tier] ? tier : 'path', 'tinted')}<span><b>${esc(shownName(name))}</b><small>${esc(t(prompt))}</small></span></li>`).join('');
+  app.innerHTML = `
+    <section class="screen profile">
+      <article class="card profile-card enter">
+        ${rankInsignia(d.level || 1)}
+        <span class="eyebrow">${esc(t('Explorer’s passport'))}</span>
+        <h1>${esc(pr.nick)}</h1>
+        <p class="profile-rank">${esc(t(rank?.name || ''))}</p>
+        <div class="recap-stats profile-stats">
+          <div><b>${fmtKm(d.km || 0)}</b><span>${esc(t('travelled'))}</span></div>
+          <div><b>${fmt(d.stamps || 0)}</b><span>${esc(t('stamps'))}</span></div>
+          <div><b>${fmt(d.gems || 0)}</b><span>${esc(t('treasures'))}</span></div>
+          <div><b>${fmt((d.countries || []).length)}</b><span>${esc(t('countries'))}</span></div>
+        </div>
+        ${worldReady() ? `<div class="profile-map">${reachedMapHtml(d.countries || [], lonLat)}</div>` : ''}
+        ${best ? `<h3>${esc(t('Rarest finds'))}</h3><ul class="profile-best">${best}</ul>` : ''}
+        <p class="small">${esc(t('Best streak: {n} days · {badges} badges · {cards} treasure cards', { n: fmt(d.streak || 0), badges: fmt(d.badges || 0), cards: fmt(d.cards || 0) }))}</p>
+        <button class="btn btn-primary" data-action="home">${esc(t('Play Geolinn'))}</button>
+      </article>
+    </section>`;
+}
+
 /** ?review=<id>.<token>: the maintainer's page for accepting or declining a claim. */
 function readReviewLink() {
   const params = new URLSearchParams(location.search);
@@ -2246,7 +2456,7 @@ function openPassport() {
   const countries = atlas?.byKind?.get?.('country')?.length || 197;
   const draw = () => {
     $('#passport-body').innerHTML = rankCardHtml() + passportHtml(pp, s, { mapHtml: reachedMapHtml(s.reached, lonLat), totals: { countries }, nameOf: (kind, name) => shownName(name, [kind]) })
-      + cardsHtml(pp, (name) => shownName(name));
+      + cardsHtml(pp, (name) => shownName(name)) + profileSectionHtml();
   };
   draw();
   if (!worldReady()) loadWorld(worldUrl()).then(() => $('#dlg-passport').open && draw()).catch(() => {});
@@ -3499,6 +3709,28 @@ document.addEventListener('click', (ev) => {
     case 'language':
       openLanguages();
       break;
+    case 'profile-make':
+      saveProfile($('#profile-nick')?.value || '');
+      break;
+    case 'profile-update':
+      saveProfile(store.profile?.nick || '');
+      break;
+    case 'profile-copy':
+      navigator.clipboard.writeText(profileUrl(store.profile.code)).then(() => toast(t('Link copied'))).catch(() => window.prompt('Copy your link:', profileUrl(store.profile.code)));
+      break;
+    case 'profile-remove':
+      unpublishProfile().catch(() => {}).finally(() => {
+        delete store.profile;
+        save();
+        openPassport();
+        toast(t('Your profile is down.'));
+      });
+      break;
+    case 'recap-close':
+      store.recapSeen = lastWeek()?.[0] ?? null;
+      save();
+      el.closest('.recap-card')?.remove();
+      break;
     case 'claim':
       sendClaim(el);
       break;
@@ -3912,8 +4144,10 @@ $('#lang-list').addEventListener('click', (ev) => {
     readChallengeLink();
     const groupCode = readGroupLink();
     const review = readReviewLink();
+    const profile = readProfileLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
     if (review) renderReview(review);
+    else if (profile !== null) renderProfile(profile);
     else if (groupCode !== null) {
       renderHome();
       openGroups({ view: 'join', prefill: groupCode ? showGroupCode(groupCode) : '' });

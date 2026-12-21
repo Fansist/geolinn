@@ -258,3 +258,14 @@ export const setGroupNick = (code, nick) => call('set_group_nick', { p_member: m
 export const leaveGroup = (code) => call('leave_group', { p_member: member(), p_code: code }, 8000);
 /** One day's scores in a group: { code, name, rows: [{ nick, score, me }] }. */
 export const groupBoard = (code, board, day) => call('group_board', { p_member: member(), p_code: code, p_mode: board, p_day: day }, 6000);
+/** A week of a group's expedition points: { total, goal, reached, goals, rows: [{ nick, me, total }] } or { error }. */
+export const groupWeek = (code, from, to) => call('group_week', { p_member: member(), p_code: code, p_from: from, p_to: to }, 6000);
+
+// ------------------------------------------------------- explorer profiles
+
+/** Publish (or update) this player's public profile: { code } or { error }. */
+export const publishProfile = (nick, data) => call('publish_profile', { p_member: member(), p_nick: nick, p_data: data }, 8000);
+/** Someone's public profile: { nick, data, updated } or null. */
+export const viewProfile = (code) => call('view_profile', { p_code: code }, 8000);
+/** Take this player's profile down. */
+export const unpublishProfile = () => call('unpublish_profile', { p_member: member() }, 8000);
