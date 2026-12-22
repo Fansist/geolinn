@@ -107,6 +107,17 @@ function mergePassport(a, b, tallies) {
   };
 }
 
+/** Blitz's high scores, the better one of each topic: { topic: [points, answers, day] }. */
+function mergeBests(a, b) {
+  const out = {};
+  for (const side of [a, b]) {
+    for (const [topic, row] of Object.entries(isObj(side) ? side : {})) {
+      if (Array.isArray(row) && num(row[0]) > num(out[topic]?.[0])) out[topic] = row.slice(0, 3).map(num);
+    }
+  }
+  return out;
+}
+
 /** The longest run of consecutive days, and the run that ends on the last day played. */
 export function streaksOf(days) {
   const sorted = [...new Set(days.map(Number))].filter(Number.isFinite).sort((x, y) => x - y);
@@ -196,6 +207,7 @@ export function mergeProgress(local, cloud, me) {
   const tallies = mergeTallies(c.tallies, l.syncFolded, { [me]: ownTally(l.passport, l.syncFolded) });
   const state = {
     v: SYNC_VERSION,
+    blitz: mergeBests(l.blitz, c.blitz),
     // The account's leaderboard id is the first device's id, so every device posts as one explorer.
     boardId: typeof c.boardId === 'string' && c.boardId ? c.boardId : typeof l.boardId === 'string' && l.boardId ? l.boardId : me,
     name: c.name || l.name || null,

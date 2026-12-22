@@ -42,7 +42,7 @@ Play at **https://geolinn.com/**
 - **Free roam** remembers when you last saw each question and deals every question in your chosen topics before any comes back; questions from the dailies you played come last. From day 10 the dailies also skip a question any daily asked in the last month when its family has another.
 - **Themed daily** begins on 21 December 2026. It has seven questions, a separate logbook and leaderboard, and a different topic each weekday: capitals, rivers and lakes, wars and battles, cities, famous people, islands and mountains, and empires and former states.
 - **Practice round:** a first-time visitor goes straight into one practice prompt (*Name a country in Europe*) with a short coach line, instead of reading the rules first. After the answer, a note explains the day's 7 prompts, the 30 seconds and the treasure. It doesn't count towards anything and is shown once per browser.
-- **Blitz (coming soon):** a home-screen card opens a preview of the next mode: name as many answers as you can in 60 seconds.
+- **Blitz:** one prompt, 60 seconds, as many answers as you can type, each worth its tier's points. Each topic keeps its own high score, and a round can be sent to a friend as a link (`?b=`) with the same prompt and the score to beat. Blitz answers go in the passport but not into the shared answer counts. Its prompts (`blitz` in `data/prompts.json`) have at least fifteen answers that people know.
 - **Streak freezes:** every 7 days played in a row earns a freeze, up to 2 at a time. A missed day uses one and the streak carries on. Each daily has its own streak and freezes; the home screen and logbook show how many you have, and you're told when one saved your streak.
 - **Explorer ranks:** the total distance of all your dailies moves you up ten ranks, from *Stowaway* to *Living legend* (1,000,000 km), with an insignia, a progress bar and the full ladder in the passport.
 - **Strengths and weak spots:** the passport shows your average points per prompt by topic and continent once you've played at least 4 of each, your best and worst, and a button to practise your weakest topic in Free roam.
@@ -116,6 +116,8 @@ js/passport.js               the explorer's passport: stamps, collections and ba
 js/facts.js                  the Wikipedia fact under each answer, checked against the answer
 js/nickname.js               nickname and group-name rules (rude words, allowed characters), group codes
 js/tapmap.js                 the world map map questions are answered on: zoom, pan and tap
+js/blitz.js                  Blitz: its screens, clock, high scores and challenge links
+css/contours.svg             the contour lines behind every page (from tools/build-contours.mjs)
 js/i18n.js                   the language picker and the translation of every screen
 js/local-names.js            checks that a language's answer names still fit the data files
 lang/*.json                  built translations, one file per language (from tools/i18n/)

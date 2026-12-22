@@ -1077,6 +1077,24 @@ if (before.length) {
   ${now}`);
   }
 }
+// Blitz (one question, sixty seconds, as many answers as you can type) only
+// asks questions with at least fifteen answers that players know.
+const BLITZ_ANSWERS = 15;
+const BLITZ_FAME = { countries: 56, cities: 60, us: 45, nature: 40, history: 74 };
+// Counting up "Pius I, Pius II, Pius III" isn't much of a game.
+const NOT_BLITZ = new Set(['h-p-pope', 'h-p-ottoman']);
+let blitz = 0;
+for (const p of kept) {
+  delete p.blitz;
+  const enough = BLITZ_FAME[p.cat];
+  if (!enough || p.retired || NOT_BLITZ.has(p.id)) continue;
+  const fame = [...answerGroups(atlas, compileRule(p.rule)).values()].map((g) => g.e.fame).sort((a, b) => b - a);
+  if (fame.length < 20 || fame[BLITZ_ANSWERS - 1] < enough) continue;
+  p.blitz = 1;
+  blitz += 1;
+}
+console.log(`blitz: ${blitz} prompts`);
+
 fs.writeFileSync(outFile, JSON.stringify(kept, null, 0));
 const byCat = {};
 for (const p of kept) byCat[p.cat] = (byCat[p.cat] || 0) + 1;

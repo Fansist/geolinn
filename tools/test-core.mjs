@@ -19,6 +19,7 @@ import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
 import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
 import { columnsOf, rowsOf } from '../js/columns.js';
+import { BLITZ_TOPICS, blitzPool, pickBlitz, rememberBlitz, keepBest, encodeBlitz, decodeBlitz } from '../js/blitz.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -1762,6 +1763,39 @@ if (hasHistory && hasEvents) {
   assert.equal(columnsOf(all.cities).n, cities.length);
   const london = cities.find((r) => r[0] === 'London' && r[2] === 'GB');
   assert.deepEqual([london[4], london[5], london[6]], [8960000, 51.51, -0.13]);
+}
+
+// Blitz: questions with plenty of known answers, no early repeats, records and challenge links.
+{
+  for (const cat of BLITZ_TOPICS) {
+    const pool = blitzPool(prompts, cat, dayNumber());
+    assert.ok(pool.length >= 8, `blitz: ${cat} has ${pool.length} questions`);
+    let seen = [];
+    const random = rng(7);
+    for (let i = 0; i < pool.length; i++) {
+      const p = pickBlitz(prompts, cat, seen, dayNumber(), random);
+      assert.ok(p.cat === cat && !seen.includes(p.id), `blitz: ${p.id} came up twice`);
+      seen = rememberBlitz(seen, p.id);
+    }
+    // When all have come up, one of those that did longest ago is next.
+    const again = pickBlitz(prompts, cat, seen, dayNumber(), random);
+    assert.ok(seen.indexOf(again.id) <= seen.length / 2, `blitz: ${again.id} came back too soon`);
+  }
+  for (const p of prompts.filter((x) => x.blitz)) {
+    assert.ok(!p.retired && !['map', 'picture'].includes(p.cat), `${p.id}: not a Blitz question`);
+    const known = [...answerGroups(atlas, compileRule(p.rule)).values()].filter((g) => g.e.fame >= 40).length;
+    assert.ok(known >= 15, `${p.id}: only ${known} well-known answers for Blitz`);
+  }
+  const best = {};
+  assert.ok(keepBest(best, 'cities', 300, 9, 8) && !keepBest(best, 'cities', 300, 20, 9) && !keepBest(best, 'us', 0, 0, 9) && keepBest(best, 'cities', 310, 5, 9));
+  assert.deepEqual(best, { cities: [310, 5, 9] });
+  const link = { id: 'c-cont-AF', points: 640, answers: 17 };
+  assert.deepEqual(decodeBlitz(encodeBlitz(link), (id) => id === 'c-cont-AF'), link);
+  for (const bad of ['', 'c-cont-AF', 'c-cont-AF~x~1', 'nope~5~1', 'c-cont-AF~5~1~2', '<b>~1~1']) assert.equal(decodeBlitz(bad, (id) => id === 'c-cont-AF'), null, bad);
+  // Two devices: the better score of each topic, whichever way round.
+  const a = mergeProgress({ blitz: { cities: [310, 5, 9], us: [100, 4, 2] } }, null, '00000000-aaaa').state;
+  const b = mergeProgress({ blitz: { cities: [290, 12, 10], history: [50, 1, 3] } }, a, '00000000-bbbb').state;
+  assert.deepEqual(b.blitz, { cities: [310, 5, 9], us: [100, 4, 2], history: [50, 1, 3] });
 }
 
 // Timing of a heavy prompt.

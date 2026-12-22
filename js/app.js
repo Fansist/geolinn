@@ -9,7 +9,7 @@ import {
 import { lookUp, moreApplies, warmUp } from './more.js';
 import { rowCount } from './columns.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
-import { key, hash } from './text.js';
+import { key, hash, editDistance } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
@@ -32,7 +32,7 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '39';
+const DATA_VERSION = '40';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -162,6 +162,8 @@ function defaultStore() {
     passport: emptyPassport(), // everything you have named, and badges
     boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
     syncFolded: {}, // with a sync code: other devices' answer tallies already counted in the passport
+    blitz: {}, // topic -> its high score in Blitz: [points, answers, day]
+    blitzSeen: [], // the last questions Blitz asked
   };
 }
 
@@ -192,6 +194,8 @@ function loadStore() {
       odaily: saved.odaily || {},
       boardSent: saved.boardSent || {},
       syncFolded: saved.syncFolded || {},
+      blitz: saved.blitz || {},
+      blitzSeen: Array.isArray(saved.blitzSeen) ? saved.blitzSeen : [],
       passport: normalizePassport(saved.passport),
     };
   } catch {
@@ -202,7 +206,7 @@ function loadStore() {
 const store = loadStore();
 
 // Sync state (see "sync codes" below); declared early because save() uses it.
-const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'stats', 'hstats', 'tstats', 'ostats', 'passport'];
+const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'stats', 'hstats', 'tstats', 'ostats', 'passport', 'blitz'];
 const SYNC_DELAY = 15000;
 let syncTimer = null;
 let syncing = null;
@@ -602,6 +606,7 @@ const tapModule = later(() => import('./tapmap.js'));
 const shareModule = later(() => import('./share-image.js'));
 const videoModule = later(() => import('./share-video.js'));
 const postModule = later(() => import('./post-image.js'));
+const blitzModule = later(() => import('./blitz.js'));
 let walk = null; // js/journey.js, once it's here
 let tapMap = null;
 const confetti = (...args) => walkModule().then((m) => m.confetti(...args), () => {});
@@ -815,6 +820,11 @@ async function shareChallenge() {
   const url = `${siteUrl()}?c=${token}`;
   const total = sum(game.results.map((r) => r.points));
   const text = `I travelled ${fmtKm(total * KM_PER_POINT)} on Geolinn. Same seven prompts: can you go further?`;
+  await shareLink(text, url);
+}
+
+/** Send a challenge link: the phone's share sheet, or the clipboard. */
+async function shareLink(text, url) {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ text, url });
@@ -887,6 +897,8 @@ function persist() {
 }
 
 function stopTimer() {
+  blitz?.stop();
+  blitz = null;
   roundDeadline = null;
   if (timer) cancelAnimationFrame(timer);
   timer = null;
@@ -1018,11 +1030,11 @@ function renderHome() {
       <h2 class="home-title">More dailies</h2>
       <div class="tiles">
         ${['hdaily', 'tdaily', 'odaily'].map(dailyTileHtml).join('')}
-        <button type="button" class="card tile tile-blitz soon" data-action="blitz">
+        <button type="button" class="card tile tile-blitz" data-action="blitz">
           <span class="tile-art">${STOPWATCH_SVG}</span>
-          <span class="tile-top"><span class="eyebrow">Coming soon</span></span>
+          <span class="tile-top"><span class="eyebrow">60 seconds</span></span>
           <span class="tile-title">Blitz</span>
-          <span class="tile-line"><span>Name as many as you can in 60 seconds.</span></span>
+          <span class="tile-line"><span>${topBlitz() ? esc(t('Best: {n} points', { n: fmt(topBlitz()) })) : 'Name as many as you can in 60 seconds.'}</span></span>
         </button>
       </div>
 
@@ -1661,41 +1673,66 @@ const STOPWATCH_SVG = `
     <path class="sw-sweep" d="M32 38 L32 16 A22 22 0 0 1 52.4 30 Z" />
   </svg>`;
 
-/** Blitz isn't built yet: a preview of how it will play. */
-function renderBlitzSoon() {
+let blitz = null; // js/blitz.js's open screen, if that's where the player is
+
+/** Everything the Blitz screens need from the game around them. */
+const blitzCtx = {
+  app, esc, fmt, shown, confetti,
+  stopwatch: STOPWATCH_SVG,
+  icon: catIcon,
+  tierIcon: (id) => tierIcon(id, 'tinted'),
+  label: (cat) => CATEGORIES[cat].label,
+  placeholder: (p) => placeholderFor(p),
+  prompts: () => prompts,
+  prompt: (id) => byId.get(id),
+  day: () => dayNumber(),
+  best: () => store.blitz,
+  seen: () => store.blitzSeen,
+  keepSeen(list) {
+    store.blitzSeen = list;
+    save();
+  },
+  load: (p) => Promise.all([prepareAnswers(p), loadCounts([p.id], { timeout: 2000 })]),
+  groups: (p) => liveGroups(p),
+  judge: (p, guess) => judgeGuess(p, guess),
+  rate: (p, e, groups) => scoreAnswer(atlas, ruleFor(p), e, groups),
+  wrong: (p, guess, m) => wrongText(p, guess, m),
+  refused(p, guess, m) {
+    if (m.status === 'wrong' || m.status === 'unknown') submitRejected(p, guess);
+  },
+  stamp: (p, finds) => stampAnswers(finds, p),
+  describe: (e) => describeShown(e),
+  gem: (p) => (p.rule.gem ? groupsFor(p).get(key(p.rule.gem))?.e : null),
+  /** The best-known answers that aren't in `had`. */
+  common: (p, groups, had, n) => [...groups.values()].filter((g) => !had.has(g.e.k)).sort((a, b) => b.w - a.w).slice(0, n).map((g) => g.e),
+  everyAnswer: (result) => openAllAnswers(result),
+  share: (text, query) => shareLink(text, `${siteUrl()}?${query}`),
+};
+
+async function openBlitz(friend = null) {
   stopTimer();
   stopCountdown();
+  dropMap();
   game = null;
-  const finds = [['Kenya', 10, 'path'], ['Nigeria', 10, 'path'], ['Madagascar', 25, 'trod'], ['Djibouti', 50, 'scenic'], ['Eswatini', 75, 'remote'], ['Comoros', 100, 'uncharted']];
-  app.innerHTML = `
-    <section class="screen blitz-soon">
-      <button class="btn-link back-link" data-action="home">← Back to the expedition</button>
-      <div class="hero">
-        <span class="eyebrow">Coming soon</span>
-        <h1>Blitz</h1>
-        <p>One prompt, sixty seconds, as many answers as you can type. Every answer that fits adds points, and the rare ones add the most.</p>
-      </div>
-      <article class="card blitz-preview" aria-label="A preview of a Blitz round">
-        <div class="blitz-top">
-          <span class="cat-tag">${catIcon('countries')}Countries</span>
-          <span class="blitz-clock">${STOPWATCH_SVG}<b>0:42</b></span>
-        </div>
-        <h2 class="prompt-text">Name a country in Africa</h2>
-        <div class="blitz-input" aria-hidden="true"><span>Malaw</span><i></i></div>
-        <ul class="blitz-finds">${finds.map(([name, pts, tier], i) => `
-          <li style="--i:${i}" data-tier="${tier}">${tierIcon(tier, 'tinted')}<span>${esc(name)}</span><b>${ltr(`+${pts}`)}</b></li>`).join('')}
-        </ul>
-        <div class="blitz-total"><span>6 answers</span><b>270 points</b></div>
-      </article>
-      <ul class="blitz-points">
-        <li><b>Keep typing.</b> No waiting between answers: each one that fits drops into your haul.</li>
-        <li><b>Rare still wins.</b> Ten famous answers can lose to three that nobody else thought of.</li>
-        <li><b>Beat your best.</b> A new prompt every round, with a high score to chase.</li>
-      </ul>
-      <p class="meta">We're still building it. Until then, today's dailies and Free roam are waiting.</p>
-      <button class="btn btn-primary" data-action="home">Back to the expedition</button>
-    </section>`;
+  app.innerHTML = loadingHtml('Unfolding the map…');
+  const { openBlitz: open } = await blitzModule();
+  if (game || !app.querySelector('.loading')) return; // the player went somewhere else meanwhile
+  blitz = open(blitzCtx, friend);
 }
+
+/** A friend's Blitz challenge in the address: the same question, and a score to beat. */
+async function readBlitzLink() {
+  const text = new URLSearchParams(location.search).get('b');
+  if (!text) return null;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const { decodeBlitz } = await blitzModule();
+  const c = decodeBlitz(text, (id) => byId.get(id)?.blitz);
+  if (!c) toast("That challenge link doesn't work. It may be cut short or from a newer version.");
+  return c;
+}
+
+/** The best Blitz score in any topic. */
+const topBlitz = () => Math.max(0, ...Object.values(store.blitz).map((b) => b[0]));
 
 /** How many answers the atlas has; until they're all in, the count from the last full build. */
 const atlasSize = () => Math.max(atlas ? atlas.parts.reduce((n, p) => n + p.entities.length, 0) : 0, 140000);
@@ -2121,17 +2158,36 @@ function onGuess(raw) {
     judgeLater(p, () => onGuess(guess));
     return;
   }
-  const m = (isOutline(p) ? matchOutline : matchGuess)(atlas, ruleFor(p), guess);
-  if (m.status === 'correct') {
-    // "Lanta" is one letter from Lantau, but an island in its own right.
-    if (m.via === 'fuzzy' && k.length <= 7 && !isOutline(p) && moreApplies(p)) lookFurther(p, guess, m);
-    else endRound(m, 'answer', guess);
-    return;
-  }
-  if (m.status === 'empty') return;
-  if (isOutline(p) || m.status === 'excluded') rejectGuess(p, guess, m);
-  else if (moreApplies(p)) lookFurther(p, guess, m);
+  const m = isOutline(p) ? matchOutline(atlas, ruleFor(p), guess) : judgeGuess(p, guess);
+  if (m instanceof Promise) lookFurther(p, guess, m);
   else settleGuess(p, guess, m);
+}
+
+function settleGuess(p, guess, m) {
+  if (m.status === 'empty') return;
+  if (m.status === 'correct') endRound(m, 'answer', guess);
+  else rejectGuess(p, guess, m);
+}
+
+/**
+ * What a guess comes to: a match, or a promise of one when a smaller place of
+ * that name has to be looked for first (js/more.js).
+ */
+function judgeGuess(p, guess) {
+  const rule = ruleFor(p);
+  const m = matchGuess(atlas, rule, guess);
+  // Nothing of that name fits: one last look for a misspelt answer.
+  const last = (x) => (x.status === 'unknown' && matchLoosely(atlas, rule, guess)) || x;
+  if (m.status === 'empty' || m.status === 'excluded') return m;
+  // "Lanta" is one letter from Lantau, but an island in its own right; "Shaver Lake" isn't Silver Lake.
+  const k = key(guess);
+  const sure = m.status === 'correct' && !(m.via === 'fuzzy' && (k.length <= 7 || editDistance(k, key(m.label || m.e.name), 2) > 1));
+  if (sure || !moreApplies(p)) return last(m);
+  return lookUp(atlas, rule, guess, DATA_VERSION).then((found) => {
+    if (m.status === 'correct') return found?.status === 'correct' && found.via === 'exact' ? found : m;
+    if (found?.status === 'correct') return found;
+    return last(m.status === 'unknown' && found ? found : m);
+  });
 }
 
 /**
@@ -2172,30 +2228,17 @@ async function judgeLater(p, judge) {
   judge();
 }
 
-/**
- * The atlas doesn't take this guess, or only with a short name corrected: look
- * for a smaller place of that name, with the clock stopped.
- */
-async function lookFurther(p, guess, m) {
+/** Wait for a guess that is being looked up (`verdict`, a promise), with the clock stopped. */
+async function lookFurther(p, guess, verdict) {
   const feedback = $('#feedback');
   const release = holdClock();
   const slow = setTimeout(() => {
     feedback.textContent = t('Checking the smaller places…');
     feedback.className = 'feedback';
   }, 250);
-  const found = await lookUp(atlas, ruleFor(p), guess, DATA_VERSION);
+  const m = await verdict;
   clearTimeout(slow);
-  if (!release() || !feedback.isConnected) return;
-  if (m.status === 'correct') endRound(found?.status === 'correct' && found.via === 'exact' ? found : m, 'answer', guess);
-  else if (found?.status === 'correct') endRound(found, 'answer', guess);
-  else settleGuess(p, guess, m.status === 'unknown' && found ? found : m);
-}
-
-/** Nothing of that name fits: one last look for a misspelt answer, then it's wrong. */
-function settleGuess(p, guess, m) {
-  const near = m.status === 'unknown' ? matchLoosely(atlas, ruleFor(p), guess) : null;
-  if (near) endRound(near, 'answer', guess);
-  else rejectGuess(p, guess, m);
+  if (release() && feedback.isConnected) settleGuess(p, guess, m);
 }
 
 const HEAD = ['Head {km} north.', 'Head {km} north-east.', 'Head {km} east.', 'Head {km} south-east.', 'Head {km} south.', 'Head {km} south-west.', 'Head {km} west.', 'Head {km} north-west.'];
@@ -2227,6 +2270,18 @@ function rejectGuess(p, guess, m) {
   if (m.status === 'wrong') readAs.set(`${p.id}|${key(guess)}`, m.e);
   game.guesses.push(guess);
   persist();
+  feedback.textContent = wrongText(p, guess, m);
+  feedback.className = 'feedback bad';
+  $('#tried').insertAdjacentHTML('beforeend', triedHtml(p, guess, m));
+  input.classList.remove('shake');
+  void input.offsetWidth;
+  input.classList.add('shake');
+  sfx.wrong();
+  input.value = '';
+}
+
+/** Why a guess doesn't count, in the player's language. */
+function wrongText(p, guess, m) {
   let msg;
   if (isOutline(p) && m.status === 'wrong') {
     const way = wayFrom(p, m.e);
@@ -2248,14 +2303,7 @@ function rejectGuess(p, guess, m) {
   } else {
     msg = t("“{guess}” isn't in the atlas. Check the spelling, or it may be too small.", { guess });
   }
-  feedback.textContent = msg;
-  feedback.className = 'feedback bad';
-  $('#tried').insertAdjacentHTML('beforeend', triedHtml(p, guess, m));
-  input.classList.remove('shake');
-  void input.offsetWidth;
-  input.classList.add('shake');
-  sfx.wrong();
-  input.value = '';
+  return msg;
 }
 
 function endRound(m, how, typed = '') {
@@ -2791,9 +2839,11 @@ function regionOf(p, e) {
 
 const bestStreak = () => Math.max(...Object.values(DAILIES).map((d) => store[d.stats].maxStreak || 0));
 
-function stampAnswer(e, p, tier) {
+const stampAnswer = (e, p, tier) => stampAnswers([{ e, tier }], p);
+
+function stampAnswers(list, p) {
   const pp = store.passport;
-  stamp(pp, e, { cat: p.cat, tier, day: dayNumber() });
+  for (const { e, tier } of list) stamp(pp, e, { cat: p.cat, tier, day: dayNumber() });
   const fresh = newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
   save();
   if (fresh.length) {
@@ -3573,7 +3623,7 @@ function allRowHtml(k, first = false) {
   const d = describeShown(r.e);
   const sub = [d !== v.usualDesc ? esc(d) : '', r.n ? esc(tr('said by {n}', { n: fmt(r.n) })) : ''].filter(Boolean).join(' · ');
   const desc = sub ? `<small>${sub}</small>` : '';
-  const mine = r.i === v.mineIdx;
+  const mine = v.mineKeys.has(r.e.k ?? key(r.name));
   html += `
     <li class="all-row${mine ? ' mine' : ''}${t.id === 'gem' ? ' is-treasure' : ''}" data-tier="${t.id}" data-i="${r.i}">
       <span class="rk">${fmt(r.i + 1)}</span>
@@ -3714,8 +3764,9 @@ async function openAllAnswers(result) {
   const players = groups.players || 0;
   const rows = rateAnswers(atlas, ruleFor(p), groups);
   rows.forEach((r, i) => (r.i = i));
-  const mineKey = result.answer ? key(result.answer) : null;
-  const mineIdx = mineKey ? rows.findIndex((r) => (r.e.k ?? key(r.name)) === mineKey) : -1;
+  // One answer in a round; a list of them after Blitz.
+  const mineKeys = new Set(result.haul || (result.answer ? [key(result.answer)] : []));
+  const mineIdx = mineKeys.size ? rows.findIndex((r) => mineKeys.has(r.e.k ?? key(r.name))) : -1;
   // Show "city in France" under a name, except where most answers would say the same thing.
   const tally = new Map();
   for (const r of rows.slice(0, 200)) {
@@ -3728,14 +3779,16 @@ async function openAllAnswers(result) {
   allView = {
     rows, items: rows, mineIdx, usualDesc: usualCount >= Math.min(rows.length, 200) / 2 ? usualDesc : null, sections: true,
     tier: '', query: '', queryRaw: '', searchReady: false, start: 0, end: Math.min(rows.length, ALL_PAGE),
-    p, result,
+    p, result, mineKeys,
   };
 
-  const mine = rows[mineIdx];
+  const mine = result.haul ? null : rows[mineIdx];
   // Your score is locked in when you answer; the list shows how answers rate now.
   const mt = mine ? tierOfResult(result) : TIER_BY_ID.lost;
   const nowTier = mine && mine.tier !== mt.id ? TIER_BY_ID[mine.tier] : null;
-  const you = mine
+  const you = result.haul
+    ? `<div class="all-you" data-tier="path"><span class="dot" aria-hidden="true">${STOPWATCH_SVG}</span><div>${esc(t('You named {n} of {total}.', { n: fmt(mineKeys.size), total: fmt(rows.length) }))}</div></div>`
+    : mine
     ? `<div class="all-you" data-tier="${mt.id}">
         <span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span>
         <div><span class="lbl">You said</span> <b>${esc(shown(mine.e) || mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${tierIcon(nowTier.id, 'tinted')} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
@@ -4370,8 +4423,7 @@ document.addEventListener('click', (ev) => {
       startDaily(el.dataset.mode).catch(loadFailed);
       break;
     case 'blitz':
-      renderBlitzSoon();
-      window.scrollTo({ top: 0 });
+      openBlitz().catch(loadFailed);
       break;
     case 'sound':
       toggleSound();
@@ -4698,6 +4750,7 @@ $('#lang-list').addEventListener('click', (ev) => {
     const review = readReviewLink();
     const profile = readProfileLink();
     const post = readPostLink();
+    const friend = await readBlitzLink().catch(() => null);
     $('#screen-loading')?.removeAttribute('aria-busy');
     if (review) renderReview(review);
     else if (post) renderPost(post);
@@ -4705,7 +4758,8 @@ $('#lang-list').addEventListener('click', (ev) => {
     else if (groupCode !== null) {
       renderHome();
       openGroups({ view: 'join', prefill: groupCode ? showGroupCode(groupCode) : '' });
-    } else if (isNewPlayer()) await startPractice().catch(() => renderHome());
+    } else if (friend) await openBlitz(friend).catch(() => renderHome());
+    else if (isNewPlayer()) await startPractice().catch(() => renderHome());
     else {
       renderHome();
       noticeFreezes();
