@@ -637,22 +637,22 @@ const DAILIES = {
   },
   hdaily: {
     stats: 'hstats', pick: (day) => historyDailyPrompts(prompts, day), num: historyDayNumber,
-    short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history', label: 'History daily',
+    line: 'People, battles and lost lands', short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history', label: 'History daily',
   },
   tdaily: {
     stats: 'tstats', pick: (day) => themeDailyPrompts(prompts, day), num: themeDayNumber,
-    short: 'Themed', title: 'Themed expedition', share: 'Geolinn Themed', board: 'themed', label: 'Themed daily',
+    line: 'Seven questions on one theme', short: 'Themed', title: 'Themed expedition', share: 'Geolinn Themed', board: 'themed', label: 'Themed daily',
   },
   odaily: {
     stats: 'ostats', pick: (day) => outlineDailyCodes(outlineCodes, day).map((a2) => byId.get(`o-${a2}`)).filter(Boolean),
     num: (day) => day - OUTLINE_FROM + 1,
-    short: 'Outlines', title: 'Outline daily', share: 'Geolinn Outlines', board: 'outline', label: 'Outline daily',
+    line: 'Seven countries to name by shape', short: 'Outlines', title: 'Outline daily', share: 'Geolinn Outlines', board: 'outline', label: 'Outline daily',
   },
 };
 const isOutline = (p) => p?.cat === 'outline';
 const OUTLINE_CARD_SVG = `
   <svg class="outline-emblem" viewBox="0 0 64 64" aria-hidden="true">
-    <path d="M18 12 31 8l15 7 5 15-4 16-16 10-15-7-6-15z" fill="currentColor" opacity=".12" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round"/>
+    <path d="M18 12 31 8l15 7 5 15-4 16-16 10-15-7-6-15z" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" stroke-linejoin="round"/>
   </svg>`;
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
 /** A daily's last question from SUMMIT_FROM: its hardest, and it counts double. */
@@ -913,120 +913,142 @@ const COLUMN_SVG = `
   </svg>`;
 
 /** A saved or available daily round on the home screen. */
-function dailyCardHtml(mode) {
-  const d = DAILIES[mode];
+const isFinished = (saved) => !!saved && saved.idx >= saved.ids.length;
+const isStarted = (saved) => !!saved && !isFinished(saved) && (saved.idx > 0 || saved.guesses?.length > 0 || !!saved.extended || saved.timeLeft < ROUND_SECONDS);
+
+function streakBadge(mode) {
+  const n = currentStreak(mode);
+  const { bank } = streakOf(mode);
+  if (!n && !bank) return '';
+  return `<span class="streak-badge" title="${esc(t('Streak'))}"><span class="sr-only">${esc(t('Streak'))}</span>${FLAME_SVG}${fmt(n)}${bank ? `<span class="badge-ice" title="A streak freeze saves your streak if you miss a day">${ICE_SVG}${bank}</span>` : ''}</span>`;
+}
+
+/** Today's expedition, the one big card. */
+function dailyCardHtml() {
   const day = dayNumber();
-  const saved = store[mode][day];
-  const ids = dailyIds(day, mode);
-  const done = saved && saved.idx >= saved.ids.length;
-  const inProgress = saved && !done && (saved.idx > 0 || saved.guesses?.length || saved.extended || saved.timeLeft < ROUND_SECONDS);
-  const hist = mode === 'hdaily';
-  const themed = mode === 'tdaily';
-  const outlines = mode === 'odaily';
-  const week = themed ? specialWeekFor(day) : null;
-  const theme = themed ? (week ? specialLabel(week.ids) : themeDailyLabel(day)) : null;
-  const stops = ids.map((id) => byId.get(id))
-    .map((p) => `<span class="stop">${esc(hist && p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label)}</span>`).join('');
-  const date = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' });
-  const btn = hist ? 'btn-hist' : 'btn-primary';
-  let body;
-  if (done) {
-    const total = sum(saved.results.map((r) => r.points));
-    body = `
-      <div class="done-score">${total}<small> / ${fullScore(mode, day, saved.ids.length)}</small></div>
-      <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
-      <div class="daily-actions">
-        <button class="btn ${btn}" data-action="${mode}">See your results</button>
-        <span class="meta" style="margin:0">Next one in <b data-countdown>${untilMidnight()}</b></span>
-      </div>`;
-  } else {
-    body = `
-      <p class="meta">${hist
-        ? 'Seven history prompts: famous people, lost lands, historic places, battles, wars and events.'
-        : themed ? 'Seven questions on the same theme, thirty seconds each.'
-        : outlines ? 'Seven countries to name from their outline alone. The faster you name one, the more it scores.'
-        : 'Seven prompts, thirty seconds each. The same route for every explorer today.'}</p>
-      ${themed || outlines ? '' : `<div class="route-preview" aria-label="Today's ${hist ? 'themes' : 'categories'}">${stops}</div>`}
-      <div class="daily-actions">
-        <button class="btn ${btn}" data-action="${mode}">${inProgress ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : hist ? 'Step back in time' : themed ? 'Play themed daily' : outlines ? 'Name the outlines' : 'Set out'}</button>
-        ${(hist || themed || outlines) && currentStreak(mode) ? `<span class="meta" style="margin:0">${d.short} streak <b>${currentStreak(mode)}</b>${freezeHtml(mode)}</span>` : ''}
-      </div>`;
-  }
-  return `
-    <article class="card daily-card ${hist ? 'history-card' : themed ? `themed-card${week ? ` special special-${week.ids[0]}` : ''}` : outlines ? 'outline-card' : ''}">
-      ${hist ? COLUMN_SVG : outlines ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themed ? themeEmblem(d.pick(day)) : ''}
-      ${week ? '<span class="special-ribbon">Special week</span>' : ''}
-      <div class="daily-top">
-        <span class="eyebrow">${esc(d.title)} #${d.num(day)}</span>
-        <span class="eyebrow">${hist ? 'Every day' : esc(date)}</span>
+  const saved = store.daily[day];
+  const ids = dailyIds(day);
+  const done = isFinished(saved);
+  const stops = ids.map((id) => byId.get(id)).map((p) => `<span class="stop">${esc(CATEGORIES[p.cat].label)}</span>`).join('');
+  const date = new Date().toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
+  const body = done
+    ? `
+      <div class="done-row">
+        <div class="done-score">${sum(saved.results.map((r) => r.points))}<small> / ${fullScore('daily', day, saved.ids.length)}</small></div>
+        <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
       </div>
-      <h2>${themed ? esc(theme) : outlines ? (done ? 'Outlines complete' : 'Name the shape') : done ? `${hist ? 'History expedition' : 'Expedition'} complete` : hist ? 'Into the past' : "Today's expedition"}</h2>
+      <div class="daily-actions">
+        <button class="btn btn-primary" data-action="daily">See your results</button>
+        <span class="meta">Next one in <b data-countdown>${untilMidnight()}</b></span>
+      </div>`
+    : `
+      ${store.stats.played ? '' : '<p class="meta">Seven prompts, thirty seconds each. The same route for every explorer today.</p>'}
+      <div class="route-preview" aria-label="Today's categories">${stops}</div>
+      <div class="daily-actions">
+        <button class="btn btn-primary" data-action="daily">${isStarted(saved) ? `Continue: prompt ${saved.idx + 1} of ${saved.ids.length}` : 'Set out'}</button>
+      </div>`;
+  return `
+    <article class="card daily-card${done ? ' is-done' : ''}">
+      <div class="daily-top">
+        <span class="eyebrow"><span>${DAILIES.daily.title} #${day}</span> · <span>${esc(date)}</span></span>
+        ${streakBadge('daily')}
+      </div>
+      <h2>${done ? 'Expedition complete' : "Today's expedition"}</h2>
       ${body}
     </article>`;
 }
+
+/** The other dailies, as tiles. */
+function dailyTileHtml(mode) {
+  const d = DAILIES[mode];
+  const day = dayNumber();
+  const saved = store[mode][day];
+  const list = d.pick(day);
+  if (!saved && !list.length) return '';
+  const done = isFinished(saved);
+  const week = mode === 'tdaily' ? specialWeekFor(day) : null;
+  const title = mode === 'hdaily' ? 'Into the past' : mode === 'odaily' ? 'Name the shape' : week ? specialLabel(week.ids) : themeDailyLabel(day);
+  const art = mode === 'hdaily' ? COLUMN_SVG : mode === 'odaily' ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themeEmblem(list);
+  const line = done
+    ? `<span class="tile-tiers" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</span><span class="tile-score"><b>${sum(saved.results.map((r) => r.points))}</b> / ${fullScore(mode, day, saved.ids.length)}</span>`
+    : isStarted(saved)
+      ? `<span class="tile-bar" aria-hidden="true"><i style="width:${Math.round((saved.idx / saved.ids.length) * 100)}%"></i></span><span>Continue: prompt ${saved.idx + 1} of ${saved.ids.length}</span>`
+      : `<span>${d.line}</span>`;
+  return `
+    <button type="button" class="card tile tile-${mode}${week ? ` special special-${week.ids[0]}` : ''}${done ? ' is-done' : ''}" data-action="${mode}">
+      <span class="tile-art">${art}</span>
+      <span class="tile-top"><span class="eyebrow">${week ? 'Special week' : d.label}</span>${streakBadge(mode)}</span>
+      <span class="tile-title">${esc(title)}</span>
+      <span class="tile-line">${line}</span>
+    </button>`;
+}
+
+const DEVICES_SVG = '<svg class="devices-art" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 33V14a3 3 0 0 1 3-3h24a3 3 0 0 1 3 3v3M4 37h20"/><rect x="28" y="20" width="14" height="22" rx="3" class="phone"/><path d="M33 38h4"/></svg>';
+const CHEVRON_SVG = '<svg class="row-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+
+/** One line of the list under the dailies. `title` and `line` are HTML. */
+function rowHtml({ action = '', attrs = '', art, title, line, end = '', cls = '' }) {
+  const inside = `${art}<span class="row-text"><span class="row-title">${title}</span><span class="row-line">${line}</span></span>${end}`;
+  return action
+    ? `<button type="button" class="row ${cls}" data-action="${action}" ${attrs}>${inside}${CHEVRON_SVG}</button>`
+    : `<div class="row ${cls}" ${attrs}>${inside}</div>`;
+}
+
+const topicsText = () => (store.free.cats.length === ALL_CATS.length ? t('Topics: all') : t('Topics: {n} of {m}', { n: fmt(store.free.cats.length), m: fmt(ALL_CATS.length) }));
 
 function renderHome() {
   stopTimer();
   stopCountdown();
   dropMap();
   game = null;
-  const day = dayNumber();
-  const streak = currentStreak();
   const chips = ALL_CATS.map((c) => `
     <button type="button" class="chip" data-cat="${c}" aria-pressed="${store.free.cats.includes(c)}">
       <span class="tick" aria-hidden="true"></span>${esc(CATEGORIES[c].label)}
     </button>`).join('');
-  const hasHistory = day >= HISTORY_DAILY_FROM && DAILIES.hdaily.pick(day).length;
-
   app.innerHTML = `
     <section class="screen home">
-      <div class="hero">
+      <div class="hero${store.stats.played ? ' slim' : ''}">
         <h1>Take the road <em>less travelled.</em></h1>
         <p>Name a place that fits the prompt. The fewer people who would think of it, the more points you score.</p>
       </div>
 
       ${challengeCardHtml()}
-      ${recapCardHtml()}
-      ${dailyCardHtml('daily')}
-      ${hasHistory ? dailyCardHtml('hdaily') : ''}
-      ${DAILIES.tdaily.pick(day).length ? dailyCardHtml('tdaily') : ''}
-      ${DAILIES.odaily.pick(day).length ? dailyCardHtml('odaily') : ''}
+      ${dailyCardHtml()}
 
-      ${yesterdayCardHtml()}
-
-      <div id="otd-slot"></div>
-
-      ${groupsCardHtml()}
-
-      <button type="button" class="card soon-card" data-action="blitz">
-        ${STOPWATCH_SVG}
-        <span class="soon-text">
-          <span class="eyebrow">Coming soon</span>
-          <b>Blitz</b>
-          <span>Name as many as you can in 60 seconds.</span>
-        </span>
-        <span class="soon-go" aria-hidden="true">Take a look</span>
-      </button>
-
-      <div class="section-title"><h2>Free roam</h2><span class="eyebrow">Unlimited</span></div>
-      <article class="card free-card">
-        <p>Seven random prompts from the topics you pick. Doesn't affect your logbook.</p>
-        <div class="chips" role="group" aria-label="Topics">${chips}</div>
-        <label class="switch-row"><input type="checkbox" id="hot-toggle" ${hotOn() ? 'checked' : ''}><span class="switch" aria-hidden="true"></span><span>${FLAME_SVG}Hot streaks: three rare answers in a row earn bonus points</span></label>
-        <button class="btn btn-accent" data-action="free" ${store.free.cats.length ? '' : 'disabled'}>Wander off</button>
-      </article>
-
-      <div class="home-stats">
-        <div class="stat"><b>${streak}</b><span>Streak</span>${freezeHtml('daily')}</div>
-        <div class="stat"><b>${store.stats.played}</b><span>Expeditions</span></div>
-        <div class="stat"><b>${store.stats.best || '–'}</b><span>Best</span></div>
+      <h2 class="home-title">More dailies</h2>
+      <div class="tiles">
+        ${['hdaily', 'tdaily', 'odaily'].map(dailyTileHtml).join('')}
+        <button type="button" class="card tile tile-blitz soon" data-action="blitz">
+          <span class="tile-art">${STOPWATCH_SVG}</span>
+          <span class="tile-top"><span class="eyebrow">Coming soon</span></span>
+          <span class="tile-title">Blitz</span>
+          <span class="tile-line"><span>Name as many as you can in 60 seconds.</span></span>
+        </button>
       </div>
 
-      ${rankLineHtml()}
+      ${recapCardHtml()}
 
-      ${syncLineHtml()}
+      <article class="card free-card">
+        <div class="free-head">
+          <div><h2>Free roam</h2><p>Seven random prompts from the topics you pick. Doesn't affect your logbook.</p></div>
+          <button class="btn btn-accent" data-action="free" ${store.free.cats.length ? '' : 'disabled'}>Wander off</button>
+        </div>
+        <details class="free-more" ${store.free.cats.length ? '' : 'open'}>
+          <summary><span id="topics-sum">${esc(topicsText())}</span></summary>
+          <div class="chips" role="group" aria-label="Topics">${chips}</div>
+          <label class="switch-row"><input type="checkbox" id="hot-toggle" ${hotOn() ? 'checked' : ''}><span class="switch" aria-hidden="true"></span><span>${FLAME_SVG}Hot streaks: three rare answers in a row earn bonus points</span></label>
+        </details>
+      </article>
 
-      <p class="footer-note">${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts · <button class="btn-link" data-action="help">How scoring works</button></p>
+      <div class="card rows">
+        ${yesterdayCardHtml()}
+        <div id="otd-slot" hidden></div>
+        ${groupsCardHtml()}
+        ${rankLineHtml()}
+        ${syncLineHtml()}
+      </div>
+
+      <p class="footer-note"><span>${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts</span> <button class="btn-link" data-action="help">How scoring works</button></p>
     </section>`;
   if (document.querySelector('[data-countdown]')) startCountdown();
   fillOnThisDay();
@@ -1081,26 +1103,17 @@ async function fillOnThisDay() {
   const p = byId.get(pick.prompt);
   const done = store.otd?.[dayNumber()];
   const event = `<b>${yearText(pick.year)}</b> · ${pick.began ? esc(t('{event} began', { event: name })) : esc(name)}`;
-  slot.outerHTML = done
-    ? `<div class="card otd-card is-done">
-        ${SCROLL_SVG}
-        <span class="otd-text">
-          <span class="eyebrow">On this day · ${esc(pick.date)}</span>
-          <span class="otd-event">${event}</span>
-          <span>${done.answer
-    ? `Bonus answered: <b>${esc(shownName(done.answer, kindsOf(p)))}</b>, ${esc(TIER_BY_ID[done.tier]?.name || '')} (${done.points} pts)`
-    : 'Bonus question: no answer this time. A new one tomorrow.'}</span>
-        </span>
-      </div>`
-    : `<button type="button" class="card otd-card" data-action="otd">
-        ${SCROLL_SVG}
-        <span class="otd-text">
-          <span class="eyebrow">On this day · ${esc(pick.date)}</span>
-          <span class="otd-event">${event}</span>
-          <span>Bonus question: ${esc(p.text)}</span>
-        </span>
-        <span class="soon-go" aria-hidden="true">Play</span>
-      </button>`;
+  slot.outerHTML = rowHtml({
+    action: done ? '' : 'otd',
+    art: SCROLL_SVG,
+    cls: 'otd-row',
+    title: event,
+    line: `<span class="row-kind">On this day · ${esc(pick.date)}</span> ${done
+      ? done.answer
+        ? `Bonus answered: <b>${esc(shownName(done.answer, kindsOf(p)))}</b>, ${esc(TIER_BY_ID[done.tier]?.name || '')} (${done.points} pts)`
+        : 'Bonus question: no answer this time. A new one tomorrow.'
+      : `Bonus question: ${esc(p.text)}`}`,
+  });
 }
 
 async function startOnThisDay() {
@@ -1164,31 +1177,13 @@ async function refreshGroups() {
 
 function groupsCardHtml() {
   const list = myGroupList();
-  if (!list.length) {
-    return `
-      <button type="button" class="card friends-card" id="groups-card" data-action="groups">
-        ${FRIENDS_SVG}
-        <span class="friends-text">
-          <span class="eyebrow">Friends</span>
-          <b>Play with friends</b>
-          <span>Make a group, share its code, and see each other's daily scores.</span>
-        </span>
-        <span class="soon-go" aria-hidden="true">Start</span>
-      </button>`;
-  }
-  return `
-    <article class="card friends-card has-groups" id="groups-card">
-      ${FRIENDS_SVG}
-      <div class="friends-text">
-        <span class="eyebrow">Your groups</span>
-        <ul class="group-links">${list.map((g) => `
-          <li><button type="button" class="group-link" data-action="group-open" data-code="${esc(g.code)}">
-            <b>${esc(g.name)}</b><span>${plural(g.members, 'explorer')}</span>
-          </button></li>`).join('')}
-        </ul>
-        <button type="button" class="btn-link" data-action="groups">Make or join another group</button>
-      </div>
-    </article>`;
+  const rows = list.map((g) => rowHtml({
+    action: 'group-open', attrs: `data-code="${esc(g.code)}"`, art: FRIENDS_SVG, title: esc(g.name), line: plural(g.members, 'explorer'),
+  }));
+  rows.push(list.length
+    ? '<p class="row-more"><button type="button" class="btn-link" data-action="groups">Make or join another group</button></p>'
+    : rowHtml({ action: 'groups', art: FRIENDS_SVG, title: 'Play with friends', line: "Make a group, share its code, and see each other's daily scores." }));
+  return `<div id="groups-card">${rows.join('')}</div>`;
 }
 
 /** The dailies a group board can show today: [mode, label]. */
@@ -1568,18 +1563,14 @@ function yesterdayCardHtml() {
   // From the scores at the time: the answer fewest players were expected to give.
   const all = games.flatMap(([, g]) => g.results).filter((r) => r.answer);
   const rarest = all.sort((a, b) => (a.share ?? 1) - (b.share ?? 1))[0];
-  return `
-    <button type="button" class="card yday-card" data-action="yesterday">
-      <svg class="yday-art" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M8 38h32M12 38V20l12-8 12 8v18"/><path d="M20 38v-9h8v9"/><circle cx="35" cy="11" r="5" class="sun"/>
-      </svg>
-      <span class="yday-text">
-        <span class="eyebrow">Yesterday's results are in</span>
-        <b>See how your answers ended up</b>
-        <span>${rarest ? `Did anyone else say ${esc(shownName(rarest.answer, kindsOf(byId.get(rarest.id))))}?` : 'Now that everyone has played.'}</span>
-      </span>
-      <span class="soon-go" aria-hidden="true">Open</span>
-    </button>`;
+  return rowHtml({
+    action: 'yesterday',
+    art: `<svg class="yday-art" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M8 38h32M12 38V20l12-8 12 8v18"/><path d="M20 38v-9h8v9"/><circle cx="35" cy="11" r="5" class="sun"/>
+    </svg>`,
+    title: "Yesterday's results are in",
+    line: rarest ? esc(t('Did anyone else say {name}?', { name: shownName(rarest.answer, kindsOf(byId.get(rarest.id))) })) : 'Now that everyone has played.',
+  });
 }
 
 /** How yesterday's prompts ended, from the real answer counts. */
@@ -1738,12 +1729,12 @@ const myKm = () => lifetimeKm(...Object.entries(DAILIES).filter(([m]) => m !== '
 function rankLineHtml() {
   const km = myKm();
   const r = explorerRank(km);
-  return `
-    <button type="button" class="rank-line" data-action="passport">
-      ${rankInsignia(r.level)}
-      <span class="rank-line-text"><span class="eyebrow">Explorer rank</span><b>${esc(r.rank.name)}</b></span>
-      <span class="rank-line-km">${fmtKm(km)}<small>${r.next ? esc(t('{km} to {rank}', { km: fmtKm(r.toNext), rank: t(r.next.name) })) : 'Top rank'}</small></span>
-    </button>`;
+  return rowHtml({
+    action: 'passport', cls: 'rank-row', art: rankInsignia(r.level),
+    title: esc(r.rank.name),
+    line: `<span class="row-kind">Explorer rank</span> <span>${r.next ? esc(t('{km} to {rank}', { km: fmtKm(r.toNext), rank: t(r.next.name) })) : 'Top rank'}</span>`,
+    end: `<span class="row-end">${fmtKm(km)}</span>`,
+  });
 }
 
 function rankCardHtml() {
@@ -3987,8 +3978,8 @@ let sync = { view: 'start', error: '', busy: false, fresh: false };
 
 function syncLineHtml() {
   return savedCode()
-    ? '<p class="account-line"><span>Syncing with your other devices</span> <button type="button" class="btn-link" data-action="sync">Sync code</button></p>'
-    : '<p class="account-line"><span>Play on more than one device?</span> <button type="button" class="btn-link" data-action="sync">Keep your progress on both</button></p>';
+    ? rowHtml({ action: 'sync', art: DEVICES_SVG, title: 'Sync code', line: 'Syncing with your other devices' })
+    : rowHtml({ action: 'sync', art: DEVICES_SVG, title: 'Play on more than one device?', line: 'Keep your progress on both' });
 }
 
 const PRIVACY_NOTE = `
@@ -4183,6 +4174,8 @@ document.addEventListener('click', (ev) => {
     save();
     const btn = $('[data-action="free"]');
     if (btn) btn.disabled = !store.free.cats.length;
+    const topics = $('#topics-sum');
+    if (topics) topics.textContent = topicsText();
     return;
   }
   const el = ev.target.closest('[data-action]');
