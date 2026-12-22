@@ -223,7 +223,7 @@ button {
   .topbar { padding-inline: clamp(8px, 3.4vw, 14px) 6px; }
   .brand { gap: 7px; padding-inline-end: 0; }
   .topbar .brand-mark { width: 30px; height: 30px; }
-  .topbar .brand-name { font-size: clamp(1.12rem, 5.6vw, 1.5rem); }
+  .topbar .brand-name { font-size: clamp(1.05rem, 5.3vw, 1.5rem); }
   .top-actions { gap: 0; }
   .top-actions .icon-btn { width: clamp(36px, 10.3vw, 42px); }
 }
@@ -2347,6 +2347,16 @@ dialog::backdrop {
   animation: grow 1.4s var(--ease) 0.2s both;
 }
 
+/* Where the edge of the world is, for a walk that went past it. */
+.route-map .edge {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 0;
+  margin-left: -1px;
+  border-left: 2px dashed var(--ink-soft);
+}
+
 .route-map .stop {
   position: absolute;
   top: 50%;
@@ -2367,9 +2377,13 @@ dialog::backdrop {
 .route-map .you {
   position: absolute;
   bottom: calc(100% + 6px);
-  left: clamp(44px, var(--p), calc(100% - 44px));
+  left: clamp(50px, var(--p), calc(100% - 50px));
   transform: translateX(-50%);
-  animation: rise 0.5s var(--ease) 1.3s both;
+  animation: you-rise 0.5s var(--ease) 1.3s both;
+}
+
+@keyframes you-rise {
+  from { transform: translate(-50%, 10px); opacity: 0; }
 }
 
 .route-map .you span {
@@ -2384,11 +2398,35 @@ dialog::backdrop {
 }
 
 .route-ends {
+  position: relative;
   display: flex;
   justify-content: space-between;
   margin: 0 4px 22px;
   font-size: 0.7rem;
   color: var(--ink-faint);
+}
+
+/* The label sits under the edge's mark, and never runs off either side. */
+.route-ends .edge-at {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  white-space: nowrap;
+}
+
+.route-ends .edge-at::before,
+.route-ends .edge-at::after {
+  content: '';
+  flex: var(--e) 0 0;
+}
+
+/* Room for the "Trailhead" label. */
+.route-ends .edge-at::before {
+  min-width: 5em;
+}
+
+.route-ends .edge-at::after {
+  flex-grow: calc(100 - var(--e));
 }
 
 .lolli {
@@ -2455,7 +2493,7 @@ dialog::backdrop {
 .lol .stem {
   position: relative;
   width: 3px;
-  height: var(--h);
+  height: max(var(--h), 15px); /* the marker never sinks below the base line */
   border-radius: 2px;
   background: var(--c);
   transform-origin: bottom;
