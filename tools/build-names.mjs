@@ -90,6 +90,13 @@ const RULES = {
   event: { max: [1, 1], shared: true },
 };
 
+// Names that are wrong on Wikidata, by English name: these replace what it says.
+const NAME_FIXES = {
+  he: { 'Polish-Lithuanian-Teutonic War': ['המלחמה הפולנית-ליטאית-טווטונית'] }, // was "The Teutonic Order"
+  ru: { 'Chu–Han Contention': ['Война Чу и Хань'] }, // was "Chu"
+  id: { 'German occupation of Albania': ['Pendudukan Jerman di Albania'] }, // was "Kingdom of Albania"
+};
+
 // "Burlington (Vermont)" is Burlington; Hebrew abbreviations keep their
 // gershayim (ארה"ב as ארה״ב), which names can't otherwise contain.
 const tidy = (s) => String(s || '')
@@ -112,8 +119,9 @@ for (const lang of LANGS) {
       const map = {};
       for (const [id, english, aliases, kind, a2] of rows) {
         const q = ids[group]?.[id];
-        const labels = (q && names[q]?.[lang]) || [];
-        const title = tidy(q && titles[q]?.[lang]);
+        const fixed = NAME_FIXES[lang]?.[english];
+        const labels = fixed || (q && names[q]?.[lang]) || [];
+        const title = fixed ? '' : tidy(q && titles[q]?.[lang]);
         const cldr = kind === 'country' ? countryName(a2, lang) : '';
         // The name to show first: a country's short name; a person's article
         // title ("Donald Trump", where the label is "Presidente Trump"); else the label.

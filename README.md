@@ -202,7 +202,7 @@ The "Friend groups" section of `supabase/schema.sql` (apply it through its `comm
 
 ## Sync codes
 
-A player can carry their progress between devices (a phone and a school laptop, say) with a **sync code**. There is no account, email or name. Under *Keep your progress on both* on the home screen, one device makes a random 12-character code (like `7KQ2-M9XD-4TRB`, 60 random bits); typing it on another device links the two.
+A player can carry their progress between devices (a phone and a laptop, say) with a **sync code**. There is no account, email or name. Under *Keep your progress on both* on the home screen, one device makes a random 12-character code (like `7KQ2-M9XD-4TRB`, 60 random bits); typing it on another device links the two.
 
 - What syncs: daily results and streaks, saved daily games, the passport (stamps, badges, counts), the made-up explorer name and which scores reached the leaderboards. Theme, sound and free-roam topics stay per device.
 - Merging (`js/sync-merge.js`, tested in `tools/test-core.mjs`): a daily already finished on either device keeps its first result; passport stamps and badges are combined; answer counts are kept per device so repeated syncs never count twice; streaks, best and games played are worked out again. A linked device syncs when the game opens, after a daily, a few seconds after other changes and when the tab is hidden or shown, never during a daily round.

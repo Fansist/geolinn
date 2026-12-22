@@ -32,7 +32,7 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '36';
+const DATA_VERSION = '37';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -794,7 +794,7 @@ function vsCardHtml() {
   }).join('');
   return `
     <article class="card vs-card ${mine > theirs ? 'won' : mine < theirs ? 'lost' : 'tie'}">
-      <h3>Head to head</h3>
+      <h3 aria-level="2">Head to head</h3>
       <div class="vs-top">
         <div class="side"><span>You</span><b>${mine}</b><small>${fmtKm(mine * KM_PER_POINT)}</small></div>
         <div class="vs-mark" aria-hidden="true">vs</div>
@@ -935,7 +935,7 @@ function dailyCardHtml() {
     ? `
       <div class="done-row">
         <div class="done-score">${sum(saved.results.map((r) => r.points))}<small> / ${fullScore('daily', day, saved.ids.length)}</small></div>
-        <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
+        <div class="squares" role="img" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
       </div>
       <div class="daily-actions">
         <button class="btn btn-primary" data-action="daily">See your results</button>
@@ -970,7 +970,7 @@ function dailyTileHtml(mode) {
   const title = mode === 'hdaily' ? 'Into the past' : mode === 'odaily' ? 'Name the shape' : week ? specialLabel(week.ids) : themeDailyLabel(day);
   const art = mode === 'hdaily' ? COLUMN_SVG : mode === 'odaily' ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themeEmblem(list);
   const line = done
-    ? `<span class="tile-tiers" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</span><span class="tile-score"><b>${sum(saved.results.map((r) => r.points))}</b> / ${fullScore(mode, day, saved.ids.length)}</span>`
+    ? `<span class="tile-tiers" role="img" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</span><span class="tile-score"><b>${sum(saved.results.map((r) => r.points))}</b> / ${fullScore(mode, day, saved.ids.length)}</span>`
     : isStarted(saved)
       ? `<span class="tile-bar" aria-hidden="true"><i style="width:${Math.round((saved.idx / saved.ids.length) * 100)}%"></i></span><span>Continue: prompt ${saved.idx + 1} of ${saved.ids.length}</span>`
       : `<span>${d.line}</span>`;
@@ -1309,7 +1309,7 @@ function groupsHtml() {
       ${groupsPrivacy()}`;
   }
   return `
-    <p>Make a group for your family, friends or class, share its code, and see everyone's scores on the day's expeditions side by side.</p>
+    <p>Make a group for your family or friends, share its code, and see everyone's scores on the day's expeditions side by side.</p>
     <ul class="group-points">
       <li>Everyone picks a nickname; only the group sees it.</li>
       <li>No account or email. Up to 50 people a group, and you can be in 10 groups.</li>
@@ -1446,7 +1446,7 @@ function groupGoalHtml(w) {
         <span><b>${esc(t('Weekly goal'))}</b> ${esc(t('{km} of {goal}', { km: fmtKm(w.total * KM_PER_POINT), goal: fmtKm(w.goal * KM_PER_POINT) }))}</span>
         ${w.goals ? `<span class="goal-badges" title="${esc(t('Weeks the group reached its goal'))}">${GOAL_SVG}×${fmt(w.goals)}</span>` : ''}
       </div>
-      <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="--p:${pct.toFixed(1)}%"></span></div>
+      <div class="goal-bar" role="progressbar" aria-label="${esc(t('Weekly goal'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="--p:${pct.toFixed(1)}%"></span></div>
       <p class="small">${esc(w.reached ? t('Goal reached this week. The badge is the group’s for good.') : t('Everyone’s daily, history and themed expeditions count, Monday to Sunday.'))}</p>
     </div>`;
 }
@@ -1869,7 +1869,7 @@ function renderPlay(keepScroll = false) {
           ${game.mode === 'free' && hotOn() && game.hot >= HOT_RUN - 1 ? `<span class="hot-tag">${FLAME_SVG}${esc(game.hot >= HOT_RUN ? t('Hot streak ×{n}', { n: game.hot }) : t('One more rare answer for a hot streak'))}</span>` : ''}
           ${isOutline(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
         </div>
-        <h1 class="prompt-text">${esc(p.text)}</h1>
+        <h1 class="prompt-text" id="prompt-text" tabindex="-1">${esc(p.text)}</h1>
         ${[p.hint, p.clue].filter(Boolean).map((h) => `<p class="prompt-hint">${esc(h)}</p>`).join('')}
         ${pictureHtml(p)}
         <div id="round">
@@ -1882,7 +1882,7 @@ function renderPlay(keepScroll = false) {
           ${onMap ? mapRoundHtml() : `
           <form class="guess-form" id="guess-form" autocomplete="off">
             <label class="sr-only" for="guess">Your answer</label>
-            <input class="guess-input" id="guess" name="guess" type="text" placeholder="${placeholderFor(p)}"
+            <input class="guess-input" id="guess" name="guess" type="text" aria-describedby="prompt-text" placeholder="${placeholderFor(p)}"
               autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60">
             <button class="btn btn-primary" type="submit">Go</button>
           </form>`}
@@ -1903,8 +1903,10 @@ function renderPlay(keepScroll = false) {
   }
   // Start at the top (after an answer, next() scrolls up smoothly instead).
   if (!keepScroll) window.scrollTo({ top: 0 });
-  if (onMap) mountMap(p);
-  else {
+  if (onMap) {
+    mountMap(p);
+    $('#prompt-text').focus({ preventScroll: true });
+  } else {
     const input = $('#guess');
     input.focus({ preventScroll: true });
     $('#guess-form').addEventListener('submit', (ev) => {
@@ -2690,7 +2692,7 @@ function renderOutlineReveal(result, p) {
       <p class="sr-only" aria-live="polite" id="sr-result">${esc(name)}. ${esc(line)}</p>
       <div class="result-head">
         <div class="result-text">
-          <h3>${tierIcon(result.answer ? 'found' : 'lost', 'tinted')} ${esc(name)}</h3>
+          <h3 aria-level="2">${tierIcon(result.answer ? 'found' : 'lost', 'tinted')} ${esc(name)}</h3>
           <p class="desc">${esc(line)}</p>
         </div>
         <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Next outline'} →</button>
@@ -2737,10 +2739,10 @@ function renderOutlineSummary() {
   app.innerHTML = `
     <section class="screen summary outline-summary">
       <article class="card summary-head">
-        <span class="eyebrow">${esc(DAILIES.odaily.title)} #${dailyNum()}</span>
+        <h1 class="eyebrow">${esc(DAILIES.odaily.title)} #${dailyNum()}</h1>
         <div class="total"><span id="total">${total}</span><small> / ${game.ids.length * 100}</small></div>
         <div class="sum-km">${esc(t('Named {found} of {n}', { found: fmt(found), n: fmt(game.ids.length) }))}</div>
-        <div class="squares" aria-label="Your outlines">${game.results.map((r) => `<span>${tierIcon(r.answer ? 'found' : 'lost', 'tinted')}</span>`).join('')}</div>
+        <div class="squares" role="img" aria-label="Your outlines">${game.results.map((r) => `<span>${tierIcon(r.answer ? 'found' : 'lost', 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
           <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
@@ -2751,7 +2753,7 @@ function renderOutlineSummary() {
       ${vsCardHtml()}
       ${boardCardHtml()}
       <article class="card log-card">
-        <div class="log-head"><h3>Today's outlines</h3></div>
+        <div class="log-head"><h3 aria-level="2">Today's outlines</h3></div>
         <ol class="log">${rows}</ol>
       </article>
       <p class="next-up">Next outlines in <b data-countdown>${untilMidnight()}</b></p>
@@ -2994,7 +2996,7 @@ function renderReveal(result, p, groups) {
     const ownNames = [result.answer, answer, ...(mineE?.localNames || [])].map(key);
     const typedNote = result.typed && !ownNames.includes(key(result.typed)) ? ` · ${t('you wrote “{typed}”', { typed: esc(result.typed) })}` : '';
     text = `
-      <h3>${esc(listName(mineE, p, answer))}</h3>
+      <h3 aria-level="2">${esc(listName(mineE, p, answer))}</h3>
       <p class="desc">${esc(cap(mineE ? describeShown(mineE) : result.desc))}${typedNote}</p>
       <p class="fact" id="fact" hidden></p>
       <p class="share">${rarerLine(result)} ${estPill(result.players)}</p>
@@ -3006,7 +3008,7 @@ function renderReveal(result, p, groups) {
       ${result.summit && result.points ? `<p class="share summit-note">${SUMMIT_SVG}<span>${esc(t('Summit: {points} points, doubled from {base}.', { points: fmt(result.points), base: fmt(result.points / 2) }))}</span></p>` : ''}`;
   } else {
     text = `
-      <h3>No answer</h3>
+      <h3 aria-level="2">No answer</h3>
       <p class="desc">${result.how === 'time' ? 'Time ran out before an answer counted.' : 'You gave up on this one.'}</p>
       <p class="share">Here's where other explorers went.</p>`;
   }
@@ -3035,8 +3037,8 @@ function renderReveal(result, p, groups) {
         </aside>` : ''}
         <div class="where" id="where"></div>
         <div class="columns">
-          <div><h4>Most common answers</h4><ol class="bars">${bars}</ol></div>
-          <div><h4>Rare finds</h4><ul class="gems">${gems}</ul></div>
+          <div><h4 aria-level="3">Most common answers</h4><ol class="bars">${bars}</ol></div>
+          <div><h4 aria-level="3">Rare finds</h4><ul class="gems">${gems}</ul></div>
         </div>
         <p class="reveal-note"><button type="button" class="btn-link" data-action="answers" data-i="${game.results.length - 1}">See all ${fmt(sm.count)} answer${sm.count === 1 ? '' : 's'} and their ratings</button> · ${rarityNote(groups.players || 0)} · <button type="button" class="btn-link" data-action="report" data-i="${game.results.length - 1}">Report a problem</button></p>
         ${claimsHtml(result, p)}
@@ -3054,7 +3056,7 @@ function renderReveal(result, p, groups) {
     const body = $('#reveal-body');
     if (!body) return;
     body.hidden = false;
-    $('#sr-result').textContent = `${tier.name}. ${tier.points * (result.summit ? 2 : 1)} points.`;
+    $('#sr-result').textContent = t('{name}: {tier}, {n} points.', { name: result.answer ? answerName(result, p) : t('No answer'), tier: t(tier.name), n: fmt(tier.points * (result.summit ? 2 : 1)) });
     const legs = document.querySelector('.legs');
     if (legs) legs.innerHTML = legsHtml(false);
     const scoreEl = $('#hud-score');
@@ -3214,7 +3216,7 @@ function renderSummary(fromPlay = false) {
     const tier = tierOfResult(r);
     return `
       <li data-tier="${tier.id}">
-        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer ? answerName(r, p) : 'no answer'}, ${tier.name}, ${r.points} points. See every answer.`)}">
+        <button type="button" class="log-row" data-action="answers" data-i="${i}" aria-label="${esc(`${p?.text || ''}: ${r.answer ? answerName(r, p) : t(r.how === 'time' ? 'Out of time' : 'Gave up')}, ${tier.name}, ${r.points} points. See every answer.`)}">
           <span class="dot" aria-hidden="true">${tierIcon(tier.id, 'tinted')}</span>
           <div>
             <div class="q">${esc(p?.text || '')}</div>
@@ -3245,13 +3247,13 @@ function renderSummary(fromPlay = false) {
     <section class="screen summary ${animate ? 'tallying' : ''}">
       <div class="tally-cover" aria-hidden="true"><span class="spin-compass"></span>Tallying your expedition…</div>
       <article class="card summary-head">
-        <span class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'}</span>
+        <h1 class="eyebrow">${daily ? `${DAILIES[game.mode].title} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'}</h1>
         ${game.mode === 'tdaily' ? `<h2 class="summary-theme">${esc(themeDailyLabel(game.day))}</h2>` : ''}
         <div class="total"><span id="total">${animate ? 0 : total}</span><small> / ${max}</small></div>
         <div class="sum-km"><b id="sum-km">${fmtKm(animate ? 0 : km)}</b> travelled · reached <b>${esc(regionAt(km).name)}</b></div>
         <div class="rank">${esc(rank.name)}</div>
         <p class="rank-note">${esc(rank.note)}</p>
-        <div class="squares" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
+        <div class="squares" role="img" aria-label="Your tiers">${game.results.map((r) => `<span>${tierIcon(tierOfResult(r).id, 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
           <button class="btn btn-primary" data-action="share">Share result</button>
           <button type="button" class="btn btn-ghost" id="share-image" disabled>Share image</button>
@@ -3268,17 +3270,17 @@ function renderSummary(fromPlay = false) {
       ${vsCardHtml()}
       ${boardCardHtml()}
       <article class="card route-card">
-        <h3>Today's route</h3>
+        <h3 aria-level="2">Today's route</h3>
         ${routeMapHtml(game.results)}
-        <h3>Expedition log <small>higher = rarer</small></h3>
+        <h3 aria-level="2">Expedition log <small>higher = rarer</small></h3>
         ${logChartHtml(game.results)}
       </article>
       ${game.mode === 'hdaily' ? '<article class="card picture-card" hidden></article>' : ''}
       <article class="card log-card">
-        <div class="log-head"><h3>Your answers</h3><span>Tap one to see every possible answer and its rating</span></div>
+        <div class="log-head"><h3 aria-level="2">Your answers</h3><span>Tap one to see every possible answer and its rating</span></div>
         <ol class="log">${rows}</ol>
       </article>
-      <article class="card ranks-card"><h3>Ranks</h3><ul class="ranks">${ranks}</ul></article>
+      <article class="card ranks-card"><h3 aria-level="2">Ranks</h3><ul class="ranks">${ranks}</ul></article>
       ${daily ? `<p class="next-up">Next ${game.mode === 'daily' ? '' : DAILIES[game.mode].board + ' '}expedition in <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
   if (daily) startCountdown();
@@ -3292,6 +3294,8 @@ function renderSummary(fromPlay = false) {
     if (!screen.isConnected) return;
     screen.classList.remove('tallying');
     screen.classList.add('tallied');
+    // The button couldn't take the focus while the screen was covered.
+    if (document.activeElement === document.body) $('[data-action="share"]')?.focus({ preventScroll: true });
     countUp($('#total'), total, 0, 1400);
     const kmEl = $('#sum-km');
     const start = performance.now();
@@ -3358,7 +3362,7 @@ async function showPicture(ids) {
   const name = groupsFor(pick.p).get(pick.k)?.name || pick.p.rule.gem;
   const credit = [artist, year].filter(Boolean).join(', ');
   card.innerHTML = `
-    <h3>${esc(t('Picture of the day'))}</h3>
+    <h3 aria-level="2">${esc(t('Picture of the day'))}</h3>
     <figure class="potd">
       <a class="potd-frame" href="${commonsFile(file)}" target="_blank" rel="noopener">
         <img src="${commonsImage(file, 720)}" srcset="${commonsImage(file, 480)} 480w, ${commonsImage(file, 720)} 720w, ${commonsImage(file, 1080)} 1080w" sizes="(max-width: 600px) 92vw, 560px" alt="${esc(shownName(name))}" decoding="async">
@@ -4045,7 +4049,7 @@ function syncHtml() {
   }
   return `
     ${sync.notice ? `<p class="lede">${esc(sync.notice)}</p>` : ''}
-    <p>A sync code carries your passport, streaks and daily results between devices, such as your phone and a school laptop. You don't need an email or an account, and you don't need it to play.</p>
+    <p>A sync code carries your passport, streaks and daily results between devices, such as your phone and a laptop. You don't need an email or an account, and you don't need it to play.</p>
     ${err}
     <div class="report-actions">
       <button type="button" class="btn btn-primary" data-action="sync-make" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Making a code…' : 'Make a sync code'}</button>
@@ -4495,7 +4499,7 @@ function boardCardHtml() {
 }
 
 function boardBodyHtml(board, failed = false) {
-  const head = (extra = '') => `<div class="board-head"><h3>Today's ${game?.mode === 'daily' ? '' : DAILIES[game.mode].board + ' '}leaderboard</h3>${extra}</div>`;
+  const head = (extra = '') => `<div class="board-head"><h3 aria-level="2">Today's ${game?.mode === 'daily' ? '' : DAILIES[game.mode].board + ' '}leaderboard</h3>${extra}</div>`;
   if (failed) {
     return `${head()}<p class="board-note">The leaderboard couldn't load. Your score is saved and will be added when you're back online.</p>`;
   }
