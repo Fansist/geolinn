@@ -909,6 +909,8 @@ const RETIRE = new Set([
   'h-anc2-CA', // mostly modern wrecks and islands
   'c-border2-PSE', 'm-c-border2-PSE', // Palestine's places count as Israel (tools/fold-countries.mjs)
   'c-start-AS-p', // only Pakistan and the Philippines without Palestine
+  // Two right answers: the obvious one and the treasure.
+  'c-lang2-guarani', 'c-lang2-quechua', 'c-lang2-greek', 'c-lang2-turkish', 'c-lang2-korean', 'c-lang2-swedish', 'c-lang2-croatian',
 ]);
 // Answers that are right but too obscure, misspelled or arguable to be a
 // treasure. Only for prompts no daily has used yet.
@@ -987,6 +989,35 @@ const final = [
 kept.length = 0;
 kept.push(...final);
 
+// One answer can dwarf the rest (the Amazon for a river in South America), so
+// that even the second best known would score 75 or more. Past this share of
+// the estimate, every weight is raised to `flat`: the order stays, the gaps
+// shrink. Today's and yesterday's dailies keep the scoring their players had.
+const MAX_TOP_SHARE = 0.6;
+const beingPlayed = new Set(!before.length ? [] : [lastOut - 2, lastOut - 1].filter((d) => d > 0)
+  .flatMap((d) => [...dailyPrompts(before, d), ...historyDailyPrompts(before, d), ...themeDailyPrompts(before, d)]).map((p) => p.id));
+function flatFor(groups) {
+  const ws = [...groups.values()].map((g) => g.w);
+  const share = (x) => Math.max(...ws) ** x / ws.reduce((sum, w) => sum + w ** x, 0);
+  if (ws.length < 3 || share(1) <= MAX_TOP_SHARE) return undefined;
+  let lo = 0.05;
+  let hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    if (share(mid) > MAX_TOP_SHARE) hi = mid;
+    else lo = mid;
+  }
+  return Math.round(lo * 100) / 100;
+}
+let flattened = 0;
+for (const p of kept) {
+  const was = p.rule.flat;
+  delete p.rule.flat;
+  const flat = beingPlayed.has(p.id) ? was : flatFor(answerGroups(atlas, compileRule(p.rule)));
+  if (flat) p.rule.flat = flat;
+  flattened += flat ? 1 : 0;
+}
+
 // X marks the spot: one buried treasure per prompt, picked from the estimate.
 for (const p of kept) {
   const rule = compileRule(p.rule);
@@ -1045,6 +1076,7 @@ for (const p of kept) byCat[p.cat] = (byCat[p.cat] || 0) + 1;
 const fams = new Set(kept.map((p) => p.family));
 console.log(`prompts: ${kept.length} kept in ${fams.size} families`, byCat);
 console.log(`dropped (too few answers): ${dropped.length}`);
+console.log(`one answer capped at ${MAX_TOP_SHARE * 100}% of the estimate: ${flattened} prompts`);
 console.log(`dropped (no well-known answer): ${obscure.join(' ') || 'none'}`);
 if (frozenCats.size) console.log(`frozen categories: ${[...frozenCats].join(', ')}; held back: ${heldBack.join(' ') || 'none'}`);
 if (retiredNow.length) console.log(`retired (no obvious answer) from day ${lastOut + 1}: ${retiredNow.join(' ')}`);

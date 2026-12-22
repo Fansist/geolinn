@@ -83,7 +83,7 @@ Rarity comes from what players actually answer, blended with an estimate so that
 - **Natural features:** hand-rated fame for about 830 well-known features; for the rest, how many Wikipedia language editions have an article on them.
 - **History:** how many Wikipedia language editions have an article on the person, country, site, battle, war or event (Wikidata sitelinks).
 
-Fame turns into an estimated share of players who would give each answer.
+Fame turns into an estimated share of players who would give each answer. No answer gets more than 60% of the estimate: otherwise, with one answer everybody thinks of (the Amazon for "a river in South America"), even the second best known would score like a deep cut. `build-prompts.mjs` works out how far each such prompt has to be evened out and stores it as `flat`.
 
 **Tiers.** Your tier depends on two things: the share of players whose answer would have been more common than yours, and the share who would give your exact answer. Uncharted needs at least 95% of answers to be more common and at most 1.2% of players giving yours. The thresholds are in `js/tiers.js`, and the estimate and the blend in `js/engine.js`.
 

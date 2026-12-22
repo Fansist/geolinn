@@ -516,14 +516,16 @@ export function compileRule(rule) {
     if (label !== e.name && e.localNames?.includes(label)) return e.name;
     return label;
   };
+  const often = (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1);
   return {
     kinds: [...kinds],
     keepKnownNames: rule.keepKnownNames,
     tag: w.tag || null,
     gem: rule.gem ? key(rule.gem) : null,
     // How often players would give an entity for this prompt; `boost` raises
-    // answers players reach for more than their fame says (Norway for winter sports).
-    weight: (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1),
+    // answers players reach for more than their fame says (Norway for winter sports),
+    // and `flat` keeps one answer from dwarfing the rest (tools/build-prompts.mjs).
+    weight: rule.flat ? (e) => often(e) ** rule.flat : often,
     entityOk,
     spellOk,
     spellOf,
@@ -1077,16 +1079,22 @@ export function summarize(atlas, rule, groups = answerGroups(atlas, rule), mineK
   for (const g of sorted) total += g.w;
   const top = sorted.slice(0, 5).map((g) => ({ name: g.name, e: g.e, share: g.w / total, mine: key(g.name) === mineKey }));
   // Rare finds: answers that ~80-95% of players would not think of, so they are rare but recognisable.
-  // On a short list those can be among the most common five: they aren't repeated.
+  // With none there, the best known of the rarer ones; on a short list, the rarest it has.
+  // The most common five aren't repeated.
   const topKeys = new Set(top.map((t) => key(t.name)));
-  const band = [];
+  let band = [];
+  const rarer = [];
+  const rest = [];
   let cum = 0;
   for (const g of sorted) {
     const massAbove = cum / total;
     cum += g.w;
-    if (massAbove >= 0.8 && massAbove <= 0.95 && key(g.name) !== mineKey && !topKeys.has(key(g.name))) band.push(g);
-    if (massAbove > 0.95) break;
+    if (key(g.name) === mineKey || topKeys.has(key(g.name))) continue;
+    if (massAbove < 0.8) rest.push(g);
+    else if (massAbove <= 0.95) band.push(g);
+    else if (rarer.push(g) >= 3) break;
   }
+  if (!band.length) band = rarer.length ? rarer : rest.slice(-3);
   const gems = [];
   if (band.length) {
     const step = Math.max(1, Math.floor(band.length / 3));

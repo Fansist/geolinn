@@ -447,7 +447,8 @@ if (hasHistory) {
 // typing it scores the treasure tier both in play and in the answer list.
 {
   let withGem = 0;
-  for (const p of prompts) {
+  const lopsided = [];
+  for (const [i, p] of prompts.entries()) {
     if (!p.rule.gem) continue;
     withGem++;
     const rule = compileRule(p.rule);
@@ -465,7 +466,14 @@ if (hasHistory) {
       failures++;
       console.log(`FAIL treasure ${p.id}: scored ${sc.tier}, ${gems.length} treasure rows`);
     }
+    if (rows.length > 2 && rows[0].share >= 0.8 && !p.retired) lopsided.push(p.id);
+    // Whatever the list, there is something rarer to show beyond the top five.
+    if (i % 6 === 0 && rows.length > 5) assert.ok(summarize(atlas, rule, groups).gems.length, `${p.id}: no rare finds among ${rows.length} answers`);
   }
+  // One answer never takes nearly all of the estimate: the second best known
+  // would score like a deep cut. (Questions out on the day of the last build
+  // keep their scoring until the next one.)
+  assert.ok(lopsided.length <= 4, `one answer dwarfs the rest: ${lopsided.join(' ')}`);
   assert.ok(withGem >= prompts.length * 0.99, `only ${withGem} of ${prompts.length} prompts have a treasure`);
   console.log(`treasures: ${withGem} prompts, each a valid answer scoring 150`);
 }
