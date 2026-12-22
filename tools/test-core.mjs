@@ -974,6 +974,45 @@ if (hasHistory && hasEvents) {
   assert(REGIONS.every((r) => /^#[0-9a-f]{6}$/.test(lookAt(r.km).sky0)), 'colours blend at each border');
 }
 
+// A value called `t` hides the translate function t(), so nothing that has one may call it.
+{
+  /** The code after `at` up to the end of its block, or of its expression. */
+  const scope = (src, at, block) => {
+    let depth = 0;
+    for (let i = at; i < src.length; i++) {
+      if ('([{'.includes(src[i])) depth++;
+      else if (')]}'.includes(src[i])) {
+        depth--;
+        if (depth < 0 || (block && !depth && src[i] === '}')) return src.slice(at, i);
+      } else if (!block && !depth && ',;'.includes(src[i])) return src.slice(at, i);
+    }
+    return src.slice(at);
+  };
+  const hidden = (src) => {
+    const found = [];
+    const look = (pattern, block) => {
+      for (const m of src.matchAll(pattern)) {
+        const at = m.index + m[0].length;
+        if (/(?<![\w$.])t\(/.test(scope(src, at, block === null ? src[at] === '{' : block))) found.push(m[0]);
+      }
+    };
+    look(/function [\w$]*\((?:[^()]*,\s*)?t(?:\s*[,=][^()]*)?\)\s*(?={)/g, true);
+    look(/(?:\((?:[^()]*,\s*)?t(?:\s*[,=][^()]*)?\)|\bt)\s*=>\s*/g, null);
+    look(/\b(?:const|let|var) t\b/g, undefined);
+    return found;
+  };
+  const check1 = "const f = (t) => t.id; function g(a, t) { return a + t; }";
+  assert(!hidden(check1).length && hidden('function draw(ctx, t) { if (t) { x(); } y(t(\'hi\')); }').length === 1 && hidden('list.map((t) => t(\'x\'))').length === 1, 'the check itself works');
+  const files = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
+  const bad = files.flatMap((f) => {
+    const src = fs.readFileSync(path.join(root, 'js', f), 'utf8');
+    const names = src.match(/import \{([^}]*)\} from '\.\/i18n\.js'/)?.[1].split(',').map((n) => n.trim()) || [];
+    return names.includes('t') ? hidden(src).map((h) => `${f}: ${h}`) : [];
+  });
+  assert(!bad.length, `nothing hides t(): ${bad.join('; ')}`);
+  console.log(`translate function: not hidden in any of ${files.length} scripts`);
+}
+
 // Data fixes from the accuracy audit.
 {
   console.log('accuracy audit fixes');

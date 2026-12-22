@@ -408,6 +408,11 @@ const pathOf = (d) => {
 export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepClear = () => false }) {
   const base = H * 0.785; // the height of the trail
   const seaY = base + 9 * u;
+  // How far past the frame everything is painted, since the camera moves up and
+  // down and pulls back (to 80%) when a small screen has a wide sign to fit in.
+  const spare = W < 440 ? W * 0.125 : 0;
+  const foot = H + 100;
+  const outset = (start, step) => start - step * Math.ceil(spare / step);
   const ink = '#3b2a1c';
   const dusk = '#101a3a';
   /** Colours at night: closer things keep more of their own colour. */
@@ -567,7 +572,7 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
     g.addColorStop(1, night ? mix(look.sky1, '#2b3a6b', 0.72) : look.sky1);
     ctx.fillStyle = g;
     // Past the edges, so a shake or a hill never leaves an old frame showing.
-    ctx.fillRect(-60, -80, W + 120, H + 160);
+    ctx.fillRect(-60 - spare, -200, W + 120 + spare * 2, H + 300);
     if (dark > 0.06) {
       ctx.fillStyle = '#fff8e4';
       for (const s of starList) {
@@ -634,12 +639,12 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
     const y0 = base - 34 * u;
     const step = Math.max(5, 7 * u);
     const pts = [];
-    for (let x = -step; x <= W + step * 2; x += step) pts.push([x, y0 - ridge(x + off, look)]);
+    for (let x = outset(-step, step); x <= W + step * 2 + spare; x += step) pts.push([x, y0 - ridge(x + off, look)]);
     const trace = (dx = 0, dy = 0) => {
       ctx.beginPath();
-      ctx.moveTo(-20 + dx, H);
+      ctx.moveTo(pts[0][0] - 20 + dx, foot);
       for (const [x, y] of pts) ctx.lineTo(x + dx, y + dy);
-      ctx.lineTo(W + 40 + dx, H);
+      ctx.lineTo(W + 40 + spare + dx, foot);
       ctx.closePath();
     };
     const col = night ? mix(look.far, '#1b2750', 0.74) : look.far;
@@ -682,9 +687,9 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
     };
     const col = night ? mix(look[layer], '#14204a', near ? 0.66 : 0.7) : mix(look[layer], look.sky1, near ? 0.06 : 0.22);
     ctx.beginPath();
-    ctx.moveTo(-20, H);
-    for (let x = -10; x <= W + 20; x += 10) ctx.lineTo(x, top(x + off));
-    ctx.lineTo(W + 30, H);
+    ctx.moveTo(-20 - spare, foot);
+    for (let x = outset(-10, 10); x <= W + 20 + spare; x += 10) ctx.lineTo(x, top(x + off));
+    ctx.lineTo(W + 30 + spare, foot);
     ctx.closePath();
     const g = ctx.createLinearGradient(0, base - lift - size, 0, base + 30 * u);
     g.addColorStop(0, col);
@@ -798,10 +803,10 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
 
   function drawGround(ctx, v) {
     const { cam } = v;
-    const left = -20;
-    const right = Math.min(W + 20, seaX + 90 * u - cam);
-    if (right <= left) return;
     const step = 9;
+    const left = outset(-20, step);
+    const right = Math.min(W + 20 + spare, seaX + 90 * u - cam);
+    if (right <= left) return;
     const ys = [];
     for (let x = left; x <= right + step; x += step) ys.push([x, groundY(x + cam)]);
     const across = (key, near, k = 0, to = '#000000') => {
@@ -816,8 +821,8 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
       ctx.beginPath();
       ys.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + a) : ctx.moveTo(x, y + a)));
       if (b == null) {
-        ctx.lineTo(ys[ys.length - 1][0], H + 20);
-        ctx.lineTo(left, H + 20);
+        ctx.lineTo(ys[ys.length - 1][0], foot);
+        ctx.lineTo(left, foot);
       } else for (let i = ys.length - 1; i >= 0; i--) ctx.lineTo(ys[i][0], ys[i][1] + b);
       ctx.closePath();
     };
@@ -900,15 +905,15 @@ export function makeLandscape({ W, H, u, dpr, kmAt, seaX, night, seed = 1, keepC
   /** The sea in front of (`front`) or behind the boat, lapping at the shore. */
   function drawWater(ctx, v, front) {
     const { cam, t, look } = v;
-    const x0 = Math.max(-20, shoreX - 14 * u - cam);
-    if (x0 > W + 10) return;
+    const x0 = Math.max(outset(-20, 6), shoreX - 14 * u - cam);
+    if (x0 > W + 10 + spare) return;
     const dy = front ? 7 * u : -4 * u;
     const l = look.main >= 7 ? look : LOOKS[7];
     const pts = [];
-    for (let x = x0; x <= W + 26; x += 6) {
+    for (let x = x0; x <= W + 26 + spare; x += 6) {
       const y = waterY(x + cam + (front ? 40 : 0), t + (front ? 0.6 : 0)) + dy;
       const bed = front ? groundY(x + cam) : H;
-      if (bed >= y) pts.push([x, y, Math.min(H, bed) + 10]);
+      if (bed >= y) pts.push([x, y, bed >= H ? foot : bed + 10]);
     }
     if (pts.length < 2) return;
     ctx.beginPath();

@@ -59,7 +59,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Post kit (`?post`):** a page that isn't linked from the game. It draws a daily's question as an image to post on YouTube Community, Shorts or social media: pick the daily (main, History, Themed or Outlines), today or tomorrow, square (1080 × 1080) or tall (1080 × 1920) and which of the seven questions, then download the PNG and copy a ready-made caption with the link. Images are drawn in the browser (`js/post-image.js`) in the page's language, with flags and outlines for picture questions, the special week's emblem, a *Summit* badge on the seventh question and the rarity ladder. Open `fansist.github.io/geolinn/?post` (or `?post=history`, `?post=themed`, `?post=outlines` to open on that daily).
 - **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
-- **Make a video:** the results screen records a 9:16 video of the run in the browser (`js/share-video.js`): the prompts, your answers and tiers, the hiker walking the trail and the distance adding up, ending on the total and the site address. It is drawn on a canvas and recorded with `MediaRecorder` in real time, as MP4 where the browser supports it (Safari, recent Chrome) and WebM otherwise, with no sound. Nothing is uploaded; the file is shared or downloaded from the device.
+- **Make a video:** the results screen records a 9:16 video of the run in the browser (`js/share-video.js`): the prompts, your answers and tiers, and below them the whole round as one walk through the same landscapes, with the same landings as in the game, ending on the total and the site address. It is drawn on a canvas and recorded with `MediaRecorder` in real time, as MP4 where the browser supports it (Safari, recent Chrome) and WebM otherwise, with no sound. Nothing is uploaded; the file is shared or downloaded from the device.
 - **Challenge a friend:** after any round, *Challenge a friend* copies a link with the same seven prompts and your answers. Your friend plays them and sees both routes side by side, and can challenge you back. The link carries everything; nothing is stored on a server.
 - **Leaderboards:** each daily has a board for the day. After you finish you see how many explorers you beat and the top 10. You get a made-up explorer name (*Daring Albatross 42*); only your first score of the day counts, and you can draw a new name if you don't like yours. Names are only ever made from fixed word lists, so nobody can put rude words on the board.
 - **Report a problem:** under every result and in the every-answer list. A report (the prompt, the answer, what's wrong and an optional note) is emailed to the maintainer. There's a limit of 10 reports an hour per device.
@@ -98,7 +98,9 @@ js/tiers.js                  tiers, tourist traps, regions, landmarks and ranks
 js/journey.js                the walk after each answer: route, signposts, boat, landings (canvas)
 js/hiker.js                  the hiker: jointed walk and run with planted feet, and every pose
 js/landscape.js              the scenery for each region: sky, hills, buildings, sea, weather
-js/art.js                    the SVG drawings: tier icons and small map scenery
+js/props.js                  things on the walk: flag, boat, treasure chest, tourists, dragon
+js/video-walk.js             the same walk, joined up and paced for the run video
+js/art.js                    the SVG icons for the tiers and the interface
 js/sound.js                  synthesised sound effects and vibration
 js/crowd.js                  answer counts, reports and leaderboards (Supabase)
 js/challenge.js              encodes and checks challenge links
