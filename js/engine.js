@@ -51,6 +51,19 @@ export const SUMMIT_FROM = 9; // Wednesday, 23 December 2026
  */
 export const OUTLINE_FROM = 7; // Monday, 21 December 2026
 export const OUTLINES_PER_DAY = 7;
+const ANY_COUNTRY = { kinds: ['country', 'territory'] };
+/**
+ * A guess in the Outline daily, where only countries make sense. A misspelled
+ * country that isn't the answer is read as that country ("Not San Marino")
+ * instead of being called unknown.
+ */
+export function matchOutline(atlas, rule, guess) {
+  const m = matchGuess(atlas, rule, guess);
+  if (m.status !== 'unknown') return m;
+  const other = matchGuess(atlas, compileRule(ANY_COUNTRY), guess);
+  return other.status === 'correct' ? { ...other, status: 'wrong' } : m;
+}
+
 export function outlineDailyCodes(codes, day) {
   if (day < OUTLINE_FROM || !codes?.length) return [];
   const sorted = [...codes].sort();

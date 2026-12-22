@@ -28,15 +28,45 @@ export function loadWorld(url) {
 
 export const worldReady = () => !!world;
 
-/** A country's outline alone, for a picture question: no name, no neighbours. */
-export function outlineHtml(a2) {
+// Detailed outlines (data/shapes.json: [width, height, path] per country), for
+// questions that show one. The world map's are far too rough to be recognised
+// on their own: a small island there is three points.
+let shapes = null;
+let shapesLoading = null;
+export function loadShapes(url) {
+  shapesLoading ||= fetch(url)
+    .then((res) => {
+      if (!res.ok) throw new Error(`shapes.json: HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((s) => (shapes = s))
+    .catch((err) => {
+      shapesLoading = null;
+      throw err;
+    });
+  return shapesLoading;
+}
+export const shapesReady = () => !!shapes;
+
+/** A country's outline path and its box: the detailed one, or the world map's if that didn't load. */
+export function outlineShape(a2) {
+  const s = shapes?.[a2];
+  if (s) return { d: s[2], box: [0, 0, s[0], s[1]] };
   const d = world?.countries[a2];
-  const b = world?.boxes[a2];
-  if (!d || !b) return '';
-  const pad = Math.max(b[2] - b[0], b[3] - b[1]) * 0.08;
+  const box = world?.boxes[a2];
+  return d && box ? { d, box } : null;
+}
+
+/** A country's outline alone, for a picture question: no name, no neighbours. */
+export function outlineHtml(a2, small = false) {
+  const shape = outlineShape(a2);
+  if (!shape) return '';
+  const { d, box: b } = shape;
+  const size = Math.max(b[2] - b[0], b[3] - b[1]);
+  const pad = size * (small ? 0.08 : 0.04);
   const vb = [b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad].map((v) => v.toFixed(1)).join(' ');
   // The line is sized to the map, not the screen, so it can draw itself in (pathLength).
-  const sw = (Math.max(b[2] - b[0], b[3] - b[1]) * 0.014).toFixed(3);
+  const sw = (size * (small ? 0.024 : 0.009)).toFixed(3);
   return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
 }
 
@@ -68,13 +98,6 @@ export function watermarkHtml(codes, pin = null) {
 
 /** A US state's centre on the world map. */
 export const statePoint = (code) => world?.states?.[code] || null;
-
-/** A country's outline path and its box, for drawing on a canvas. */
-export function outlineShape(a2) {
-  const d = world?.countries[a2];
-  const box = world?.boxes[a2];
-  return d && box ? { d, box } : null;
-}
 
 /** The world map, ready to zoom in on one country (see zoomLocator). */
 export function locatorHtml(a2) {

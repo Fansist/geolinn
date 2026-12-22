@@ -814,12 +814,24 @@ const MAP_FAMILIES = new Set([
 }
 
 // The Outline daily names countries from their shape: any country the world
-// map draws. Its order is worked out in the browser (outlineDailyCodes).
+// map draws. Its order is worked out in the browser (outlineDailyCodes), and
+// the shapes themselves come from tools/build-outlines.mjs. Every small island
+// nation says that it is one, and the smallest other countries say so too.
 {
   const world = read('world.json');
   const codes = countries.filter((c) => world.countries[c.a2] && world.boxes[c.a2]).map((c) => c.a2).sort();
-  fs.writeFileSync(path.join(dataDir, 'outlines.json'), `${JSON.stringify({ codes })}\n`);
-  console.log(`outlines: ${codes.length} countries`);
+  const REGIONS = { AF: 'Africa', AS: 'Asia', EU: 'Europe', OC: 'Oceania' };
+  const clues = {};
+  for (const c of countries) {
+    if (!codes.includes(c.a2)) continue;
+    // Timor-Leste shares its island, so it does have a land border.
+    const island = c.area < 30000 && (!c.borders.length || c.a2 === 'TL');
+    const region = c.a2 === 'CY' ? 'the Mediterranean' : c.subregion === 'Caribbean' ? 'the Caribbean' : REGIONS[c.continents[0]];
+    if (island) clues[c.a2] = `A small island nation in ${region}`;
+    else if (c.area < 6000) clues[c.a2] = `A small country in ${region}`;
+  }
+  fs.writeFileSync(path.join(dataDir, 'outlines.json'), `${JSON.stringify({ codes, clues })}\n`);
+  console.log(`outlines: ${codes.length} countries, ${Object.keys(clues).length} with a clue`);
 }
 
 // Lists of countries name only countries in the atlas (see tools/fold-countries.mjs).

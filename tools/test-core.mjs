@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor } from '../js/engine.js';
+import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -1178,6 +1178,31 @@ if (hasHistory && hasEvents) {
   }
   assert.equal(outlineDailyCodes(codes, OUTLINE_FROM + days + 3).length, 7);
   assert.deepEqual(outlineDailyCodes(codes, 9), outlineDailyCodes([...codes].reverse(), 9), 'order depends on the file order');
+  // Days already played keep their countries.
+  assert.equal(outlineDailyCodes(codes, 7).join(' '), 'EG NA BS DO KE DK ET');
+  assert.equal(outlineDailyCodes(codes, 8).join(' '), 'ZA NO CO LT US IQ MU');
+  // Every shape is detailed enough to recognise: the world map's are not (Mauritius was a triangle).
+  const shapes = read('shapes.json');
+  const { clues } = read('outlines.json');
+  const langs = fs.readdirSync(path.join(root, 'lang')).filter((f) => /^[a-z]{2}\.json$/.test(f))
+    .map((f) => [f, JSON.parse(fs.readFileSync(path.join(root, 'lang', f), 'utf8')).strings]);
+  for (const a2 of codes) {
+    const [w, h, d] = shapes[a2] || [];
+    assert.ok(d, `${a2}: no detailed shape`);
+    assert.equal(Math.max(w, h), 1000, `${a2}: shape is ${w} x ${h}`);
+    const points = d.split('M').slice(1).map((r) => r.match(/-?\d+/g).length / 2);
+    assert.ok(points.reduce((x, y) => x + y) >= 15, `${a2}: only ${points} points`);
+    const c = atlas.countryBy2.get(a2);
+    if (c.area < 6000) assert.ok(clues[a2], `${a2}: a tiny country without a clue`);
+    for (const [f, strings] of langs) assert.ok(!clues[a2] || strings[clues[a2]], `${f}: "${clues[a2]}" isn't translated`);
+  }
+  // A misspelled country that isn't the answer is read as that country.
+  const mauritius = compileRule({ kinds: ['country'], where: { in: ['MUS'] } });
+  for (const [guess, status, name] of [['Maritius', 'correct', 'Mauritius'], ['San Marini', 'wrong', 'San Marino'], ['Madagascr', 'wrong', 'Madagascar'],
+    ['Comros', 'wrong', 'Comoros'], ['Vatican', 'wrong', 'Vatican City'], ['Greenlnd', 'wrong', 'Greenland'], ['qwertyuiop', 'unknown']]) {
+    const m = matchOutline(atlas, mauritius, guess);
+    assert.equal(`${m.status} ${m.e?.name || ''}`.trim(), `${status} ${name || ''}`.trim(), `outline guess "${guess}"`);
+  }
 }
 // Special weeks: the Themed daily takes the holiday's theme, seven prompts every day.
 {

@@ -5799,11 +5799,8 @@ button.friends-card:active {
   from { opacity: 0; transform: translateX(-10px); }
 }
 
-.outline-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
+.log .outline-row {
+  grid-template-columns: 48px 1fr auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

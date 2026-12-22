@@ -4,7 +4,7 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes, specialWeekFor, LAUNCH, withAccepted,
+  OUTLINE_FROM, outlineDailyCodes, matchOutline, specialWeekFor, LAUNCH, withAccepted,
 } from './engine.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash } from './text.js';
@@ -20,7 +20,7 @@ import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, sa
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
-import { loadWorld, worldReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
+import { loadWorld, worldReady, loadShapes, shapesReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
 import { makePostImage } from './post-image.js';
 import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
@@ -97,7 +97,7 @@ function pictureHtml(p, small = false) {
   const flag = p?.show?.flag;
   const outline = p?.show?.outline;
   if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="img/flags/${flag.toLowerCase()}.svg" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
-  if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline)}</figure>`;
+  if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline, small)}</figure>`;
   return '';
 }
 const isPicturePrompt = (p) => p?.cat === 'picture';
@@ -442,9 +442,10 @@ function loadingHtml(text) {
 async function ensureAtlas(list) {
   const prompts = list.map((x) => (typeof x === 'string' ? byId.get(x) : x));
   // Map questions are answered on the world map, and outlines come from it: have it ready.
-  if (prompts.some((p) => isMapPrompt(p) || p?.show?.outline) && !worldReady()) {
+  const outlines = prompts.some((p) => p?.show?.outline);
+  if (((outlines || prompts.some(isMapPrompt)) && !worldReady()) || (outlines && !shapesReady())) {
     app.innerHTML = loadingHtml('Unfolding the map…');
-    await loadWorld(worldUrl()).catch(() => {});
+    await Promise.all([loadWorld(worldUrl()).catch(() => {}), outlines && loadShapes(shapesUrl()).catch(() => {})]);
   }
   const need = filesFor(prompts);
   if ([...need].every((f) => atlasParts.has(f))) return;
@@ -466,13 +467,16 @@ async function loadData() {
   byId = new Map(prompts.map((p) => [p.id, p]));
   // The Outline daily's questions: one per country, kept out of the prompt list
   // (they have one answer each, so no rarity and no Free roam).
-  outlineCodes = (await outlinesFile).codes || [];
+  const { codes = [], clues: outlineClues = {} } = await outlinesFile;
+  outlineCodes = codes;
   const a3Of = new Map(countries.map((c) => [c.a2, c.a3]));
   for (const a2 of outlineCodes) {
     if (!a3Of.has(a2)) continue;
     byId.set(`o-${a2}`, { id: `o-${a2}`, cat: 'outline', family: 'outline', text: 'Name this country', hint: '', n: 1,
       rule: { kinds: ['country'], where: { in: [a3Of.get(a2)] } }, show: { outline: a2 } });
   }
+  // A small island nation's outline always says that it's one: few people know them by shape.
+  for (const p of byId.values()) if (p.show?.outline && outlineClues[p.show.outline]) p.clue = outlineClues[p.show.outline];
   buildFrom(new Set());
 }
 let outlineCodes = [];
@@ -1701,6 +1705,7 @@ function hudHtml(km, score, label) {
 /** What the answer box asks for: a place, a person, or an event. */
 function placeholderFor(p) {
   const kinds = p.rule.kinds;
+  if (isOutline(p)) return 'Type a country…';
   if (kinds.every((k) => k === 'person')) return 'Type a name…';
   if (kinds.every((k) => k === 'battle' || k === 'war' || k === 'event')) return 'Type an answer…';
   if (p.cat === 'history' && kinds.every((k) => k === 'pastcountry')) return 'Type a country or empire…';
@@ -1748,7 +1753,7 @@ function renderPlay(keepScroll = false) {
           ${isOutline(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
         </div>
         <h1 class="prompt-text">${esc(p.text)}</h1>
-        ${p.hint ? `<p class="prompt-hint">${esc(p.hint)}</p>` : ''}
+        ${[p.hint, p.clue].filter(Boolean).map((h) => `<p class="prompt-hint">${esc(h)}</p>`).join('')}
         ${pictureHtml(p)}
         <div id="round">
           <div class="route" id="route" role="timer" aria-label="Time left">
@@ -2000,7 +2005,7 @@ function onGuess(raw) {
     input.select();
     return;
   }
-  const m = matchGuess(atlas, ruleFor(p), guess);
+  const m = (isOutline(p) ? matchOutline : matchGuess)(atlas, ruleFor(p), guess);
   if (m.status === 'correct') {
     endRound(m, 'answer', guess);
     return;
@@ -2012,6 +2017,8 @@ function onGuess(raw) {
   let msg;
   if (isOutline(p) && m.status === 'wrong') {
     msg = t('Not {name}. Try again.', { name: shown(m.e) });
+  } else if (isOutline(p)) {
+    msg = t("“{guess}” isn't a country in the atlas. Check the spelling.", { guess });
   } else if (m.status === 'wrong') {
     const name = shown(m.e);
     // English puts an article before the description; translations don't need one.
@@ -2326,7 +2333,7 @@ async function drawPost() {
   const ticket = ++postDrawn;
   const { day, idx, p, list } = postQuestion(st);
   const fig = $('.post-preview');
-  if (p.show?.outline || isOutline(p)) await loadWorld(worldUrl()).catch(() => {});
+  if (p.show?.outline) await Promise.all([loadWorld(worldUrl()), loadShapes(shapesUrl())].map((f) => f.catch(() => {})));
   const summit = st.mode !== 'odaily' && day >= SUMMIT_FROM && idx === list.length - 1;
   const week = st.mode === 'tdaily' ? specialWeekFor(day) : null;
   const daily = DAILIES[st.mode];
@@ -2342,7 +2349,7 @@ async function drawPost() {
       badge: summit ? t('Summit') : week ? specialLabel(week.ids) : '',
       emblem: summit ? SUMMIT_SVG : week ? specialEmblem(week.ids) : '',
       question: isOutline(p) ? t('Name this country') : cap(t(p.text)),
-      ask: isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
+      ask: p.clue ? t(p.clue) : isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
       common: isOutline(p) ? '' : t('Common'),
       rare: isOutline(p) ? '' : t('Rare'),
       flag: p.show?.flag ? `img/flags/${p.show.flag.toLowerCase()}.svg` : '',
@@ -2658,6 +2665,7 @@ function rarerLine(result) {
 }
 
 const worldUrl = () => new URL(`../data/world.json?v=${DATA_VERSION}`, import.meta.url);
+const shapesUrl = () => new URL(`../data/shapes.json?v=${DATA_VERSION}`, import.meta.url);
 
 /** The map and timeline under a result: your answer, the common ones, the treasure. */
 function fillWhere(result, p, groups, sm, tier) {
