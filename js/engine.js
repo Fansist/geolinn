@@ -22,6 +22,7 @@ export const CATEGORIES = {
   map: { label: 'Map' },
   picture: { label: 'Pictures' },
   outline: { label: 'Outlines' }, // the Outline daily's only: not a Free roam topic
+  empire: { label: 'Lost empires' }, // the Lost empires rounds (js/empires.js): not a topic either
 };
 
 /**

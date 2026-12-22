@@ -3,10 +3,14 @@
 // No server is involved. Links come from other people, so decoding checks
 // every field and anything that doesn't fit is rejected.
 
-const MODES = new Set(['daily', 'hdaily', 'tdaily', 'odaily', 'free', 'challenge']);
+import { TIERS, FOUND } from './tiers.js';
+
+const MODES = new Set(['daily', 'hdaily', 'tdaily', 'odaily', 'edaily', 'efree', 'free', 'challenge']);
+const KNOWN_TIERS = new Set([...TIERS, FOUND].map((t) => t.id));
 const MAX_PROMPTS = 7;
 const MAX_ANSWER = 80;
 const MAX_NAME = 24;
+const MAX_POINTS = 300; // a buried treasure on a daily's last question, which counts double
 
 function toBase64Url(text) {
   const bytes = new TextEncoder().encode(text);
@@ -38,10 +42,10 @@ export function encodeChallenge({ mode, day, name, ids, results }) {
 }
 
 /**
- * Unpack a challenge token. `knownIds` is the set of prompt ids this build has,
- * `knownTiers` the tier ids. Returns null for anything malformed.
+ * Unpack a challenge token. `knownIds` is the set of prompt ids this build has.
+ * Returns null for anything malformed.
  */
-export function decodeChallenge(token, knownIds, knownTiers) {
+export function decodeChallenge(token, knownIds) {
   try {
     if (typeof token !== 'string' || !token || token.length > 4000 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
     const o = JSON.parse(fromBase64Url(token));
@@ -51,8 +55,8 @@ export function decodeChallenge(token, knownIds, knownTiers) {
     if (!ids.every((id) => typeof id === 'string' && knownIds.has(id)) || new Set(ids).size !== ids.length) return null;
     const n = ids.length;
     if (![o.p, o.t, o.a].every((x) => Array.isArray(x) && x.length === n)) return null;
-    if (!o.p.every((x) => Number.isInteger(x) && x >= 0 && x <= 150)) return null;
-    if (!o.t.every((x) => x === '' || (typeof x === 'string' && knownTiers.has(x)))) return null;
+    if (!o.p.every((x) => Number.isInteger(x) && x >= 0 && x <= MAX_POINTS)) return null;
+    if (!o.t.every((x) => x === '' || (typeof x === 'string' && KNOWN_TIERS.has(x)))) return null;
     if (!o.a.every((x) => typeof x === 'string')) return null;
     const day = o.d == null ? null : o.d;
     if (day != null && !(Number.isInteger(day) && day >= 1 && day <= 100000)) return null;

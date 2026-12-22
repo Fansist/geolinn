@@ -29,6 +29,13 @@
   --tt: #c9457a;
   --t6: #c8302c;
   --map-ink: #5b4a35;
+  /* the states of the past on the map (tools/build-empires.py, COLOURS) */
+  --p0: #e5c58c;
+  --p1: #b7cd9f;
+  --p2: #e3aa90;
+  --p3: #a7c5d0;
+  --p4: #cbb1d2;
+  --p5: #e8dd98;
   --map-shade: rgba(0, 0, 0, 0);
 
   --radius: 16px;
@@ -68,6 +75,12 @@
   --tt: #e0709d;
   --t6: #f0614f;
   --map-ink: #efe4cb;
+  --p0: #7d6437;
+  --p1: #4d6b47;
+  --p2: #83503f;
+  --p3: #3b6373;
+  --p4: #634e74;
+  --p5: #75703a;
   --map-dim: brightness(0.78) saturate(0.85);
   --map-shade: rgba(9, 13, 15, 0.56);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px -14px rgba(0, 0, 0, 0.7);
@@ -100,6 +113,12 @@
     --tt: #e0709d;
     --t6: #f0614f;
     --map-ink: #efe4cb;
+    --p0: #7d6437;
+    --p1: #4d6b47;
+    --p2: #83503f;
+    --p3: #3b6373;
+    --p4: #634e74;
+    --p5: #75703a;
     --map-dim: brightness(0.78) saturate(0.85);
     --map-shade: rgba(9, 13, 15, 0.56);
     --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px -14px rgba(0, 0, 0, 0.7);
@@ -3023,16 +3042,18 @@ dialog.dlg-all {
 
 .segmented {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   margin: 0 0 16px;
-  border-radius: 999px;
+  border-radius: 24px;
   background: var(--paper-2);
   border: 1px solid var(--line-soft);
 }
 
 .segmented .seg {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: max-content;
   border: 0;
   border-radius: 999px;
   padding: 8px 12px;
@@ -7143,4 +7164,200 @@ button.row:hover {
     padding: 2px 9px;
     font-size: 0.78rem;
   }
+}
+
+/* --------------------------------------------------------- lost empires */
+
+.tile-edaily { --tone: var(--t5); }
+
+.tile-edaily > .tile-art {
+  opacity: 0.3;
+}
+
+.crown-emblem {
+  width: 100%;
+  height: 100%;
+}
+
+.tile.wide {
+  width: 100%;
+  min-height: 0;
+  margin-top: 14px;
+  padding-bottom: 14px;
+}
+
+.free-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 40px);
+  min-height: 62px;
+  margin: 14px -20px -16px;
+  padding: 10px 14px 12px 20px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+[dir='rtl'] .free-option {
+  padding: 10px 20px 12px 14px;
+}
+
+.free-option:hover {
+  background: color-mix(in srgb, var(--t5) 7%, transparent);
+}
+
+.free-option > .crown-emblem {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--t5);
+}
+
+/* The map of a past year: land nobody held, and the states on it. */
+.tm-base {
+  fill: color-mix(in srgb, var(--paper-2) 78%, var(--card));
+  stroke: color-mix(in srgb, var(--paper-2) 78%, var(--card));
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.tm-svg.past {
+  cursor: pointer;
+}
+
+.past .tm-c {
+  stroke: color-mix(in srgb, var(--map-ink) 62%, transparent);
+  stroke-width: 0.8;
+}
+
+.past .tm-c.p0 { fill: var(--p0); }
+.past .tm-c.p1 { fill: var(--p1); }
+.past .tm-c.p2 { fill: var(--p2); }
+.past .tm-c.p3 { fill: var(--p3); }
+.past .tm-c.p4 { fill: var(--p4); }
+.past .tm-c.p5 { fill: var(--p5); }
+
+@media (hover: hover) {
+  .past .tm-c:hover {
+    filter: brightness(1.07) saturate(1.1);
+  }
+}
+
+.past .tm-c.no {
+  fill: color-mix(in srgb, var(--accent) 62%, var(--card));
+  stroke: var(--accent-deep);
+}
+
+.past .tm-c.hit {
+  fill: var(--sea);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  animation: hit-glow 1.8s ease-in-out 1s 4;
+}
+
+.empire-reveal[data-tier='lost'] .past .tm-c.hit {
+  fill: var(--gold);
+}
+
+.tm-tag {
+  fill: var(--ink);
+  stroke: var(--card);
+  stroke-width: 0.28em;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.tm-tag.no {
+  fill: var(--accent-deep);
+}
+
+.tm-tag.hit {
+  font-family: var(--font-display);
+}
+
+.tm-frame.after {
+  height: clamp(280px, 52svh, 460px);
+  margin-top: 14px;
+}
+
+.tm-svg:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tm-svg:focus-visible {
+  outline: 3px solid var(--sea);
+  outline-offset: -3px;
+}
+
+.tm-cross {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--card), inset 0 0 0 2px var(--card);
+  pointer-events: none;
+}
+
+.by-key .tm-cross {
+  display: block;
+}
+
+.feedback.near {
+  color: var(--sea-deep);
+  font-weight: 600;
+}
+
+.empire-years {
+  font-variant-numeric: tabular-nums;
+}
+
+.pic-past .pic-shape path {
+  fill: var(--t5);
+  stroke: var(--t5);
+}
+
+.pic-find {
+  color: var(--t5);
+}
+
+.pic-find svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.locator.past .loc-land {
+  stroke-width: 0.5;
+}
+
+.locator.past .loc-hit {
+  fill-opacity: 0.72;
+}
+
+.empire-reveal[data-tier='found'] .locator .loc-hit {
+  fill: var(--t5);
+  stroke: color-mix(in srgb, var(--t5) 60%, #000);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .past .tm-c.hit { animation: none; }
 }

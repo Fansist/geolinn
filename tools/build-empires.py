@@ -41,6 +41,79 @@ THIN = 0.34      # land without a state narrower than twice this is only a coast
 RAD = math.pi / 180
 KM = 6371.0
 
+# From easy to hard: a daily's first round takes a state from the first seventh
+# of the list, its last round one from the last. The first two levels are picked
+# by hand; the rest go by fame (how many Wikipedias have an article), which
+# overrates some ancient peoples and underrates some states everyone has heard of.
+LEVELS = [
+    '''Soviet Union|Ottoman Empire|Roman Empire|Byzantine Empire|Holy Roman Empire|Nazi Germany|Yugoslavia|Czechoslovakia
+East Germany|West Germany|Qing dynasty|Russian Empire|Austria–Hungary|Mongol Empire|Inca Empire|Aztec Empire|Maya civilization
+Prussia|German Empire|Roman Republic|Mughal Empire|British Raj|British Empire|Spanish Empire|Empire of Japan
+Confederate States of America|Achaemenid Empire|Kingdom of Scotland|Kingdom of England|First French Empire|Western Roman Empire
+South Vietnam|North Vietnam|Republic of Texas|Ming dynasty|Han dynasty|Macedonia|Ancient Carthage|New Kingdom of Egypt
+Papal States|Republic of Venice|Serbia and Montenegro|Kingdom of France|Polish–Lithuanian Commonwealth|Portuguese Empire
+Kingdom of Hawaiʻi|Mali Empire|Austrian Empire''',
+    '''Weimar Republic|Sasanian Empire|Parthian Empire|Abbasid Caliphate|Umayyad Caliphate|Rashidun Caliphate|Seleucid Empire
+Ptolemaic Kingdom|Golden Horde|Tang dynasty|Song dynasty|Yuan dynasty|Qin dynasty|Khmer Empire|Gupta Empire|Maurya empire
+Timurid Empire|Safavid Iran|Kievan Rus'|Kalmar Union|Babylonia|Assyrian Empire|Akkadian Empire|Sumer|Indus Valley Civilization
+Hunnic Empire|Carolingian Empire|Francia|Kingdom of Jerusalem|Gran Colombia|French Indochina|Joseon|Kingdom of Castile
+Crown of Aragon|Kingdom of Hungary|Old Kingdom of Egypt|Kingdom of Wessex|Zulu Kingdom|Tsardom of Russia|United Arab Republic
+Delhi Sultanate|Maratha Empire|Emirate of Granada|Swedish Empire|Danelaw|Kingdom of Sardinia|Kingdom of the Two Sicilies
+Second Polish Republic|Phoenicia|Kingdom of Bavaria''',
+]
+BETTER_KNOWN = '''Ghana Empire|Songhai Empire|Kingdom of Kongo|Ashanti Empire|Crown of Castile|Orange Free State|Cape Colony|Duchy of Normandy
+New Netherland|Angevin Empire|Duchy of Burgundy|Sikh Empire|Kingdom of Bohemia|First Bulgarian Empire|Majapahit|Kingdom of Kush
+Free City of Danzig|Federal Republic of Central America|First Mexican Empire|French West Africa|German East Africa|Denmark–Norway
+Union between Sweden and Norway|Caliphate of Córdoba|Mycenaean Greece|Grand Principality of Moscow|Habsburg monarchy
+Kingdom of Romania|Tibet|Tibetan Empire|Oyo Empire|Sokoto Caliphate|Kingdom of Kush|Kingdom of Aksum|Novgorod Republic
+Vijayanagara Empire|Anglo-Egyptian Sudan|Duchy of Brittany|Kingdom of Poland|Zaporozhian Cossacks|Independent State of Croatia
+Yemen Arab Republic|South Yemen|Kingdom of Georgia|Kazakh Khanate|French Mandate for Syria and the Lebanon'''
+LESS_KNOWN = '''Hatti|Urartu|Mitanni|Elam|Etruscans|Lydia|Phrygia|Shang dynasty|Zhou dynasty|Kushan Empire|Khazar Khaganate|Latin Empire
+Sui dynasty|Silla|Xiongnu|Volga Bulgaria|Kingdom of Numidia|Hephthalites|Indo-Greek Kingdoms|Caucasian Albania|Kingdom of Iberia
+Siberian Khanate|Galatia|Qara Qoyunlu|Aq Qoyunlu|Aghlabids|Great Moravia|Grand Principality of Vladimir|Baekje|Khanate of Qazan'''
+names = lambda text: [n.strip() for n in text.replace('\n', '|').split('|')]
+LEVELS = [set(names(l)) for l in LEVELS]
+BETTER_KNOWN, LESS_KNOWN = set(names(BETTER_KNOWN)), set(names(LESS_KNOWN))
+
+
+def ease(st):
+    n = st['name']
+    level = next((i for i, l in enumerate(LEVELS) if n in l), len(LEVELS))
+    return (len(LEVELS) - level) * 1000 + st['fame'] + 7 * (n in BETTER_KNOWN) - 9 * (n in LESS_KNOWN)
+
+
+# Halves of a country: its modern name is a nudge there, not an answer.
+HALVES = {'East Germany', 'West Germany', 'North Vietnam', 'South Vietnam', 'South Yemen', 'Yemen Arab Republic'}
+# The same state, or the usual name for it, under another entry of the atlas: also right.
+SAME = {
+    'Prussia': ['Kingdom of Prussia'],
+    'Achaemenid Empire': ['Persian Empire'],
+    'Old Kingdom of Egypt': ['Ancient Egypt'],
+    'New Kingdom of Egypt': ['Ancient Egypt'],
+    'First Bulgarian Empire': ['Bulgarian Empire'],
+    'Second Bulgarian Empire': ['Bulgarian Empire'],
+    'Seljuk Empire': ['Seljuk dynasty'],
+    'Khwarazmian Empire': ['Khwarazm'],
+    'Tibetan Empire': ['Tibet'],
+    'Danelaw': ['Vikings'],
+    'First Turkic Khaganate': ['Göktürks'],
+    'Yugoslavia': ['Socialist Federal Republic of Yugoslavia', 'Kingdom of Yugoslavia'],
+    'Czechoslovakia': ['Czechoslovak Socialist Republic'],
+    'German Empire': ['German Reich'],
+    'Nazi Germany': ['German Reich'],
+    'Weimar Republic': ['German Reich'],
+    'Roman Empire': ['Ancient Rome'],
+    'Roman Republic': ['Ancient Rome'],
+    'Kingdom of Kush': ['Meroë'],
+    'Soviet Union': ['Russian Soviet Federative Socialist Republic'],
+    'Mycenaean Greece': ['Ancient Greece'],
+    'Assyrian Empire': ['Neo-Assyrian Empire'],
+    'Babylonia': ['Neo-Babylonian Empire'],
+    'Neo-Babylonian Empire': ['Babylonia'],
+}
+# Nothing but small islands: the round says so.
+ISLANDS = {'Kingdom of Hawaiʻi'}
+
 norm = lambda s: ' '.join(re.sub(r"[()\-–—.,'’ʻ]", ' ', (s or '').lower()).split())
 
 
@@ -462,7 +535,11 @@ def main():
     if args.years:
         return
     rows, packs, pack = [], [], {}
-    for st in sorted(states, key=lambda s: (-s['fame'], s['name'])):
+    listed = {st['name'] for st in states}
+    known = {row[0] for row in H['rows']}
+    for n in set().union(*LEVELS, BETTER_KNOWN, LESS_KNOWN, HALVES, ISLANDS, SAME) - listed:
+        print('  not on the list:', n)
+    for st in sorted(states, key=lambda s: (-ease(s), s['name'])):
         got = [f for f in alive(st['year']) if f['key'] in st['keys']]
         if not got:
             raise SystemExit(f"{st['name']}: not on the map of {st['year']}")
@@ -477,6 +554,10 @@ def main():
             g = flat(f)
             if g.area and shapely.intersection(g, ee).area >= 0.75 * shapely.union(g, ee).area:
                 also.add(n)
+        for n in SAME.get(st['name'], ()):
+            if n not in known:
+                raise SystemExit(f'SAME: no state named {n}')
+            also.add(n)
         # Modern countries in the same place: right if the state is named after one, else a nudge.
         ok, near = [], []
         for a2, m in modern.items():
@@ -488,7 +569,7 @@ def main():
             words = f" {norm(st['name'])} "
             named = any(f' {norm(x)} ' in words for x in [countries[a2]['name'], ADJ.get(a2, countries[a2]['name'])])
             (ok if named else near).append((both, a2))
-        if len(ok) > 1:  # Denmark–Norway is neither Denmark nor Norway
+        if len(ok) > 1 or st['name'] in HALVES:  # Denmark–Norway is neither Denmark nor Norway
             near, ok = near + ok, []
         order = lambda l: [a2 for _, a2 in sorted(l, reverse=True)]
         # Up to three years for the map, the ones nearest its outline first.
@@ -503,7 +584,13 @@ def main():
         if file is None and not t:
             print('  left out:', st['name'])
             continue
-        r = dict(n=st['name'], f=st['fame'])
+        # Its middle, for "Head 900 km east", its years and its continents.
+        ps = parts_of(clean(geo))
+        w = [p.area * math.cos(p.centroid.y * RAD) for p in ps]
+        mid = [sum(a * c for a, c in zip(w, cs)) / sum(w) for cs in ([p.centroid.x for p in ps], [p.centroid.y for p in ps])]
+        r = dict(n=st['name'], c=[round(v, 1) for v in mid], s=[st['row'][C['start']], st['row'][C['end']]], k=st['row'][C['conts']] or '')
+        if st['name'] in ISLANDS:
+            r['i'] = 1
         if file is not None:
             r.update(y=st['year'], p=file)
         if t:

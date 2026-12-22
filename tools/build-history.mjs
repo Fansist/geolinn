@@ -14,7 +14,7 @@ import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
-import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, CLIO_STATES } from './history-extras.mjs';
+import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES } from './history-extras.mjs';
 import { rowsOf } from '../js/columns.js';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -341,6 +341,14 @@ for (const r of readRaw('clio-details-')) {
   addStateKeys(row, states.length);
   states.push(row);
   clioAdded++;
+}
+for (const [name, more] of Object.entries(STATE_ALIASES)) {
+  // Several states can share a name (Kingdom of Italy): it's the best known one.
+  const row = states.filter((r) => r[0] === name).sort((a, b) => b[7] - a[7])[0];
+  if (!row) throw new Error(`STATE_ALIASES: no state named ${name}`);
+  const list = row[1] ? row[1].split('|') : [];
+  const have = new Set([name, ...list].map(key));
+  row[1] = [...list, ...more.split('|').filter((n) => !have.has(key(n)))].join('|');
 }
 console.log(`Cliopatria: ${clioDated} states dated, ${clioAdded} states added, ${clioMerged} merged as aliases`);
 

@@ -518,13 +518,11 @@ if (prompts.some((p) => p.cat === 'history')) {
 // Challenge links round-trip, and anything malformed or tampered is rejected.
 {
   const { encodeChallenge, decodeChallenge } = await import('../js/challenge.js');
-  const { TIER_BY_ID } = await import('../js/tiers.js');
   const known = new Set(prompts.map((p) => p.id));
-  const tiers = new Set(Object.keys(TIER_BY_ID));
   const ids = dailyPrompts(prompts, 3).map((p) => p.id);
   const results = ids.map((id, i) => ({ id, points: [150, 10, 0, 75, 50, 25, 100][i], tier: i ? null : 'gem', answer: i === 2 ? null : `Zürich ${i}` }));
   const token = encodeChallenge({ mode: 'daily', day: 3, name: 'Otter', ids, results });
-  const back = decodeChallenge(token, known, tiers);
+  const back = decodeChallenge(token, known);
   assert.deepEqual(back.ids, ids);
   assert.deepEqual(back.results.map((r) => r.points), results.map((r) => r.points));
   assert.equal(back.results[0].answer, 'Zürich 0');
@@ -532,10 +530,16 @@ if (prompts.some((p) => p.cat === 'history')) {
   assert.equal(back.name, 'Otter');
   assert.ok(token.length < 700);
   for (const bad of ['', 'x', token.slice(0, 40), `${token}A`, encodeChallenge({ mode: 'daily', ids: ['nope'], results: [{ points: 1 }] }),
-    encodeChallenge({ mode: 'daily', ids, results: results.map((r) => ({ ...r, points: 151 })) }),
+    encodeChallenge({ mode: 'daily', ids, results: results.map((r) => ({ ...r, points: 301 })) }),
     encodeChallenge({ mode: 'other', ids, results })]) {
-    assert.equal(decodeChallenge(bad, known, tiers), null, `accepted ${bad.slice(0, 20)}`);
+    assert.equal(decodeChallenge(bad, known), null, `accepted ${bad.slice(0, 20)}`);
   }
+  // A treasure on the question that counts double, and the Outline daily's right answers.
+  const summit = decodeChallenge(encodeChallenge({ mode: 'daily', day: 9, ids, results: results.map((r, i) => ({ ...r, points: i === 6 ? 300 : 100, tier: 'gem' })) }), known);
+  assert.equal(summit?.results[6].points, 300);
+  const outlines = ['o-FR', 'o-IT', 'o-CL'];
+  const drawn = decodeChallenge(encodeChallenge({ mode: 'odaily', day: 9, ids: outlines, results: outlines.map((id, i) => ({ id, points: i ? 98 : 0, tier: i ? 'found' : 'lost', answer: i ? 'Italy' : null })) }), new Set(outlines));
+  assert.deepEqual(drawn?.results.map((r) => r.tier), ['lost', 'found', 'found']);
 }
 
 // Leaderboard names: always valid, and the lists match the database's.
@@ -1836,6 +1840,69 @@ if (hasHistory && hasEvents) {
   const on = (n, y) => states.find((s) => s.n === n).t.find((t) => t[0] === y)[1].map((i) => maps[y].shapes[i][0]);
   assert.ok(on('Mongol Empire', 1279).includes('Mongol Empire') && on('British Empire', 1914).includes('British Raj') && on('Delhi Sultanate', 1346).length === 1);
   console.log(`lost empires: ${states.length} states, ${Object.keys(packs).length} outline files, ${years.length} maps`);
+}
+
+// The Lost empires rounds: the daily, Free roam, and what counts as an answer.
+{
+  const { EMPIRE_FROM, EMPIRES_PER_DAY, empireRounds, empireDailyIds, empireDayNumber, randomEmpires, stateKey, matchEmpire, wayToEmpire } = await import('../js/empires.js');
+  const { states } = read('empires.json');
+  const rounds = new Map(empireRounds(states).map((p) => [p.id, p]));
+  assert.ok(states.every((s) => s.c.length === 2 && Math.abs(s.c[0]) <= 180 && Math.abs(s.c[1]) <= 90 && s.s.length === 2 && s.s[0] < s.s[1]), 'a middle and its years');
+  // Released days stay as they were played. If a rebuild of the list changes these, put its order back.
+  assert.deepEqual(empireDailyIds(states, 8), ['x-confederatestatesofamerica-o', 'x-seleucidempire--218', 'x-vijayanagaraempire-o', 'x-liaodynasty-1000', 'x-ghuridempire-o', 'x-principalityoftransylvania-1648', 'x-kingdomofcroatia-o']);
+  assert.deepEqual([empireDailyIds(states, EMPIRE_FROM - 1), empireDayNumber(EMPIRE_FROM)], [[], 1]);
+  const last = new Map();
+  let gap = Infinity;
+  for (let day = EMPIRE_FROM; day < EMPIRE_FROM + 400; day++) {
+    const ids = empireDailyIds(states, day);
+    assert.ok(ids.length === EMPIRES_PER_DAY && ids.every((id) => rounds.has(id)), `day ${day}: ${ids.filter((id) => !rounds.has(id))}`);
+    const maps = ids.filter((id) => rounds.get(id).find).length;
+    assert.ok(maps >= 2 && maps <= 5, `day ${day}: ${maps} maps`);
+    const at = ids.map((id) => states.findIndex((s) => key(s.n) === stateKey(id)));
+    assert.ok(at.every((x, i) => !i || x > at[i - 1]), `day ${day}: not from easy to hard`);
+    for (const id of ids) {
+      const k = stateKey(id);
+      if (last.has(k)) gap = Math.min(gap, day - last.get(k));
+      last.set(k, day);
+    }
+  }
+  assert.ok(gap >= 40, `a state comes back after ${gap} days`);
+  // Free roam: no state twice until its level has run out.
+  const seen = [];
+  const random = rng(5);
+  for (let i = 0; i < 40; i++) {
+    const ids = randomEmpires(states, seen, random);
+    assert.ok(new Set(ids).size === EMPIRES_PER_DAY && ids.every((id) => rounds.has(id) && !seen.includes(stateKey(id))));
+    seen.push(...ids.map(stateKey));
+  }
+  // Every state goes by its own name; the famous ones also by what people call them.
+  const ask = (name) => [...rounds.values()].find((p) => p.empire.n === name);
+  const says = (name, guess) => { const p = ask(name); return matchEmpire(atlas, p, compileRule(p.rule), guess); };
+  for (const s of states) assert.equal(says(s.n, s.n).status, 'correct', s.n);
+  for (const [name, list] of Object.entries({
+    'Ottoman Empire': 'ottomans|the ottomans|otoman empire', 'Mughal Empire': 'mughal|mughals|mughal dynasty', 'Qing dynasty': 'qing|qing china',
+    'Confederate States of America': 'confederates|the confederacy|csa', 'Roman Empire': 'rome|the romans', 'Mongol Empire': 'mongols',
+    'Achaemenid Empire': 'persia|persian empire|achaemenids', 'Sasanian Empire': 'sassanids|persia', 'Old Kingdom of Egypt': 'egypt|ancient egypt|old kingdom',
+    'Second Bulgarian Empire': 'bulgaria|bulgarian empire', 'Principality of Moldavia': 'moldavia', 'Kingdom of Jerusalem': 'crusader states', Prussia: 'kingdom of prussia|prussians',
+    'Mamluk Sultanate of Egypt': 'mamluks', 'Swedish Empire': 'sweden', 'Maya civilization': 'mayans|maya', 'Seljuk Empire': 'seljuks', 'Soviet Union': 'ussr|soviet russia',
+  })) for (const g of list.split('|')) assert.equal(says(name, g).status, 'correct', `${name}: ${g}`);
+  // Right place, other name; and another state, with the way from it.
+  assert.deepEqual(['germany', 'east germany', 'vietnam'].map((g, i) => says(['East Germany', 'West Germany', 'South Vietnam'][i], g).status), ['near', 'wrong', 'near']);
+  assert.equal(says('Mongol Empire', 'mongolia').status, 'near');
+  assert.equal(says('Roman Republic', 'roman empire').status, 'wrong');
+  assert.equal(says('Mongol Empire', 'qwertyuiop').status, 'unknown');
+  const p = ask('Confederate States of America');
+  const way = wayToEmpire(atlas, states, p, says(p.empire.n, 'mongol empire').e);
+  assert.ok(way.dir === 6 && way.km > 10000 && !way.here);
+  // They reach every device, and a friend.
+  const { encodeChallenge, decodeChallenge } = await import('../js/challenge.js');
+  const ids = empireDailyIds(states, 9);
+  const c = decodeChallenge(encodeChallenge({ name: 'Bold Nomad 81', day: 9, mode: 'edaily', ids, results: ids.map((_, i) => ({ points: i ? 80 : 0, answer: i ? 'Prussia' : null, tier: i ? 'found' : 'lost' })) }), new Set(rounds.keys()));
+  assert.deepEqual([c?.mode, c?.ids], ['edaily', ids]);
+  const mine = { edaily: { 8: { ids, idx: 7, results: [] } }, estats: { played: 1, scores: { 8: 510 }, maxStreak: 1 } };
+  const both = mergeProgress(mine, null, 'a').state;
+  assert.equal(both.estats?.scores?.[8], 510);
+  console.log(`lost empires rounds: ${rounds.size}, a state comes back after ${gap} days or more`);
 }
 
 // Timing of a heavy prompt.

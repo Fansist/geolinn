@@ -118,7 +118,8 @@ function lookup(text) {
 export function t(text, vars) {
   let out = lang === 'en' ? text : lookup(norm(text)) ?? text;
   if (collecting && lang !== 'en' && out === text && LETTER.test(text)) note('string', norm(text));
-  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
+  // A value that ends in a full stop ("218 v. Chr.") needs no second one after it.
+  if (vars) out = out.replace(/\{(\w+)\}(\.(?!\.))?/g, (m, k, dot = '') => (vars[k] == null ? m : `${vars[k]}${dot && String(vars[k]).endsWith('.') ? '' : dot}`));
   if (collecting) produced.add(norm(out));
   return out;
 }

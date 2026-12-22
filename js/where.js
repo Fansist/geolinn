@@ -60,14 +60,17 @@ export function outlineShape(a2) {
 /** A country's outline alone, for a picture question: no name, no neighbours. */
 export function outlineHtml(a2, small = false) {
   const shape = outlineShape(a2);
-  if (!shape) return '';
-  const { d, box: b } = shape;
+  return shape ? shapeSvg(shape, small, t('A country’s outline')) : '';
+}
+
+/** An outline as a picture that draws itself in: `d` its path, `box` its frame. */
+export function shapeSvg({ d, box: b }, small, label) {
   const size = Math.max(b[2] - b[0], b[3] - b[1]);
   const pad = size * (small ? 0.08 : 0.04);
   const vb = [b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad].map((v) => v.toFixed(1)).join(' ');
   // The line is sized to the map, not the screen, so it can draw itself in (pathLength).
   const sw = (size * (small ? 0.024 : 0.009)).toFixed(3);
-  return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${t('A country’s outline')}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
+  return `<svg class="pic-shape" viewBox="${vb}" role="img" aria-label="${label}"><path d="${d}" pathLength="1" stroke-width="${sw}"/></svg>`;
 }
 
 /**

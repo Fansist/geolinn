@@ -15,6 +15,7 @@ import path from 'node:path';
 import { key, normalize } from '../js/text.js';
 import { namesCheck } from '../js/local-names.js';
 import { rowsOf } from '../js/columns.js';
+import { STATE_NAMES } from './i18n/state-names.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const SCRIPT = {
@@ -120,7 +121,9 @@ for (const lang of LANGS) {
       for (const [id, english, aliases, kind, a2] of rows) {
         const q = ids[group]?.[id];
         const fixed = NAME_FIXES[lang]?.[english];
-        const labels = fixed || (q && names[q]?.[lang]) || [];
+        const known = fixed || (q && names[q]?.[lang]) || [];
+        const added = group === 'pastcountries' && STATE_NAMES[english]?.[lang];
+        const labels = added ? [added, ...known] : known;
         const title = fixed ? '' : tidy(q && titles[q]?.[lang]);
         const cldr = kind === 'country' ? countryName(a2, lang) : '';
         // The name to show first: a country's short name; a person's article

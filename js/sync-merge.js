@@ -15,7 +15,7 @@
 import { streakState } from './streaks.js';
 
 export const SYNC_VERSION = 1;
-export const DAILY_KEYS = { daily: 'stats', hdaily: 'hstats', tdaily: 'tstats', odaily: 'ostats' };
+export const DAILY_KEYS = { daily: 'stats', hdaily: 'hstats', tdaily: 'tstats', odaily: 'ostats', edaily: 'estats' };
 const COUNTERS = ['n', 'gems', 'uncharted'];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);

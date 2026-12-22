@@ -6,6 +6,7 @@ import {
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
   OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
 } from './engine.js';
+import { MAX_TAPS, empireRounds, empireDailyIds, empireDayNumber, randomEmpires, stateKey, matchEmpire, wayToEmpire, roundFile } from './empires.js';
 import { lookUp, moreApplies, warmUp } from './more.js';
 import { rowCount } from './columns.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
@@ -37,14 +38,16 @@ const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
 const isMapPrompt = (p) => p?.cat === 'map';
-const roundTotal = (p) => ROUND_SECONDS + (isMapPrompt(p) ? MAP_EXTRA : 0);
-const ALL_CATS = Object.keys(CATEGORIES).filter((c) => c !== 'outline');
+const onMap = (p) => isMapPrompt(p) || !!p?.find; // answered by tapping a map
+const roundTotal = (p) => ROUND_SECONDS + (onMap(p) ? MAP_EXTRA : 0);
+const ALL_CATS = Object.keys(CATEGORIES).filter((c) => c !== 'outline' && c !== 'empire');
 
 const CAT_ICONS = {
   countries: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
   cities: '<path d="M3 21h18M5 21V10l5-3v14M10 21V4l9 4v13M13.5 9.5h2M13.5 13h2M13.5 16.5h2"/>',
   us: '<path d="m12 3.5 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8L8 13.5l-4.3-4 5.8-.7z"/>',
   nature: '<path d="m2.5 20 6.5-12 4 7 3-4.5 5.5 9.5z"/>',
+  empire: '<path d="M4.2 17.5 3 7.5l5 4 4-6.5 4 6.5 5-4-1.2 10zM4.5 20.5h15"/>',
   history: '<path d="M3.5 20.5h17M5 17.5h14M6.5 17.5v-7M10.2 17.5v-7M13.8 17.5v-7M17.5 17.5v-7M4 10.5h16L12 4.5z"/>',
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/>',
   picture: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9.5" r="1.5"/>',
@@ -66,7 +69,7 @@ const SUMMIT_SVG = '<svg class="summit-icon" viewBox="0 0 24 24" aria-hidden="tr
  * where a map would give answers away.
  */
 function markFor(p) {
-  if (!worldReady() || !atlas || p.show || isOutline(p) || isMapPrompt(p)) return '';
+  if (!worldReady() || !atlas || p.show || isSpeed(p) || isMapPrompt(p)) return '';
   const w = p.rule.where || {};
   if (w.in || w.subregion) return '';
   if (typeof w.country === 'string') return watermarkHtml([w.country], w.state ? statePoint(w.state) : null);
@@ -94,6 +97,8 @@ function pictureHtml(p, small = false) {
   const outline = p?.show?.outline;
   if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="${fileUrl(`img/flags/${flag.toLowerCase()}.svg`)}" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
   if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline, small)}</figure>`;
+  if (p?.shape) return `<figure class="pic pic-outline pic-past${small ? ' small' : ''}">${past?.pastOutlineHtml(p, small) || ''}</figure>`;
+  if (p?.find && small) return `<figure class="pic small pic-find">${FIND_SVG}</figure>`;
   return '';
 }
 const isPicturePrompt = (p) => p?.cat === 'picture';
@@ -154,6 +159,7 @@ function defaultStore() {
     stats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     tstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     ostats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
+    estats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     free: { cats: [...ALL_CATS], known: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
     challenge: null, // a friend's challenge waiting to be played
@@ -187,11 +193,13 @@ function loadStore() {
       hstats: { ...base.hstats, ...saved.hstats },
       tstats: { ...base.tstats, ...saved.tstats },
       ostats: { ...base.ostats, ...saved.ostats },
+      estats: { ...base.estats, ...saved.estats },
       free: freeWithNewTopics(base.free, saved.free),
       daily: saved.daily || {},
       hdaily: saved.hdaily || {},
       tdaily: saved.tdaily || {},
       odaily: saved.odaily || {},
+      edaily: saved.edaily || {},
       boardSent: saved.boardSent || {},
       syncFolded: saved.syncFolded || {},
       blitz: saved.blitz || {},
@@ -206,7 +214,7 @@ function loadStore() {
 const store = loadStore();
 
 // Sync state (see "sync codes" below); declared early because save() uses it.
-const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'stats', 'hstats', 'tstats', 'ostats', 'passport', 'blitz'];
+const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'edaily', 'stats', 'hstats', 'tstats', 'ostats', 'estats', 'passport', 'blitz'];
 const SYNC_DELAY = 15000;
 let syncTimer = null;
 let syncing = null;
@@ -312,7 +320,7 @@ function namesFor(file, data, names) {
 function filesFor(list) {
   const need = new Set();
   for (const p of list) {
-    if (!p || isOutline(p)) continue;
+    if (!p || isOutline(p) || p.find) continue; // judged without the big files
     const { tag, anyTag } = p.rule.where || {};
     for (const k of p.rule.kinds) {
       const own = fileOfKind(k);
@@ -450,9 +458,10 @@ async function keepOffline() {
   const fonts = performance.getEntriesByType('resource').map((r) => r.name).filter((url) => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url));
   const day = dayNumber();
   const flags = [day, day + 1].flatMap((d) => dailyIds(d)).map((id) => byId.get(id)?.show?.flag).filter(Boolean);
+  const borders = [day, day + 1].flatMap((d) => DAILIES.edaily.pick(d)).map((p) => fileUrl(roundFile(p)));
   worker?.postMessage({
     build: build(),
-    files: [...new Set([...everyFile(lang), ...flags.map((f) => fileUrl(`img/flags/${f.toLowerCase()}.svg`)), ...fonts,
+    files: [...new Set([...everyFile(lang), ...borders, ...flags.map((f) => fileUrl(`img/flags/${f.toLowerCase()}.svg`)), ...fonts,
       ...['favicon.svg', 'manifest.webmanifest', 'img/icon-192.png'].map((f) => new URL(f, document.baseURI).href)])],
   });
 }
@@ -633,11 +642,14 @@ function loadingHtml(text) {
 }
 
 /** Whether the maps a question draws are loaded: the world to tap on, or a country's outline. */
-const mapsIn = (p) => !(isMapPrompt(p) && !(worldReady() && tapMap)) && !(p?.show?.outline && !(worldReady() && shapesReady()));
+const mapsIn = (p) => !(onMap(p) && !(worldReady() && tapMap)) && !(p?.show?.outline && !(worldReady() && shapesReady()))
+  && !(isEmpire(p) && !(worldReady() && empireNames && past?.roundReady(p)));
 const mapsFor = (p) => Promise.all([
-  (isMapPrompt(p) || p?.show?.outline) && loadWorld(worldUrl()),
-  isMapPrompt(p) && tapModule().then((m) => (tapMap = m.tapMap)),
+  (onMap(p) || p?.show?.outline || isEmpire(p)) && loadWorld(worldUrl()),
+  onMap(p) && tapModule().then((m) => (tapMap = m.tapMap)),
   p?.show?.outline && loadShapes(shapesUrl()),
+  isEmpire(p) && loadEmpireNames(),
+  isEmpire(p) && pastModule().then((m) => (past = m).loadRound(p)),
 ].map((job) => Promise.resolve(job).catch(() => {})));
 
 /** Make sure the atlas holds every answer to these prompts (ids or prompts), behind a loading screen. */
@@ -648,7 +660,23 @@ async function ensureAtlas(list) {
   await Promise.all([...prompts.map(mapsFor), ...prompts.map(answersFor)]);
 }
 
+/** The states' names in the player's language, by their English name (lang/<code>-empires.json). */
+let empireNames = null;
+let empireNamesFile = null;
+function loadEmpireNames() {
+  empireNamesFile ||= (lang === 'en' ? Promise.resolve({}) : fetch(fileUrl(`lang/${lang}-empires.json`)).then((res) => (res.ok ? res.json() : {})))
+    .catch(() => ({})) // the English names, then
+    .then((names) => (empireNames = names));
+  return empireNamesFile;
+}
+const stateName = (name) => cap(empireNames?.[name]) || shownName(name, ['pastcountry', 'country']);
+/** A year of the past, unmistakable: 323 BC, AD 117, 1279. */
+const eraYear = (y) => (y < 0 ? t('{year} BC', { year: -y }) : y < 500 ? t('AD {year}', { year: y }) : String(y));
+
 async function loadData() {
+  const empiresFile = fetch(fileUrl('data/empires.json'))
+    .then((res) => (res.ok ? res.json() : { states: [] }))
+    .catch(() => ({ states: [] }));
   const outlinesFile = fetch(fileUrl('data/outlines.json'))
     .then((res) => (res.ok ? res.json() : { codes: [] }))
     .catch(() => ({ codes: [] }));
@@ -665,11 +693,14 @@ async function loadData() {
     byId.set(`o-${a2}`, { id: `o-${a2}`, cat: 'outline', family: 'outline', text: 'Name this country', hint: '', n: 1,
       rule: { kinds: ['country'], where: { in: [a3Of.get(a2)] } }, show: { outline: a2 } });
   }
+  empires = (await empiresFile).states;
+  for (const p of empireRounds(empires)) byId.set(p.id, p);
   // A small island nation's outline always says that it's one: few people know them by shape.
   for (const p of byId.values()) if (p.show?.outline && outlineClues[p.show.outline]) p.clue = outlineClues[p.show.outline];
   atlas = startAtlas({ countries: countries.data, states: states.data, names: { ...countries.names, ...states.names }, lang });
 }
 let outlineCodes = [];
+let empires = []; // the states of the Lost empires rounds, from easy to hard
 
 // Parts of the game that no first screen needs, fetched once that is up.
 const later = (load) => {
@@ -682,12 +713,14 @@ const later = (load) => {
 const walkModule = later(() => import('./journey.js'));
 const factsModule = later(() => import('./facts.js'));
 const tapModule = later(() => import('./tapmap.js'));
+const pastModule = later(() => import('./pastmaps.js'));
 const shareModule = later(() => import('./share-image.js'));
 const videoModule = later(() => import('./share-video.js'));
 const postModule = later(() => import('./post-image.js'));
 const blitzModule = later(() => import('./blitz.js'));
 let walk = null; // js/journey.js, once it's here
 let tapMap = null;
+let past = null; // js/pastmaps.js, once a Lost empires round needs it
 const confetti = (...args) => walkModule().then((m) => m.confetti(...args), () => {});
 
 /** With the first screen up: the walk, then the answers. */
@@ -718,29 +751,49 @@ const DAILIES = {
   daily: {
     stats: 'stats', pick: (day) => dailyPrompts(prompts, day), num: (day) => day,
     short: 'Daily', title: 'Daily expedition', share: 'Geolinn', board: 'daily', label: 'Main daily',
+    one: 'a daily expedition', today: 'daily expedition',
   },
   hdaily: {
     stats: 'hstats', pick: (day) => historyDailyPrompts(prompts, day), num: historyDayNumber,
     line: 'People, battles and lost lands', short: 'History', title: 'History expedition', share: 'Geolinn History', board: 'history', label: 'History daily',
+    one: 'a History daily', today: 'history expedition',
   },
   tdaily: {
     stats: 'tstats', pick: (day) => themeDailyPrompts(prompts, day), num: themeDayNumber,
     line: 'Seven questions on one theme', short: 'Themed', title: 'Themed expedition', share: 'Geolinn Themed', board: 'themed', label: 'Themed daily',
+    one: 'a Themed daily', today: 'themed expedition',
   },
   odaily: {
     stats: 'ostats', pick: (day) => outlineDailyCodes(outlineCodes, day).map((a2) => byId.get(`o-${a2}`)).filter(Boolean),
     num: (day) => day - OUTLINE_FROM + 1,
     line: 'Seven countries to name by shape', short: 'Outlines', title: 'Outline daily', share: 'Geolinn Outlines', board: 'outline', label: 'Outline daily',
+    one: 'an Outline daily', today: 'outlines',
+  },
+  edaily: {
+    stats: 'estats', pick: (day) => empireDailyIds(empires, day).map((id) => byId.get(id)).filter(Boolean), num: empireDayNumber,
+    line: 'Seven past states to name or find on the map', short: 'Empires', title: 'Lost empires', share: 'Geolinn Lost Empires', board: 'empires', label: 'Lost empires',
+    one: 'a Lost empires daily', today: 'lost empires',
   },
 };
 const isOutline = (p) => p?.cat === 'outline';
+const isEmpire = (p) => p?.cat === 'empire';
+// One right answer, so no rarity: points for speed, and no distance walked.
+const isSpeed = (p) => isOutline(p) || isEmpire(p);
+const SPEED_MODES = new Set(['odaily', 'edaily', 'efree']);
+const isSpeedGame = (g = game) => !!g && (SPEED_MODES.has(g.mode) || (!!g.ids?.length && g.ids.every((id) => isSpeed(byId.get(id)))));
+const CROWN_SVG = `
+  <svg class="crown-emblem" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M12 46 7 20l14 11L32 11l11 20 14-11-5 26z" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" stroke-linejoin="round"/>
+    <path d="M13 54h38" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg>`;
+const FIND_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg>';
 const OUTLINE_CARD_SVG = `
   <svg class="outline-emblem" viewBox="0 0 64 64" aria-hidden="true">
     <path d="M18 12 31 8l15 7 5 15-4 16-16 10-15-7-6-15z" fill="currentColor" fill-opacity=".45" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" stroke-linejoin="round"/>
   </svg>`;
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
 /** A daily's last question from SUMMIT_FROM: its hardest, and it counts double. */
-const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && g.mode !== 'odaily' && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
+const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && !SPEED_MODES.has(g.mode) && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
 /** What top answers all the way are worth. Treasures come on top of that. */
 const fullScore = (mode, day, n) => n * 100 + (isSummit({ mode, day, ids: { length: n } }, n - 1) ? 100 : 0);
 const dailyNum = (g = game) => DAILIES[g.mode].num(g.day);
@@ -772,6 +825,13 @@ async function startDaily(mode = 'daily', challenge = null) {
     await openRound();
     return;
   }
+  if (mode === 'edaily') {
+    // The results show the outlines and the names in the player's language.
+    app.innerHTML = loadingHtml('Unfolding the map…');
+    await Promise.all(ids.map((id) => byId.get(id)).filter((p) => p.shape).map(mapsFor).concat(loadEmpireNames()));
+    renderSummary();
+    return;
+  }
   // Results from before a change of language show their names in the new one.
   if (lang !== 'en' && saved.results.some((r) => r.answer && r.lang !== lang)) await ensureAtlas(ids);
   backfillGame(mode, day);
@@ -796,7 +856,7 @@ function readChallengeLink() {
   const token = new URLSearchParams(location.search).get('c');
   if (!token) return;
   history.replaceState(null, '', location.pathname + location.hash);
-  const c = decodeChallenge(token, new Set(byId.keys()), new Set(Object.keys(TIER_BY_ID)));
+  const c = decodeChallenge(token, new Set(byId.keys()));
   if (!c) {
     toast("That challenge link doesn't work. It may be cut short or from a newer version.");
     return;
@@ -835,14 +895,15 @@ function challengeCardHtml() {
     const l = p.cat === 'history' ? THEME_LABEL[historyTheme(p.family)] : CATEGORIES[p.cat].label;
     labels.set(l, (labels.get(l) || 0) + 1);
   }
-  const stops = [...labels].map(([l, n]) => `<span class="stop">${esc(l)}${n > 1 ? ` ×${n}` : ''}</span>`).join('');
+  const stops = [...labels].map(([l, n]) => `<span class="stop">${esc(t(l))}${n > 1 ? ` ×${n}` : ''}</span>`).join('');
   return `
     <article class="card challenge-card">
       <div class="daily-top"><span class="eyebrow">Challenge</span><button class="btn-link" data-action="challenge-dismiss">Dismiss</button></div>
-      <h2>${esc(friendName(c))} travelled ${fmtKm(total * KM_PER_POINT)}</h2>
+      <h2>${isSpeedGame(c) ? esc(t('{name} scored {n} points', { name: c.name || t('Your friend'), n: fmt(total) })) : `${esc(friendName(c))} travelled ${fmtKm(total * KM_PER_POINT)}`}</h2>
       <p class="meta">${done
         ? `You've already played ${what}. See how your route compares.`
-        : `on ${what}. Same prompts, thirty seconds each. Can you go further? Their answers stay hidden until you finish.`}</p>
+        : isSpeedGame(c) ? 'Same seven rounds. Quicker answers score more. Can you beat it?'
+          : `on ${what}. Same prompts, thirty seconds each. Can you go further? Their answers stay hidden until you finish.`}</p>
       <div class="route-preview">${stops}</div>
       <div class="daily-actions">
         <button class="btn btn-accent" data-action="challenge">${done ? 'Compare routes' : 'Accept the challenge'}</button>
@@ -858,21 +919,24 @@ function vsCardHtml() {
   const theirs = sum(c.results.map((r) => r.points));
   const name = friendName(c);
   const diff = Math.abs(mine - theirs);
-  const verdict = mine > theirs
+  const speed = isSpeedGame();
+  const verdict = speed
+    ? t(mine > theirs ? 'You win by {n} points.' : mine < theirs ? '{name} wins by {n} points.' : 'A dead heat.', { n: fmt(diff), name: c.name || t('Your friend') })
+    : mine > theirs
     ? `You win by ${diff} points (${fmtKm(diff * KM_PER_POINT)}).`
     : mine < theirs
       ? `${name} wins by ${diff} points (${fmtKm(diff * KM_PER_POINT)}).`
       : 'Dead heat: the same distance, to the kilometre.';
   const cell = (r, win, p) => {
     const tier = tierOfResult(r);
-    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? esc(answerName(r, p)) : 'No answer'}</span><b>${r.points}</b></span>`;
+    return `<span class="vs-cell ${win ? 'win' : ''}" data-tier="${tier.id}">${tierIcon(tier.id, 'tinted')}<span class="vs-a ${r.answer ? '' : 'none'}">${r.answer ? (speed ? 'Correct' : esc(answerName(r, p))) : 'No answer'}</span><b>${r.points}</b></span>`;
   };
   const rows = game.ids.map((id, i) => {
     const a = game.results[i];
     const b = c.results[i];
     return `
       <li>
-        <div class="q">${esc(byId.get(id)?.text || '')}</div>
+        <div class="q">${esc(speed ? speedTitle(byId.get(id)) : byId.get(id)?.text || '')}</div>
         <div class="vs-pair">${cell(a, a.points > b.points, byId.get(id))}${cell(b, b.points > a.points, byId.get(id))}</div>
       </li>`;
   }).join('');
@@ -880,9 +944,9 @@ function vsCardHtml() {
     <article class="card vs-card ${mine > theirs ? 'won' : mine < theirs ? 'lost' : 'tie'}">
       <h3 aria-level="2">Head to head</h3>
       <div class="vs-top">
-        <div class="side"><span>You</span><b>${mine}</b><small>${fmtKm(mine * KM_PER_POINT)}</small></div>
+        <div class="side"><span>You</span><b>${mine}</b><small>${speed ? t('points') : fmtKm(mine * KM_PER_POINT)}</small></div>
         <div class="vs-mark" aria-hidden="true">vs</div>
-        <div class="side"><span>${esc(name)}</span><b>${theirs}</b><small>${fmtKm(theirs * KM_PER_POINT)}</small></div>
+        <div class="side"><span>${esc(name)}</span><b>${theirs}</b><small>${speed ? t('points') : fmtKm(theirs * KM_PER_POINT)}</small></div>
       </div>
       <p class="vs-verdict">${esc(verdict)}</p>
       <div class="vs-heads"><span>You</span><span>${esc(name)}</span></div>
@@ -898,7 +962,8 @@ async function shareChallenge() {
   const token = encodeChallenge({ mode, day, name: store.name, ids: game.ids, results: game.results });
   const url = `${siteUrl()}?c=${token}`;
   const total = sum(game.results.map((r) => r.points));
-  const text = `I travelled ${fmtKm(total * KM_PER_POINT)} on Geolinn. Same seven prompts: can you go further?`;
+  const text = isSpeedGame() ? t('I scored {n} points on Geolinn. Same seven rounds: can you beat it?', { n: fmt(total) })
+    : `I travelled ${fmtKm(total * KM_PER_POINT)} on Geolinn. Same seven prompts: can you go further?`;
   await shareLink(text, url);
 }
 
@@ -937,6 +1002,17 @@ async function startFree(cats) {
   const picks = freeRoamPick(prompts, cats, PROMPTS_PER_GAME, freeState());
   save();
   game = { mode: 'free', cats, ids: picks.map((p) => p.id), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
+  await openRound();
+}
+
+/** Free roam among the lost empires: seven random rounds, not the same states again soon. */
+async function startEmpires() {
+  const seen = store.free.empires || [];
+  const ids = randomEmpires(empires, seen);
+  if (!ids.length) return;
+  store.free.empires = [...seen, ...ids.map(stateKey)].slice(-240);
+  save();
+  game = { mode: 'efree', ids, idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
   await openRound();
 }
 
@@ -1058,8 +1134,8 @@ function dailyTileHtml(mode) {
   if (!saved && !list.length) return '';
   const done = isFinished(saved);
   const week = mode === 'tdaily' ? specialWeekFor(day) : null;
-  const title = mode === 'hdaily' ? 'Into the past' : mode === 'odaily' ? 'Name the shape' : week ? specialLabel(week.ids) : themeDailyLabel(day);
-  const art = mode === 'hdaily' ? COLUMN_SVG : mode === 'odaily' ? OUTLINE_CARD_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themeEmblem(list);
+  const title = mode === 'hdaily' ? 'Into the past' : mode === 'odaily' ? 'Name the shape' : mode === 'edaily' ? 'Old borders' : week ? specialLabel(week.ids) : themeDailyLabel(day);
+  const art = mode === 'hdaily' ? COLUMN_SVG : mode === 'odaily' ? OUTLINE_CARD_SVG : mode === 'edaily' ? CROWN_SVG : week ? specialEmblem(week.ids, 'card-emblem') : themeEmblem(list);
   const line = done
     ? `<span class="tile-tiers" role="img" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</span><span class="tile-score"><b>${sum(saved.results.map((r) => r.points))}</b> / ${fullScore(mode, day, saved.ids.length)}</span>`
     : isStarted(saved)
@@ -1109,16 +1185,12 @@ function renderHome() {
 
       <h2 class="home-title">More dailies</h2>
       <div class="tiles">
-        ${['hdaily', 'tdaily', 'odaily'].map(dailyTileHtml).join('')}
-        <button type="button" class="card tile tile-blitz" data-action="blitz">
-          <span class="tile-art">${STOPWATCH_SVG}</span>
-          <span class="tile-top"><span class="eyebrow">60 seconds</span></span>
-          <span class="tile-title">Blitz</span>
-          <span class="tile-line"><span>${topBlitz() ? esc(t('Best: {n} points', { n: fmt(topBlitz()) })) : 'Name as many as you can in 60 seconds.'}</span></span>
-        </button>
+        ${['hdaily', 'tdaily', 'odaily', 'edaily'].map(dailyTileHtml).join('')}
       </div>
 
       ${recapCardHtml()}
+
+      <h2 class="home-title">Play any time</h2>
 
       <article class="card free-card">
         <div class="free-head">
@@ -1130,7 +1202,18 @@ function renderHome() {
           <div class="chips" role="group" aria-label="Topics">${chips}</div>
           <label class="switch-row"><input type="checkbox" id="hot-toggle" ${hotOn() ? 'checked' : ''}><span class="switch" aria-hidden="true"></span><span>${FLAME_SVG}Hot streaks: three rare answers in a row earn bonus points</span></label>
         </details>
+        ${empires.length ? `
+        <button type="button" class="free-option" data-action="efree">
+          ${CROWN_SVG}<span class="row-text"><span class="row-title">Lost empires</span><span class="row-line">Seven random past states to name or find</span></span>${CHEVRON_SVG}
+        </button>` : ''}
       </article>
+
+      <button type="button" class="card tile tile-blitz wide" data-action="blitz">
+        <span class="tile-art">${STOPWATCH_SVG}</span>
+        <span class="tile-top"><span class="eyebrow">60 seconds</span></span>
+        <span class="tile-title">Blitz</span>
+        <span class="tile-line"><span>${topBlitz() ? esc(t('Best: {n} points', { n: fmt(topBlitz()) })) : 'Name as many as you can in 60 seconds.'}</span></span>
+      </button>
 
       <div class="card rows">
         ${yesterdayCardHtml()}
@@ -1378,9 +1461,9 @@ function groupsHtml() {
       const daily = DAILIES[u.mode];
       const done = store[daily.stats].scores[dayNumber()] != null;
       list = `
-        <p class="board-beat">${played ? `${plural(played, 'explorer')} of ${fmt(u.board.rows.length)} played today's ${esc(daily.short.toLowerCase())} expedition.` : 'Nobody has played today\'s expedition yet.'}</p>
+        <p class="board-beat">${played ? `${plural(played, 'explorer')} of ${fmt(u.board.rows.length)} played today's ${daily.today}.` : 'Nobody has played today\'s yet.'}</p>
         <ol class="board-list group-list">${rows}</ol>
-        ${mine && mine.score == null && !done ? `<p class="board-note"><button type="button" class="btn btn-primary btn-small" data-action="group-play" data-mode="${u.mode}">Play today's ${esc(daily.short.toLowerCase())} expedition</button></p>` : ''}
+        ${mine && mine.score == null && !done ? `<p class="board-note"><button type="button" class="btn btn-primary btn-small" data-action="group-play" data-mode="${u.mode}">Play today's ${daily.today}</button></p>` : ''}
         ${mine && mine.score == null && done ? '<p class="board-note">Your score will show here once it reaches the leaderboard.</p>' : ''}`;
     }
     return `
@@ -1496,7 +1579,9 @@ function recapCardHtml() {
   }
   const named = Object.entries(store.odaily || {}).filter(([d]) => d >= from && d <= to)
     .reduce((n, [, g]) => n + (g.results || []).filter((r) => r.answer).length, 0);
-  if (!days.size && !named) return '';
+  const found = Object.entries(store.edaily || {}).filter(([d]) => d >= from && d <= to)
+    .reduce((n, [, g]) => n + (g.results || []).filter((r) => r.answer).length, 0);
+  if (!days.size && !named && !found) return '';
   return `
     <article class="card recap-card enter">
       ${RECAP_SVG}
@@ -1508,6 +1593,7 @@ function recapCardHtml() {
         <div><b>${fmt(days.size)}</b><span>${esc(t('days out'))}</span></div>
         <div><b>${fmt(treasures)}</b><span>${esc(t('treasures'))}</span></div>
         ${named ? `<div><b>${fmt(named)}</b><span>${esc(t('outlines named'))}</span></div>` : ''}
+        ${found ? `<div><b>${fmt(found)}</b><span>${esc(t('lost empires found'))}</span></div>` : ''}
       </div>
       ${best ? `<p class="recap-best">${tierIcon(tierOfResult(best.r).id, 'tinted')}<span>${esc(t('Rarest find:'))} <b>${esc(answerName(best.r, best.p))}</b> <small>${esc(best.p?.text || '')}</small></span></p>` : ''}
       <ul class="recap-groups" id="recap-groups"></ul>
@@ -1645,7 +1731,7 @@ function readGroupLink() {
 function yesterdayGames() {
   const y = dayNumber() - 1;
   return Object.keys(DAILIES)
-    .filter((mode) => mode !== 'odaily') // no rarity to look back on
+    .filter((mode) => !SPEED_MODES.has(mode)) // no rarity to look back on
     .map((mode) => [mode, store[mode][y]])
     .filter(([, g]) => g?.ids?.length && g.idx >= g.ids.length && g.results?.length);
 }
@@ -1841,8 +1927,8 @@ function freezeHtml(mode = 'daily') {
 
 // ---------------------------------------------------------- explorer rank
 
-// Expeditions only: the Outline daily scores names, not distance.
-const myKm = () => lifetimeKm(...Object.entries(DAILIES).filter(([m]) => m !== 'odaily').map(([, d]) => store[d.stats].scores));
+// Expeditions only: the Outline daily and Lost empires score speed, not distance.
+const myKm = () => lifetimeKm(...Object.entries(DAILIES).filter(([m]) => !SPEED_MODES.has(m)).map(([, d]) => store[d.stats].scores));
 
 function rankLineHtml() {
   const km = myKm();
@@ -1921,12 +2007,12 @@ function legsHtml(withCurrent = true) {
 const pointsSoFar = (upto = game.results.length) => sum(game.results.slice(0, upto).map((r) => r.points));
 
 function hudHtml(km, score, label) {
-  // The Outline daily scores names, not distance: it shows how many are named.
-  const named = game?.mode === 'odaily' ? game.results.filter((r) => r.answer).length : null;
+  // Rounds for speed score right answers, not distance: they show how many there are.
+  const named = isSpeedGame() ? game.results.filter((r) => r.answer).length : null;
   return `
     <div class="hud" id="hud">
       ${named != null
-    ? `<div class="hud-km"><b id="hud-named">${fmt(named)}</b><span>${esc(t('named'))}</span></div>`
+    ? `<div class="hud-km"><b id="hud-named">${fmt(named)}</b><span>${esc(t(game.ids.some((id) => isEmpire(byId.get(id))) ? 'correct' : 'named'))}</span></div>`
     : `<div class="hud-km"><b id="hud-km">${fmtKm(km)}</b><span id="hud-region">${esc(regionAt(km).name)}</span></div>`}
       <div class="hud-mid">
         <span class="eyebrow">${label}</span>
@@ -1940,6 +2026,7 @@ function hudHtml(km, score, label) {
 function placeholderFor(p) {
   const kinds = p.rule.kinds;
   if (isOutline(p)) return 'Type a country…';
+  if (isEmpire(p)) return 'Type a country or empire…';
   if (kinds.every((k) => k === 'person')) return 'Type a name…';
   if (kinds.every((k) => k === 'battle' || k === 'war' || k === 'event')) return 'Type an answer…';
   if (p.cat === 'history' && kinds.every((k) => k === 'pastcountry')) return 'Type a country or empire…';
@@ -1953,17 +2040,17 @@ function renderPlay(keepScroll = false) {
   journey = null;
   hold = null;
   const p = byId.get(game.ids[game.idx]);
-  const onMap = isMapPrompt(p) && mapsIn(p);
+  const byMap = onMap(p) && mapsIn(p);
   // A map question's clock starts 10 seconds higher (once, even if the page is reloaded).
-  if (onMap && !game.extended && game.timeLeft >= ROUND_SECONDS - 0.01) {
+  if (byMap && !game.extended && game.timeLeft >= ROUND_SECONDS - 0.01) {
     game.timeLeft = roundTotal(p);
     game.extended = true;
   }
-  const total = onMap ? roundTotal(p) : ROUND_SECONDS;
+  const total = byMap ? roundTotal(p) : ROUND_SECONDS;
   const practice = game.mode === 'practice';
   const otd = game.mode === 'otd' ? game.otd : null;
   const label = practice ? 'Practice round' : otd ? 'On this day · bonus'
-    : `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
+    : `${isDaily(game.mode) ? `${DAILIES[game.mode].short} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : game.mode === 'efree' ? 'Lost empires' : 'Free roam'} · ${game.idx + 1} of ${game.ids.length}`;
   const score = pointsSoFar();
   app.innerHTML = `
     <section class="screen play">
@@ -1985,10 +2072,10 @@ function renderPlay(keepScroll = false) {
           <span class="cat-tag">${catIcon(p.cat)}${esc(CATEGORIES[p.cat].label)}</span>
           ${isSummit() ? `<span class="summit-tag">${SUMMIT_SVG}Summit · counts double</span>` : ''}
           ${game.mode === 'free' && hotOn() && game.hot >= HOT_RUN - 1 ? `<span class="hot-tag">${FLAME_SVG}${esc(game.hot >= HOT_RUN ? t('Hot streak ×{n}', { n: game.hot }) : t('One more rare answer for a hot streak'))}</span>` : ''}
-          ${isOutline(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
+          ${isSpeed(p) ? '' : `<span class="answer-count">${fmt(p.n)} valid answer${p.n === 1 ? '' : 's'}</span>`}
         </div>
-        <h1 class="prompt-text" id="prompt-text" tabindex="-1">${esc(p.text)}</h1>
-        ${[p.hint, p.clue].filter(Boolean).map((h) => `<p class="prompt-hint">${esc(h)}</p>`).join('')}
+        <h1 class="prompt-text" id="prompt-text" tabindex="-1">${esc(p.find ? stateName(p.text) : p.text)}</h1>
+        ${[p.hint, p.clue, ...empireHints(p)].filter(Boolean).map((h) => `<p class="prompt-hint">${esc(h)}</p>`).join('')}
         ${pictureHtml(p)}
         <div id="round">
           <div class="route" id="route" role="timer" aria-label="Time left">
@@ -1997,7 +2084,7 @@ function renderPlay(keepScroll = false) {
             <div class="route-pin" id="route-pin"></div>
           </div>
           <div class="timer-row"><span id="timer-label">Time left</span><span class="secs" id="secs">${Math.ceil(game.timeLeft)} s</span></div>
-          ${onMap ? mapRoundHtml() : `
+          ${byMap ? (p.find ? findRoundHtml() : mapRoundHtml()) : `
           <form class="guess-form" id="guess-form" autocomplete="off">
             <label class="sr-only" for="guess">Your answer</label>
             <input class="guess-input" id="guess" name="guess" type="text" aria-describedby="prompt-text" placeholder="${placeholderFor(p)}"
@@ -2021,8 +2108,9 @@ function renderPlay(keepScroll = false) {
   }
   // Start at the top (after an answer, next() scrolls up smoothly instead).
   if (!keepScroll) window.scrollTo({ top: 0 });
-  if (onMap) {
-    mountMap(p);
+  if (byMap) {
+    if (p.find) mountPast(p);
+    else mountMap(p);
     $('#prompt-text').focus({ preventScroll: true });
   } else {
     const input = $('#guess');
@@ -2039,7 +2127,8 @@ function renderPlay(keepScroll = false) {
   else startTimer(game.timeLeft, total);
   // Fetch other players' answers for this and the coming prompts (kept for a minute).
   loadCounts(game.ids.slice(game.idx));
-  if (!isOutline(p)) prepareAnswers(p).catch(() => {}); // asked for again when a guess is made
+  if (!isSpeed(p)) prepareAnswers(p).catch(() => {}); // asked for again when a guess is made
+  else if (isEmpire(p)) nextRounds();
   bringTheRest();
   if (game.ids.some((id) => byId.get(id)?.show?.outline)) loadShapes(shapesUrl()).catch(() => {});
 }
@@ -2210,6 +2299,84 @@ function onMapDig() {
   sfx.wrong();
 }
 
+/** What a Lost empires round says about its state: when, and roughly where. */
+function empireHints(p) {
+  if (!isEmpire(p)) return [];
+  const { k, i } = p.empire;
+  const conts = k.split(' ').filter(Boolean);
+  const where = conts.length && conts.length < 3 ? conts.map((c) => t(CONTINENTS[c])).join(' / ') : '';
+  return [
+    p.find ? t('Find it on this map of {year} and tap it.', { year: eraYear(p.year) })
+      : [t('Its borders in {year}', { year: eraYear(p.year) }), where].filter(Boolean).join(' · '),
+    i && t('A small island nation'),
+  ];
+}
+
+/** Fetch the rounds after this one, one at a time. */
+async function nextRounds() {
+  for (const id of game.ids.slice(game.idx + 1)) await mapsFor(byId.get(id));
+}
+
+const triesLeft = () => MAX_TAPS - game.guesses.length;
+const triesText = () => (triesLeft() === 1 ? t('Last try') : t('{n} tries left', { n: fmt(triesLeft()) }));
+
+function findRoundHtml() {
+  return `
+          <div class="tm-wrap">
+            <div class="tm-frame">
+              <div class="tm-host" id="tm-host"></div>
+              <div class="tm-bar"><p class="tm-picked" id="tm-picked" aria-live="polite">${esc(triesText())}</p></div>
+            </div>
+            <p class="tm-help">Drag to move. Pinch, scroll or use + and − to zoom.</p>
+          </div>`;
+}
+
+function mountPast(p) {
+  const frame = $('.tm-frame');
+  const top = frame.getBoundingClientRect().top + window.scrollY;
+  frame.style.height = `${Math.round(Math.min(520, Math.max(280, window.innerHeight - top - 12)))}px`;
+  const shapes = past.yearShapes(p);
+  tapCtl = tapMap($('#tm-host'), {
+    world: worldData(), past: shapes, project, start: p.find.view ? viewBox(p.find.view) : null,
+    label: t('The world in {year}.', { year: eraYear(p.year) }),
+    onPick: (i) => onPastTap(p, i),
+    onLand: () => {
+      if (liveRound) $('#tm-picked').textContent = t('No known state held that land in {year}.', { year: eraYear(p.year) });
+    },
+  });
+  // A reloaded round shows what was already tapped.
+  for (const g of game.guesses) shapes.forEach(([name], i) => { if (name === g) tapCtl.markWrong(i); });
+}
+
+function onPastTap(p, i) {
+  if (!liveRound) return;
+  if (roundDeadline !== null && performance.now() >= roundDeadline) {
+    endRound(null, 'time');
+    return;
+  }
+  const shapes = past.yearShapes(p);
+  const [name] = shapes[i];
+  if (p.find.shapes.includes(i) || name === p.empire.n) {
+    endRound({ status: 'correct', via: 'map' }, 'answer', name);
+    return;
+  }
+  if (game.guesses.includes(name)) return;
+  game.guesses.push(name);
+  persist();
+  tapCtl.markWrong(i);
+  tapCtl.name(i, stateName(name), { cls: 'no' });
+  sfx.wrong();
+  if (triesLeft() <= 0) {
+    endRound(null, 'taps');
+    return;
+  }
+  $('#tm-picked').innerHTML = `<b>${esc(stateName(name))}</b> · ${esc(triesText())}`;
+  const frame = $('.tm-frame');
+  frame.classList.remove('shake');
+  void frame.offsetWidth;
+  frame.classList.add('shake');
+}
+
 // Well-known traps, explained when someone falls in.
 const WRONG_NOTES = {
   'c-equator': {
@@ -2239,7 +2406,7 @@ function onGuess(raw) {
     judgeLater(p, () => onGuess(guess));
     return;
   }
-  const m = isOutline(p) ? matchOutline(atlas, ruleFor(p), guess) : judgeGuess(p, guess);
+  const m = isOutline(p) ? matchOutline(atlas, ruleFor(p), guess) : isEmpire(p) ? judgeEmpire(p, guess) : judgeGuess(p, guess);
   if (m instanceof Promise) lookFurther(p, guess, m);
   else settleGuess(p, guess, m);
 }
@@ -2248,6 +2415,12 @@ function settleGuess(p, guess, m) {
   if (m.status === 'empty') return;
   if (m.status === 'correct') endRound(m, 'answer', guess);
   else rejectGuess(p, guess, m);
+}
+
+function judgeEmpire(p, guess) {
+  const m = matchEmpire(atlas, p, ruleFor(p), guess);
+  // Its name as the game shows it always counts, whatever the atlas knows.
+  return m.status !== 'correct' && key(guess) === key(stateName(p.empire.n)) ? { status: 'correct', via: 'exact' } : m;
 }
 
 /**
@@ -2325,17 +2498,27 @@ async function lookFurther(p, guess, verdict) {
 const HEAD = ['Head {km} north.', 'Head {km} north-east.', 'Head {km} east.', 'Head {km} south-east.', 'Head {km} south.', 'Head {km} south-west.', 'Head {km} west.', 'Head {km} north-west.'];
 const WAY_SVG = (deg) => `<svg class="way" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M12 3 5.5 20 12 16.4 18.5 20z"/></svg>`;
 
+const roundKm = (km) => {
+  const step = km < 1000 ? 10 : 50;
+  return fmtKm(Math.max(10, Math.round(km / step) * step));
+};
+
 /** From a wrong country to the one behind the outline: how far, and which way. */
 function wayFrom(p, e) {
   const c = pictureCountry(p);
   if (!c || !e || e.lat == null || c.lat == null) return null;
   const way = wayTo(e, c);
-  const step = way.km < 1000 ? 10 : 50;
-  return { ...way, km: fmtKm(Math.max(10, Math.round(way.km / step) * step)), next: !!c.borders?.includes(e.a3) };
+  return { ...way, km: roundKm(way.km), next: !!c.borders?.includes(e.a3) };
 }
 
-/** A guess that didn't count. In the Outline daily it also points the way. */
+/** A guess that didn't count. An outline's also points the way. */
 function triedHtml(p, guess, m = null) {
+  if (p.find) return `<li>${esc(stateName(guess))}</li>`;
+  if (isEmpire(p)) {
+    const r = m || judgeEmpire(p, guess);
+    const way = r.status === 'wrong' && wayToEmpire(atlas, empires, p, r.e);
+    if (way && !way.here) return `<li class="with-way"><s>${esc(shown(r.e))}</s> ${WAY_SVG(way.bearing)} ${esc(roundKm(way.km))}</li>`;
+  }
   if (isOutline(p)) {
     const r = m || matchOutline(atlas, ruleFor(p), guess);
     const way = r.status === 'wrong' && wayFrom(p, r.e);
@@ -2347,7 +2530,14 @@ function triedHtml(p, guess, m = null) {
 function rejectGuess(p, guess, m) {
   const input = $('#guess');
   const feedback = $('#feedback');
-  if ((m.status === 'wrong' || m.status === 'unknown') && !isOutline(p)) submitRejected(p, guess);
+  if (m.status === 'near') {
+    // The right place: a nudge, not a miss.
+    feedback.textContent = t('Right place. Which state was here in {year}?', { year: eraYear(p.year) });
+    feedback.className = 'feedback near';
+    input.value = '';
+    return;
+  }
+  if ((m.status === 'wrong' || m.status === 'unknown') && !isSpeed(p)) submitRejected(p, guess);
   if (m.status === 'wrong') readAs.set(`${p.id}|${key(guess)}`, m.e);
   game.guesses.push(guess);
   persist();
@@ -2370,6 +2560,14 @@ function wrongText(p, guess, m) {
       : t('Not {name}. Try again.', { name: shown(m.e) });
   } else if (isOutline(p)) {
     msg = t("“{guess}” isn't a country in the atlas. Check the spelling.", { guess });
+  } else if (isEmpire(p) && m.status === 'wrong') {
+    const name = shown(m.e);
+    const way = wayToEmpire(atlas, empires, p, m.e);
+    msg = !way ? t('“{name}” isn\'t it. Try again.', { name })
+      : way.here ? t('Right place, wrong state. Which one was here in {year}?', { year: eraYear(p.year) })
+        : `${t('“{name}” isn\'t it.', { name })} ${t(HEAD[way.dir], { km: roundKm(way.km) })}`;
+  } else if (isEmpire(p) && m.status !== 'excluded') {
+    msg = t("“{guess}” isn't a state in the atlas. Check the spelling.", { guess });
   } else if (m.status === 'wrong') {
     const name = shown(m.e);
     // English puts an article before the description; translations don't need one.
@@ -2395,8 +2593,8 @@ function endRound(m, how, typed = '') {
   stopTimer();
   dropMap();
   const p = byId.get(game.ids[game.idx]);
-  if (isOutline(p)) {
-    endOutlineRound(p, m, how, typed, leftMs);
+  if (isSpeed(p)) {
+    endSpeedRound(p, m, how, typed, leftMs);
     return;
   }
   if (answersIn(p)) {
@@ -2460,7 +2658,7 @@ function settleRound(p, m, how, typed) {
 
 /** The round's rejected guesses, each with a button to send it for review. */
 function claimsHtml(result, p) {
-  if (!result.tried?.length || isMapPrompt(p) || isOutline(p)) return '';
+  if (!result.tried?.length || isMapPrompt(p) || isSpeed(p)) return '';
   const list = [...new Set(result.tried)].slice(-3);
   return `
     <div class="claims">
@@ -2625,18 +2823,21 @@ function readPostLink() {
   const mode = params.get('post');
   params.delete('post');
   history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
-  const alias = { history: 'hdaily', themed: 'tdaily', outlines: 'odaily', outline: 'odaily' }[mode] || mode;
+  const alias = MODE_ALIAS[mode] || mode;
   return { mode: POST_MODES.includes(alias) ? alias : 'daily', ahead: 0, idx: 0, tall: false };
 }
 
-const POST_MODES = ['daily', 'hdaily', 'tdaily', 'odaily'];
+/** The dailies by the names links use: ?play=history, ?post=empires. */
+const MODE_ALIAS = { history: 'hdaily', themed: 'tdaily', outlines: 'odaily', outline: 'odaily', empires: 'edaily' };
+const POST_MODES = ['daily', 'hdaily', 'tdaily', 'odaily', 'edaily'];
 let postState = null;
 let postFile = null;
 let postDrawn = 0;
 
 function postQuestion(st = postState) {
   const day = dayNumber() + st.ahead;
-  const list = DAILIES[st.mode].pick(day);
+  // A map round has no picture to post, only an outline.
+  const list = DAILIES[st.mode].pick(day).filter((p) => !p.find);
   const idx = Math.max(0, Math.min(st.idx, list.length - 1));
   return { day, list, idx, p: list[idx] || null };
 }
@@ -2650,6 +2851,7 @@ function postCaption(st = postState) {
   if (!p) return '';
   const url = siteUrl();
   if (isOutline(p)) return t('Can you name this country from its outline alone? Play today’s Geolinn outlines: {url}', { url });
+  if (isEmpire(p)) return t('Which empire or country had these borders in {year}? Play today’s Lost empires: {url}', { year: eraYear(p.year), url: `${url}?play=empires` });
   return [
     t('Today’s Geolinn question: {q}', { q: t(p.text) }),
     t('What’s the rarest right answer you can think of? The rarer it is, the more it scores.'),
@@ -2696,13 +2898,13 @@ async function drawPost() {
   const ticket = ++postDrawn;
   const { day, idx, p, list } = postQuestion(st);
   const fig = $('.post-preview');
-  if (p.show?.outline) await Promise.all([loadWorld(worldUrl()), loadShapes(shapesUrl())].map((f) => f.catch(() => {})));
-  const summit = st.mode !== 'odaily' && day >= SUMMIT_FROM && idx === list.length - 1;
+  if (p.show?.outline || p.shape) await mapsFor(p);
+  const summit = !SPEED_MODES.has(st.mode) && day >= SUMMIT_FROM && idx === list.length - 1;
   const week = st.mode === 'tdaily' ? specialWeekFor(day) : null;
   const daily = DAILIES[st.mode];
   // A special week's name is on the badge, so the heading only names a weekday's theme.
   const theme = st.mode === 'tdaily' && !week ? ` · ${t(themeDailyLabel(day))}` : '';
-  const outline = p.show?.outline ? outlineShape(p.show.outline) : null;
+  const outline = p.show?.outline ? outlineShape(p.show.outline) : p.shape ? past?.pastShape(p) : null;
   try {
     const { makePostImage } = await postModule();
     const { blob, url } = await makePostImage({
@@ -2713,9 +2915,9 @@ async function drawPost() {
       badge: summit ? t('Summit') : week ? specialLabel(week.ids) : '',
       emblem: summit ? SUMMIT_SVG : week ? specialEmblem(week.ids) : '',
       question: isOutline(p) ? t('Name this country') : cap(t(p.text)),
-      ask: p.clue ? t(p.clue) : isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
-      common: isOutline(p) ? '' : t('Common'),
-      rare: isOutline(p) ? '' : t('Rare'),
+      ask: isEmpire(p) ? empireHints(p).filter(Boolean).join(' · ') : p.clue ? t(p.clue) : isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
+      common: isSpeed(p) ? '' : t('Common'),
+      rare: isSpeed(p) ? '' : t('Rare'),
       flag: p.show?.flag ? fileUrl(`img/flags/${p.show.flag.toLowerCase()}.svg`) : '',
       outline,
     });
@@ -2800,10 +3002,10 @@ async function renderReview(link) {
 // --------------------------------------------------------- outline daily
 
 /** An outline named: 50 points for the name, up to 50 more for speed. */
-function endOutlineRound(p, m, how, typed, leftMs) {
-  const total = ROUND_SECONDS * 1000;
+function endSpeedRound(p, m, how, typed, leftMs) {
+  const total = (onMap(p) && game.extended ? roundTotal(p) : ROUND_SECONDS) * 1000;
   const result = m
-    ? { id: p.id, answer: m.e.name, typed, tier: 'found', guesses: game.guesses.length,
+    ? { id: p.id, answer: isEmpire(p) ? p.empire.n : m.e.name, typed, tier: 'found', guesses: game.guesses.length,
         points: 50 + Math.round(50 * Math.min(1, leftMs / total)), secs: Math.round((total - leftMs) / 100) / 10 }
     : { id: p.id, answer: null, how, points: 0, tier: 'lost', guesses: game.guesses.length };
   if (game.guesses.length) result.tried = game.guesses.slice(-5);
@@ -2814,7 +3016,81 @@ function endOutlineRound(p, m, how, typed, leftMs) {
   delete game.extended;
   if (isDaily(game.mode) && game.idx >= game.ids.length) recordDaily();
   persist();
-  renderOutlineReveal(result, p);
+  if (isEmpire(p)) renderEmpireReveal(result, p);
+  else renderOutlineReveal(result, p);
+}
+
+/** A state's years, "1206–1368", if both are known. */
+function empireYears({ s: [a, b] }) {
+  return a == null || b == null ? '' : a < 500 || b < 500 ? `${eraYear(a)} – ${eraYear(b)}` : `${a}–${b}`;
+}
+
+function renderEmpireReveal(result, p) {
+  const last = game.idx >= game.ids.length;
+  const name = stateName(p.empire.n);
+  const total = pointsSoFar();
+  const how = { time: 'Time ran out.', taps: 'That was your last try.', gaveup: 'You gave up on this one.' }[result.how];
+  const line = result.answer
+    ? t(p.find ? 'Found in {secs} seconds: {points} points.' : 'Named in {secs} seconds: {points} points.', { secs: fmtNum(result.secs), points: fmt(result.points) })
+    : t(how);
+  const title = p.find ? t(result.answer ? 'You found it' : 'It was here') : name;
+  const years = empireYears(p.empire);
+  $('#round').innerHTML = `
+    <div class="reveal outline-reveal empire-reveal" data-tier="${result.answer ? 'found' : 'lost'}">
+      <p class="sr-only" aria-live="polite" id="sr-result">${esc(name)}. ${esc(line)}</p>
+      <div class="result-head">
+        <div class="result-text">
+          <h3 aria-level="2">${tierIcon(result.answer ? 'found' : 'lost', 'tinted')} ${esc(title)}</h3>
+          <p class="desc">${esc(line)}</p>
+          ${years ? `<p class="desc empire-years">${esc(years)}</p>` : ''}
+        </div>
+        <button class="btn btn-primary" data-action="next">${last ? 'See your results' : 'Next round'} →</button>
+      </div>
+      ${p.find ? `
+      <div class="tm-frame after">
+        <div class="tm-host" id="tm-host"></div>
+        <div class="tm-bar"><p class="tm-picked" id="tm-picked" aria-live="polite">${esc(t('Tap any state to see its name'))}</p></div>
+      </div>`
+    : `<figure class="outline-locator">${past.pastLocatorHtml(p)}<figcaption>${esc(t('Where it was, on today’s map'))}</figcaption></figure>`}
+      <p class="fact" id="fact" hidden></p>
+    </div>`;
+  if (p.find) {
+    // The same map again: the state lights up, and every other one tells its name.
+    const shapes = past.yearShapes(p);
+    tapCtl = tapMap($('#tm-host'), {
+      world: worldData(), past: shapes, project, start: p.find.view ? viewBox(p.find.view) : null,
+      label: t('The world in {year}.', { year: eraYear(p.year) }),
+      onPick: (i) => {
+        const label = stateName(shapes[i][0]);
+        $('#tm-picked').textContent = label;
+        tapCtl.name(i, label, { alone: true });
+      },
+    });
+    for (const g of result.tried || []) shapes.forEach(([n], i) => { if (n === g) tapCtl.markWrong(i); });
+    const main = p.find.shapes[0];
+    setTimeout(() => {
+      if (!$('.tm-frame.after')) return;
+      tapCtl.light(p.find.shapes, 'hit');
+      tapCtl.name(main, name, { on: true, cls: 'hit' });
+    }, 200);
+  } else setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
+  showEmpireFact(p);
+  finishSpeedReveal(result, total);
+}
+
+/** The first line of the state's Wikipedia article, once the history file and Wikipedia answer. */
+async function showEmpireFact(p) {
+  const el = $('#fact');
+  try {
+    await addFile('history');
+    const e = bestByName('pastcountry').get(key(p.empire.n));
+    const f = e && await (await factsModule()).factFor(e, factContext());
+    if (!f || !el.isConnected) return;
+    el.innerHTML = factHtml(f);
+    el.hidden = false;
+  } catch {
+    /* no fact, then */
+  }
 }
 
 function renderOutlineReveal(result, p) {
@@ -2838,6 +3114,11 @@ function renderOutlineReveal(result, p) {
       ${c ? `<figure class="outline-locator">${locatorHtml(c.a2)}<figcaption>${esc(t('Where it is'))}</figcaption></figure>` : ''}
     </div>`;
   setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
+  finishSpeedReveal(result, total);
+}
+
+/** The score, a sound, and a burst for a quick answer. */
+function finishSpeedReveal(result, total) {
   const scoreEl = $('#hud-score');
   if (scoreEl) countUp(scoreEl, total, total - result.points);
   const namedEl = $('#hud-named');
@@ -2852,37 +3133,47 @@ function renderOutlineReveal(result, p) {
   $('[data-action="next"]')?.focus({ preventScroll: true });
 }
 
-function renderOutlineSummary() {
+/** What a round for speed was about: the country or the state behind it. */
+function speedTitle(p) {
+  if (isEmpire(p)) return `${stateName(p.empire.n)}, ${eraYear(p.year)}`;
+  const c = pictureCountry(p);
+  return c ? shown(c) : '';
+}
+
+function renderSpeedSummary() {
   stopTimer();
+  dropMap();
   journey = null;
+  const past7 = game.ids.some((id) => isEmpire(byId.get(id)));
   const total = sum(game.results.map((r) => r.points));
   const found = game.results.filter((r) => r.answer).length;
   const rows = game.results.map((r, i) => {
     const p = byId.get(r.id);
-    const c = pictureCountry(p);
     return `
       <li data-tier="${r.answer ? 'found' : 'lost'}" style="--d:${i}">
         <div class="log-row outline-row">
           ${pictureHtml(p, true)}
           <div>
-            <div class="q">${esc(c ? shown(c) : '')}</div>
-            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(t('{secs} s', { secs: fmtNum(r.secs) })) : r.how === 'time' ? 'Out of time' : 'Gave up'}</div>
+            <div class="q">${esc(speedTitle(p))}</div>
+            <div class="a ${r.answer ? '' : 'none'}">${r.answer ? esc(t('{secs} s', { secs: fmtNum(r.secs) })) : r.how === 'time' ? 'Out of time' : r.how === 'taps' ? 'No tries left' : 'Gave up'}</div>
           </div>
           <span class="pts">${r.points}</span>
         </div>
       </li>`;
   }).join('');
   const today = dayNumber();
-  const other = Object.keys(DAILIES).find((mode) => mode !== 'odaily' && DAILIES[mode].pick(today).length && !(store[mode][today]?.idx >= DAILIES[mode].pick(today).length));
+  const other = Object.keys(DAILIES).find((mode) => mode !== game.mode && DAILIES[mode].pick(today).length && !(store[mode][today]?.idx >= DAILIES[mode].pick(today).length));
+  const daily = isDaily(game.mode);
   app.innerHTML = `
     <section class="screen summary outline-summary">
       <article class="card summary-head">
-        <h1 class="eyebrow">${esc(DAILIES.odaily.title)} #${dailyNum()}</h1>
+        <h1 class="eyebrow">${daily ? `${esc(DAILIES[game.mode].title)} #${dailyNum()}` : game.mode === 'challenge' ? 'Challenge' : 'Lost empires'}</h1>
         <div class="total"><span id="total">${total}</span><small> / ${game.ids.length * 100}</small></div>
-        <div class="sum-km">${esc(t('Named {found} of {n}', { found: fmt(found), n: fmt(game.ids.length) }))}</div>
-        <div class="squares" role="img" aria-label="Your outlines">${game.results.map((r) => `<span>${tierIcon(r.answer ? 'found' : 'lost', 'tinted')}</span>`).join('')}</div>
+        <div class="sum-km">${esc(t(past7 ? 'Got {found} of {n}' : 'Named {found} of {n}', { found: fmt(found), n: fmt(game.ids.length) }))}</div>
+        <div class="squares" role="img" aria-label="${past7 ? 'Your rounds' : 'Your outlines'}">${game.results.map((r) => `<span>${tierIcon(r.answer ? 'found' : 'lost', 'tinted')}</span>`).join('')}</div>
         <div class="summary-actions">
-          <button class="btn btn-primary" data-action="share">Share result</button>
+          ${game.mode === 'efree' ? '<button class="btn btn-primary" data-action="again">Play again</button>' : ''}
+          <button class="btn ${game.mode === 'efree' ? 'btn-ghost' : 'btn-primary'}" data-action="share">Share result</button>
           <button class="btn btn-ghost" data-action="challenge-link">${game.challenge ? 'Challenge back' : 'Challenge a friend'}</button>
           ${other ? `<button class="btn btn-ghost" data-action="${other}">${DAILIES[other].label}</button>` : '<button class="btn btn-ghost" data-action="free">Free roam</button>'}
         </div>
@@ -2891,14 +3182,14 @@ function renderOutlineSummary() {
       ${vsCardHtml()}
       ${boardCardHtml()}
       <article class="card log-card">
-        <div class="log-head"><h3 aria-level="2">Today's outlines</h3></div>
+        <div class="log-head"><h3 aria-level="2">${past7 ? 'The seven rounds' : "Today's outlines"}</h3></div>
         <ol class="log">${rows}</ol>
       </article>
-      <p class="next-up">Next outlines in <b data-countdown>${untilMidnight()}</b></p>
+      ${daily ? `<p class="next-up">${past7 ? 'Next empires in' : 'Next outlines in'} <b data-countdown>${untilMidnight()}</b></p>` : ''}
     </section>`;
-  startCountdown();
+  if (daily) startCountdown();
   loadBoard();
-  $('[data-action="share"]').focus({ preventScroll: true });
+  $('.summary-actions .btn-primary').focus({ preventScroll: true });
 }
 
 // -------------------------------------------------------------- passport
@@ -2971,6 +3262,7 @@ function backfillGame(mode, day) {
 function backfillAll() {
   const pending = [];
   for (const mode of Object.keys(DAILIES)) {
+    if (mode === 'edaily') continue; // the passport collects answers you came up with
     for (const day of Object.keys(store[mode])) if (!store.passport.done[`${mode}:${day}`]) pending.push([mode, Number(day)]);
   }
   for (const [mode, day] of pending) backfillGame(mode, day);
@@ -3091,11 +3383,11 @@ function showFact(result, groups) {
   if (!el || !e) return;
   factsModule().then((m) => m.factFor(e, factContext())).catch(() => null).then((f) => {
     if (!f || !el.isConnected) return;
-    el.innerHTML = `${BOOK_SVG}<span>${esc(f.text)}${f.url
-      ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}</span>`;
+    el.innerHTML = factHtml(f);
     el.hidden = false;
   });
 }
+const factHtml = (f) => `${BOOK_SVG}<span>${esc(f.text)}${f.url ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}</span>`;
 
 function renderReveal(result, p, groups) {
   const tier = tierOfResult(result);
@@ -3278,9 +3570,11 @@ function next() {
 
 function shareText() {
   const total = sum(game.results.map((r) => r.points));
-  if (game.mode === 'odaily') {
+  if (isSpeedGame()) {
     const found = game.results.filter((r) => r.answer).length;
-    return `${t(DAILIES.odaily.share)} #${dailyNum()}: ${t(`${total} pts`)}\n${t('Named {found} of {n}', { found, n: game.ids.length })}\n${siteUrl()}`;
+    const empire = game.ids.some((id) => isEmpire(byId.get(id)));
+    const what = isDaily(game.mode) ? `${t(DAILIES[game.mode].share)} #${dailyNum()}` : t(empire ? DAILIES.edaily.share : DAILIES.odaily.share);
+    return `${what}: ${t(`${total} pts`)}\n${t(empire ? 'Got {found} of {n}' : 'Named {found} of {n}', { found, n: game.ids.length })}\n${siteUrl()}`;
   }
   const km = total * KM_PER_POINT;
   const route = game.results.map((r) => r.points).join(' · ');
@@ -3341,8 +3635,8 @@ function logChartHtml(results) {
 }
 
 function renderSummary(fromPlay = false) {
-  if (game.mode === 'odaily') {
-    renderOutlineSummary();
+  if (isSpeedGame()) {
+    renderSpeedSummary();
     return;
   }
   stopTimer();
@@ -3967,7 +4261,7 @@ function openStats(mode = statsMode) {
     </div>
     <p class="freeze-note">${ICE_SVG}<span>Every ${FREEZE_EVERY} days in a row earns a <b>streak freeze</b>, up to ${FREEZE_MAX} at a time. If you miss a day, a freeze is used up and your streak carries on. ${streakOf(mode).bank ? `You hold <b>${streakOf(mode).bank}</b>.` : `Next one after ${FREEZE_EVERY - (currentStreak(mode) % FREEZE_EVERY)} more day${FREEZE_EVERY - (currentStreak(mode) % FREEZE_EVERY) === 1 ? '' : 's'} in a row.`}</span></p>
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
-    ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish a ${mode === 'daily' ? 'daily expedition' : DAILIES[mode].label} to start this logbook.</p>`}
+    ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish ${DAILIES[mode].one} to start this logbook.</p>`}
     <p class="small" style="margin-top:16px">${savedCode()
     ? 'Your logbook syncs with your other devices through your sync code.'
     : 'Your logbook is stored in this browser only. A <button type="button" class="btn-link" data-action="sync">sync code</button> keeps it on more than one device.'}</p>`;
@@ -4342,7 +4636,11 @@ document.addEventListener('click', (ev) => {
     case 'hdaily':
     case 'tdaily':
     case 'odaily':
+    case 'edaily':
       startDaily(action).catch(loadFailed);
+      break;
+    case 'efree':
+      startEmpires().catch(loadFailed);
       break;
     case 'challenge':
       startChallenge().catch(loadFailed);
@@ -4430,7 +4728,7 @@ document.addEventListener('click', (ev) => {
       else renderHome();
       break;
     case 'again':
-      startFree(game?.cats || store.free.cats).catch(loadFailed);
+      (game?.mode === 'efree' ? startEmpires() : startFree(game?.cats || store.free.cats)).catch(loadFailed);
       break;
     case 'giveup':
       if (liveRound) endRound(null, 'gaveup');
@@ -4583,7 +4881,7 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'guess' || !liveRound) return;
   clearTimeout(warmTimer);
   const p = byId.get(game?.ids[game.idx]);
-  if (!p || isOutline(p) || !moreApplies(p)) return;
+  if (!p || isSpeed(p) || !moreApplies(p)) return;
   warmTimer = setTimeout(() => warmUp(ev.target.value, lang), 350);
 });
 
@@ -4832,7 +5130,8 @@ function readPlayLink() {
   const what = new URLSearchParams(location.search).get('play');
   if (!what) return null;
   history.replaceState(null, '', location.pathname + location.hash);
-  return DAILIES[what] || what === 'blitz' ? what : null;
+  const mode = MODE_ALIAS[what] || what;
+  return Object.hasOwn(DAILIES, mode) || mode === 'blitz' ? mode : null;
 }
 
 (async function boot() {
