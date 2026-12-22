@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Always play on the secure address: browsers keep progress apart for http and https.
+    if (location.protocol === 'http:' && !location.port && /(^|\.)geolinn\.com$/.test(location.hostname)) {
+      location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+    }
+  </script>
   <title>Geolinn: the geography and history game where rare answers win</title>
   <meta name="description" content="A daily geography and history game. Seven prompts, thirty seconds each. Name a place, a person or a battle that fits: the fewer people who would think of it, the more points you score.">
   <meta name="theme-color" content="#f3ead6" media="(prefers-color-scheme: light)">
