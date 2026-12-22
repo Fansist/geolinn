@@ -5,8 +5,8 @@
   --paper-2: #ebdfc4;
   --card: #fbf6ea;
   --ink: #26221c;
-  --ink-soft: #5f574a;
-  --ink-faint: #8b8170;
+  --ink-soft: #574f42;
+  --ink-faint: #665d4c;
   --line: #d8c8a6;
   --line-soft: #e6dac0;
   --sea: #1d6a72;
@@ -45,8 +45,8 @@
   --paper-2: #1b2225;
   --card: #1e262a;
   --ink: #efe6d3;
-  --ink-soft: #b9ae99;
-  --ink-faint: #877e6e;
+  --ink-soft: #c6bba6;
+  --ink-faint: #afa593;
   --line: #34413f;
   --line-soft: #2a3436;
   --sea: #62b5b2;
@@ -80,8 +80,8 @@
     --paper-2: #1b2225;
     --card: #1e262a;
     --ink: #efe6d3;
-    --ink-soft: #b9ae99;
-    --ink-faint: #877e6e;
+    --ink-soft: #c6bba6;
+    --ink-faint: #afa593;
     --line: #34413f;
     --line-soft: #2a3436;
     --sea: #62b5b2;
@@ -325,6 +325,11 @@ main {
   box-shadow: var(--shadow);
 }
 
+h1.eyebrow {
+  font-family: var(--font-ui);
+  line-height: inherit;
+}
+
 .eyebrow {
   font-size: 0.75rem;
   font-weight: 700;
@@ -375,9 +380,21 @@ main {
 }
 
 .btn-accent {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 88%, #5a1e08);
   color: #fffaf3;
   box-shadow: 0 2px 0 var(--accent-deep), 0 8px 18px -10px var(--accent);
+}
+
+:root[data-theme='dark'] .btn-accent {
+  background: var(--accent);
+  color: #1f0f08;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn-accent {
+    background: var(--accent);
+    color: #1f0f08;
+  }
 }
 
 .btn-ghost {
@@ -834,6 +851,10 @@ main {
   color: var(--ink-faint);
 }
 
+.prompt-text:focus {
+  outline: none;
+}
+
 .prompt-text {
   font-size: clamp(1.65rem, 5.6vw, 2.35rem);
   font-weight: 650;
@@ -905,7 +926,7 @@ main {
 }
 
 .route.low + .timer-row .secs {
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 
 .guess-form {
@@ -1257,7 +1278,7 @@ main {
   font-weight: 600;
   font-size: 0.78rem;
   font-style: normal;
-  color: var(--c);
+  color: var(--c-ink);
   margin-left: 6px;
   letter-spacing: 0.02em;
 }
@@ -1406,7 +1427,7 @@ dialog::backdrop {
 }
 
 .tier-legend b {
-  color: var(--c);
+  color: var(--c-ink);
 }
 
 .tier-legend .range {
@@ -1457,11 +1478,24 @@ dialog::backdrop {
   background: var(--ink);
   color: var(--paper);
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: 22px;
   font-weight: 600;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
   transition: opacity 0.2s, transform 0.25s var(--ease);
   z-index: 20;
+}
+
+/* On phones the main button sits at the bottom, so messages come in from the top. */
+@media (max-width: 560px) {
+  .toast {
+    top: calc(env(safe-area-inset-top) + 12px);
+    bottom: auto;
+    transform: translate(-50%, -20px);
+  }
 }
 
 .toast.show {
@@ -1554,6 +1588,8 @@ dialog::backdrop {
    Tiers, the HUD, the journey map and the summary chart
    ===================================================================== */
 
+/* --c paints; --c-ink is the same colour, dark (or light) enough to read as text. */
+[data-tier] { --c-ink: color-mix(in srgb, var(--c, var(--ink)) 52%, var(--ink)); }
 [data-tier='lost'] { --c: var(--t0); }
 [data-tier='found'] { --c: var(--sea); }
 [data-tier='path'] { --c: var(--t1); }
@@ -1650,7 +1686,7 @@ dialog::backdrop {
 }
 
 @keyframes region-pop {
-  0%, 60% { color: var(--accent); transform: scale(1.06); }
+  0%, 60% { color: var(--accent-deep); transform: scale(1.06); }
 }
 
 .prompt-card.enter {
@@ -1669,7 +1705,7 @@ dialog::backdrop {
 }
 
 .route.waiting + .timer-row #timer-label {
-  color: var(--accent);
+  color: var(--accent-deep);
   font-weight: 700;
 }
 
@@ -1977,7 +2013,7 @@ dialog::backdrop {
   font-size: 1.45rem;
   font-weight: 800;
   line-height: 1.05;
-  color: var(--c);
+  color: var(--c-ink);
 }
 
 .r-pts {
@@ -2644,7 +2680,7 @@ dialog.dlg-all {
 .all-you .tier-name {
   font-weight: 700;
   font-size: 0.85rem;
-  color: var(--c);
+  color: var(--c-ink);
 }
 
 .all-you .pos {
@@ -2697,7 +2733,7 @@ dialog.dlg-all {
 }
 
 .tchip b {
-  color: var(--c, var(--ink));
+  color: var(--c-ink, var(--ink));
   font-variant-numeric: tabular-nums;
 }
 
@@ -2791,7 +2827,7 @@ dialog.dlg-all {
   padding: 9px 22px 7px;
   background: color-mix(in srgb, var(--c) 10%, var(--card));
   border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
-  color: var(--c);
+  color: var(--c-ink);
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 0.98rem;
@@ -3294,7 +3330,7 @@ dialog.dlg-all {
 
 .all-report {
   margin: 4px 0 0;
-  text-align: right;
+  text-align: start;
 }
 
 .all-report .btn-link {
@@ -3368,7 +3404,7 @@ dialog.dlg-all {
 }
 
 .board-list li:nth-child(-n + 3):not(.gap) .rk {
-  color: var(--gold);
+  color: color-mix(in srgb, var(--gold) 50%, var(--ink));
   font-weight: 800;
 }
 
@@ -4224,7 +4260,7 @@ dialog.dlg-all {
 }
 
 .blitz-finds li b {
-  color: var(--tier, var(--t1));
+  color: color-mix(in srgb, var(--tier, var(--t1)) 50%, var(--ink));
   font-variant-numeric: tabular-nums;
 }
 
@@ -5605,7 +5641,7 @@ dialog.dlg-all {
 .claim-btn {
   border: 1.5px solid var(--accent);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-deep);
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s, color 0.15s, transform 0.15s;
@@ -5657,7 +5693,7 @@ dialog.dlg-all {
 }
 
 .review-status.ok { color: var(--sea); font-weight: 700; }
-.review-status.no { color: var(--accent); font-weight: 700; }
+.review-status.no { color: var(--accent-deep); font-weight: 700; }
 
 /* ------------------------------------------------------------ hot streak */
 
@@ -6605,7 +6641,7 @@ button.row:hover {
 }
 
 .otd-row .row-title b {
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 
 .row-line {

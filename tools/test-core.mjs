@@ -1660,6 +1660,26 @@ if (hasHistory && hasEvents) {
   console.log(`map prompts: ${maps.length}, one in each daily from day ${MAP_FROM}`);
 }
 
+// Text colours stay readable on every background (WCAG asks for 4.5 to 1).
+{
+  console.log('text contrast');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
+  const blocks = [[':root {', 'light'], [":root[data-theme='dark'] {", 'dark'], [":root:not([data-theme='light']) {", 'dark by system']];
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const [sel, name] of blocks) {
+    const from = css.indexOf(sel);
+    const v = vars(css.slice(from, css.indexOf('}', from)));
+    for (const ink of ['ink', 'ink-soft', 'ink-faint', 'accent-deep']) {
+      for (const bg of ['paper', 'paper-2', 'card']) {
+        const r = ratio(v[ink], v[bg]);
+        assert(r >= 4.5, `${name}: --${ink} on --${bg} is ${r.toFixed(2)} to 1`);
+      }
+    }
+  }
+}
+
 // The page asks at once for everything the first screen needs.
 {
   console.log('first screen');
