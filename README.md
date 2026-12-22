@@ -35,6 +35,7 @@ Play at **https://geolinn.com/**
 - After each answer you see how many players have answered that prompt so far and how many gave the same answer as you.
 - **Every answer:** tap any of your answers on the summary (or the link under each result) to see every valid answer to that prompt, most common first, with how many players said it, its share and the tier and points it would score. You can jump to your own answer, filter by tier and search by name, including old or local names such as *Bombay*. Long lists (up to about 69,000 cities for *Name a city*) are drawn a page at a time as you scroll.
 - **Spelling doesn't have to be perfect.** Accents and capitals are optional, and the game reads close misspellings (*Phillipines*, *Misisipi*, *Kenia*), sound-alikes (*Strassbourg*, *Chekoslovakia*) and a person's surname on its own (*Beethoven*, *Curie*). Typos are matched against the answers to the prompt in front of you first, so a misspelling counts as the answer it is closest to: *Bismark* is Otto von Bismarck on a German chancellor prompt, not the city in North Dakota, and *Swedan* is Sudan on an Africa prompt but Sweden on a Europe one. When you type a real place that doesn't fit, it says what it read your answer as, so you can tell a wrong answer from a typo.
+- **Small places count.** A town, island, lake, river or mountain that isn't in the main atlas is looked up in a list of about 280,000 smaller ones (*Ko Lanta*, *Paluzza*) while the clock waits, and scores if it fits the question.
 - The **daily expedition** is the same for everyone and changes at midnight local time. The **History daily** (from day 3) is a second daily round of seven history prompts: two people, a lost country or empire, a historic place, a battle, a war and an event, each from a different family of prompts. Each daily has its own share text, streak and stats. **Free roam** deals random prompts from the topics you pick.
 - From day 6, new questions cover FIFA World Cup and Olympic host countries, Caribbean island countries and U.S. presidents by their years in office. Sources are FIFA's and the IOC's editions, the UN M49 regions and the Miller Center's presidential histories.
 - From day 10 (24 December 2026), about 620 more questions join: flags (colours measured from the flag drawings, symbols checked by eye), more official languages, currencies by name, NATO, the Commonwealth, OPEC and other groups, monarchies and republics, capitals by letter, seas, rivers and mountain ranges, more regions, borders and letters; and for history, battles by country and era, more World Heritage and ancient sites, former states by continent and era, dynasties, independence by decade, former colonies by continent, and painters, composers, philosophers, inventors and explorers by country and century. The lists are in `tools/country-lists.mjs`, with a source for each.
@@ -79,7 +80,7 @@ Rarity comes from what players actually answer, blended with an estimate so that
 
 - **Cities:** population, how many languages and alternate names it has, whether it is a capital, plus a boost for places that are much better known than their size suggests (Venice, Las Vegas, Dubrovnik…).
 - **Countries:** population and economy, with adjustments.
-- **Natural features:** hand-rated fame for about 830 well-known features; everything else from Natural Earth counts as obscure.
+- **Natural features:** hand-rated fame for about 830 well-known features; for the rest, how many Wikipedia language editions have an article on them.
 - **History:** how many Wikipedia language editions have an article on the person, country, site, battle, war or event (Wikidata sitelinks).
 
 Fame turns into an estimated share of players who would give each answer.
@@ -93,6 +94,7 @@ index.html, css/, js/        the static site (no build step, ES modules)
 og-image.png                 the picture shown when a link to the game is shared
 js/engine.js                 atlas, prompt rules, matching and scoring (shared with Node)
 js/text.js                   name normalisation, typo tolerance, seeded randomness
+js/more.js                   looks up places too small for the atlas (data/more/), one small file per guess
 js/app.js                    the browser game: screens, timer, HUD, summary
 js/tiers.js                  tiers, tourist traps, regions, landmarks and ranks
 js/journey.js                the walk after each answer: route, signposts, boat, landings (canvas)
@@ -122,6 +124,9 @@ tools/i18n/*.mjs             translation tables: one row per English text, one c
 tools/i18n/help/*.html       the How to play page in each language
 tools/i18n/prompts/*.mjs     question parts: verbs, what to name, places, conditions, hints
 tools/build-lang.mjs         checks the translation tables and writes lang/*.json
+tools/fetch-nature.mjs       downloads natural features from Wikidata: names, countries, coordinates, heights
+tools/nature-places.mjs      reads that download: which features are real places, their countries and continents
+tools/build-gazetteer.mjs    writes data/more/: the places too small for the atlas, in 1,024 files by first letters
 tools/fetch-names.mjs        finds each answer on Wikidata and downloads its names in every language
 tools/build-names.mjs        writes lang/*-names-*.json from those names
 supabase/schema.sql          the database tables and functions
@@ -219,8 +224,11 @@ The raw datasets are not stored in the repository. To rebuild `data/`:
 5. Run:
 
 ```sh
+node tools/fetch-nature.mjs --out path/to/raw-nature     # Wikidata, about an hour; rerun to resume
 node --max-old-space-size=4096 tools/build-data.mjs \
-  --gnc path/to/geonamescache/data --wc path/to/countries.json --ne path/to/natural-earth-folder
+  --gnc path/to/geonamescache/data --wc path/to/countries.json --ne path/to/natural-earth-folder --nature path/to/raw-nature
+node --max-old-space-size=4096 tools/build-gazetteer.mjs --gnc path/to/geonamescache/data --nature path/to/raw-nature \
+  --borders path/to/natural-earth-folder/ne_10m_admin_0_countries.geojson   # the smaller places in data/more/
 node --max-old-space-size=6000 tools/cliopatria.mjs --in path/to/cliopatria.geojson \
   --ne path/to/natural-earth-folder/ne_10m_admin_0_countries.geojson --out path/to/raw-history/cliopatria.json
 node tools/fetch-history.mjs --out path/to/raw-history   # Wikidata, about 30 minutes; rerun to resume

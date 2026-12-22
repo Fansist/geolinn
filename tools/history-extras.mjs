@@ -327,6 +327,8 @@ export const HISTORY_AUDIT = {
   },
   sites: {
     'Hagia Sophia@TR': { conts: 'EU' },
+    // What "Caesarea" usually means; Kayseri's ancient name is kept as another.
+    'Caesarea Maritima': { aliases: ['Caesarea', 'Caesaria', 'Cesarea'] },
     'Kerguelen Islands': { ccs: 'FR TF', conts: 'AN' },
     'Jebil National Park': { dropTags: 'ancient' },
     'Rigvedic rivers': { dropTags: 'ancient' },

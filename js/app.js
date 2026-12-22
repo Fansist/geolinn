@@ -37,7 +37,7 @@ import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.
 import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '34';
+const DATA_VERSION = '35';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -2039,7 +2039,9 @@ function onGuess(raw) {
   }
   const m = (isOutline(p) ? matchOutline : matchGuess)(atlas, ruleFor(p), guess);
   if (m.status === 'correct') {
-    endRound(m, 'answer', guess);
+    // "Lanta" is one letter from Lantau, but an island in its own right.
+    if (m.via === 'fuzzy' && k.length <= 7 && !isOutline(p) && moreApplies(p)) lookFurther(p, guess, m);
+    else endRound(m, 'answer', guess);
     return;
   }
   if (m.status === 'empty') return;
@@ -2049,8 +2051,9 @@ function onGuess(raw) {
 }
 
 /**
- * The atlas doesn't take this guess: look for a smaller place of that name.
- * The clock stops meanwhile, so a slow connection costs no time.
+ * The atlas doesn't take this guess, or only with a short name corrected: look
+ * for a smaller place of that name. The clock stops meanwhile, so a slow
+ * connection costs no time.
  */
 async function lookFurther(p, guess, m) {
   const at = game.idx;
@@ -2066,7 +2069,8 @@ async function lookFurther(p, guess, m) {
   heldAt = 0;
   if (!liveRound || game?.idx !== at || !$('#guess')) return; // given up, or left, meanwhile
   if (roundDeadline !== null) roundDeadline += waited;
-  if (found?.status === 'correct') endRound(found, 'answer', guess);
+  if (m.status === 'correct') endRound(found?.status === 'correct' && found.via === 'exact' ? found : m, 'answer', guess);
+  else if (found?.status === 'correct') endRound(found, 'answer', guess);
   else settleGuess(p, guess, m.status === 'unknown' && found ? found : m);
 }
 

@@ -17,7 +17,7 @@ export const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const NOT = {
   bay: /port\b|harbor(?! )|harbou?r museum|naval|marina|terminal|submarine|station|dockyard|shelter|quay|pier|landing|anchorage|Hong Kong|plant|unit$/i,
   island: /former|island country|archipelagic state|shoal|reef(?! island)|submerged|cattle mound|crannog|castle|airport|floating|construction|polder|energy|burial|mound/i,
-  lake: /wadi|ria$|salt pan|evaporation|ab anbar|retention|former|paleolake|naumachia|excavated|drained|quarry|mill pond|inundation|sabkha/i,
+  lake: /wadi|ria$|salt pan|evaporation|ab anbar|retention|former|paleolake|naumachia|excavated|drained|quarry|mill pond|inundation|sabkha|harbou?r/i,
   mountain: /^mons$|hometown|seamount|guyot|eruptive|fissure|Q\d|shintaisan|submarine|central uplift|sand volcano/i,
   range: /sill|undersea|mesa|tepui|highland|Q\d/i,
   river: /wadi|former|palaeochannel|watercourse in|class [AB]|Q\d/i,
@@ -83,11 +83,13 @@ export function loadNature(folder, { countries, borders }) {
   const contsOf = new Map(countries.map((c) => [c.a2, c.continents]));
   const known = (cc) => contsOf.has(cc);
   const countryAt = loadCountryAt(borders);
-  const classNames = read(path.join(folder, 'classes.json'));
-  const heights = fs.existsSync(path.join(folder, 'heights.json')) ? read(path.join(folder, 'heights.json')) : {};
+  // The ".en" files hold the features only one or two Wikipedias cover, the English one among them.
+  const both = (name) => Object.assign({}, ...['', '.en'].map((x) => path.join(folder, `${name}${x}.json`)).filter((f) => fs.existsSync(f)).map(read));
+  const classNames = both('classes');
+  const heights = both('heights');
   const kindsOf = new Map();
   for (const f of fs.readdirSync(folder).filter((x) => /^ids-.*\.json$/.test(x))) {
-    const kind = f.slice(4, -5);
+    const kind = f.slice(4).replace(/(\.en)?\.json$/, '');
     for (const [q, [sl, classes]] of Object.entries(read(path.join(folder, f)))) {
       const names = classes.map((c) => classNames[c] || c);
       let good = names.filter((n) => !NOT[kind].test(n));

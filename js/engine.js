@@ -119,6 +119,10 @@ const PHYSICAL = { knee: 60, lo: 18, hi: 45 };
 const FUZZY_MIN_FAME = 25;
 /** ...or at a less-known one that answers the prompt. */
 const ANSWER_FUZZY_MIN_FAME = 12;
+// Natural places: 25 Wikipedias (Ko Tao, Shaver Lake) make a fame of 8.
+const NATURE_FUZZY_MIN_FAME = 6;
+const NATURE = new Set(['river', 'lake', 'mountain', 'range', 'island', 'desert', 'peninsula', 'waterfall', 'plateau', 'sea', 'bay', 'strait', 'ocean']);
+const answerFuzzyFame = (e) => (NATURE.has(e.kind) ? NATURE_FUZZY_MIN_FAME : ANSWER_FUZZY_MIN_FAME);
 
 const NO_TAGS = Object.freeze([]);
 // Kinds whose namesakes are different things with their own names in other languages.
@@ -498,9 +502,11 @@ function answerKeys(atlas, rule) {
   };
   for (const kind of rule.kinds) {
     for (const e of atlas.byKind.get(kind) || []) {
-      if (e.fame < ANSWER_FUZZY_MIN_FAME || !rule.entityOk(e)) continue;
+      if (e.fame < answerFuzzyFame(e) || !rule.entityOk(e)) continue;
       for (const label of [e.name, ...e.aliases]) {
-        if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, label === e.name);
+        // A battle's place is as good as its name: "Pearl Harbour" for the attack on Pearl Harbor.
+        const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
+        if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, own);
       }
       // "Elicot" for Ellicott City, "Gallile" for the Sea of Galilee.
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);

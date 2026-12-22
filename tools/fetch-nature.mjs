@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Downloads natural features from Wikidata into a folder: first the ids of
-// everything of a kind (islands, lakes, rivers...), then their names, countries
-// and coordinates in batches. tools/build-gazetteer.mjs turns them into the
+// everything of a kind (islands, lakes, rivers...) that three Wikipedias cover,
+// or fewer with the English one among them, then their names, countries and
+// coordinates in batches. tools/build-gazetteer.mjs turns them into the
 // lookup files for places the atlas itself doesn't list.
 //   node tools/fetch-nature.mjs --out path/to/raw-nature
 // Uses curl, so it works behind an HTTPS proxy. Files that exist are skipped,
@@ -113,6 +114,49 @@ async function ids(kind) {
   return found;
 }
 
+/** Countries to go through one by one when a class is too big to ask for at once. */
+const COUNTRIES = ['Q30', 'Q16', 'Q145', 'Q27', 'Q408', 'Q664', 'Q668', 'Q258', 'Q218', 'Q928', 'Q114', 'Q1033', 'Q117', 'Q843', 'Q837', 'Q854',
+  'Q902', 'Q1036', 'Q924', 'Q954', 'Q953', 'Q766', 'Q691', 'Q712', 'Q17', 'Q148', 'Q159', 'Q155', 'Q96', 'Q414', 'Q298', 'Q739', 'Q419', 'Q43', 'Q794',
+  'Q38', 'Q142', 'Q183', 'Q29', 'Q20', 'Q34', 'Q33', 'Q189', 'Q252', 'Q833', 'Q869', 'Q881', 'Q36', 'Q212', 'Q974', 'Q115', 'Q1020', 'Q836'];
+
+/** Features with one or two Wikipedias, the English one among them (Shaver Lake). */
+async function englishIds(kind) {
+  const file = `ids-${kind}.en.json`;
+  if (have(file)) return load(file);
+  const t = Date.now();
+  const subs = await retry(`SELECT DISTINCT ?c WHERE { ?c wdt:P279* wd:${CLASSES[kind]} }`);
+  if (!subs) return console.warn(`GAVE UP on the classes of ${kind}`), {};
+  const main = [CLASSES[kind], ...(EXTRA[kind] || [])];
+  const rest = [...new Set(subs.map((r) => id(r[0])))].filter((c) => /^Q\d+$/.test(c) && !main.includes(c));
+  const found = {};
+  const failed = [];
+  const ask = (list, country) => `SELECT ?i ?sl ?c WHERE { hint:Query hint:optimizer "None" . VALUES ?c { ${list.map((c) => `wd:${c}`).join(' ')} }
+    ${country ? `?i wdt:P17 wd:${country} . ?i wdt:P31 ?c .` : '?i wdt:P31 ?c .'} ?i wikibase:sitelinks ?sl . FILTER(?sl = 1 || ?sl = 2)
+    ?a schema:about ?i . ?a schema:isPartOf <https://en.wikipedia.org/> . }`;
+  const take = (rows) => {
+    for (const [i, sl, c] of rows) (found[id(i)] ||= [num(sl), []])[1].push(id(c));
+  };
+  const run = async (list) => {
+    const rows = await retry(ask(list), 2);
+    if (rows) take(rows);
+    else if (list.length > 1) {
+      await run(list.slice(0, list.length >> 1));
+      await run(list.slice(list.length >> 1));
+    } else {
+      for (const c of COUNTRIES) {
+        const some = await retry(ask(list, c), 3);
+        if (some) take(some);
+        else failed.push(`${list[0]} in ${c}`);
+      }
+    }
+  };
+  await pool([...main.map((c) => () => run([c])), ...Array.from({ length: Math.ceil(rest.length / 40) }, (_, k) => () => run(rest.slice(k * 40, k * 40 + 40)))], 2);
+  if (failed.length) console.warn(`${kind}: failed: ${failed.join(', ')}`);
+  save(file, found);
+  console.log(`${kind}, English only: ${Object.keys(found).length} ids in ${((Date.now() - t) / 1000).toFixed(0)} s`);
+  return found;
+}
+
 async function details(all) {
   const list = [...all].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const jobs = [];
@@ -151,20 +195,20 @@ async function details(all) {
 }
 
 /** English names of the classes, so the builder can leave out the odd ones ("fictional island"). */
-async function classNames(used) {
-  if (have('classes.json')) return;
+async function classNames(used, file = 'classes.json') {
+  if (have(file)) return;
   const names = {};
   const list = [...used];
   for (let k = 0; k < list.length; k += 400) {
     const rows = await retry(`SELECT ?c ?n WHERE { VALUES ?c { ${list.slice(k, k + 400).map((c) => `wd:${c}`).join(' ')} } ?c rdfs:label ?n . FILTER(LANG(?n) = "en") }`);
     for (const [c, n] of rows || []) names[id(c)] = text(n)[0];
   }
-  save('classes.json', names);
+  save(file, names);
 }
 
 /** Heights of mountains, in metres. */
-async function heights(list) {
-  if (have('heights.json')) return;
+async function heights(list, file = 'heights.json') {
+  if (have(file)) return;
   const out = {};
   const jobs = [];
   for (let k = 0; k < list.length; k += 900) {
@@ -174,7 +218,7 @@ async function heights(list) {
     });
   }
   await pool(jobs);
-  save('heights.json', out);
+  save(file, out);
   console.log(`heights of ${Object.keys(out).length} of ${list.length} mountains`);
 }
 
@@ -191,4 +235,18 @@ for (const kind of Object.keys(CLASSES)) {
 await classNames(used);
 await heights(mountains);
 await details(all);
+// The lesser-covered ones come after, in batches of their own.
+const lesser = new Set();
+const lesserMountains = [];
+for (const kind of Object.keys(CLASSES)) {
+  for (const [q, [, classes]] of Object.entries(await englishIds(kind))) {
+    if (all.has(q)) continue;
+    lesser.add(q);
+    for (const c of classes) used.add(c);
+    if (kind === 'mountain') lesserMountains.push(q);
+  }
+}
+await classNames(used, 'classes.en.json');
+await heights(lesserMountains, 'heights.en.json');
+await details(lesser);
 console.log('done');

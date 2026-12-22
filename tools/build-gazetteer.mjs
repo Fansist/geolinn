@@ -47,7 +47,7 @@ for (const c of Object.values(read(path.join(gnc, 'cities500.json')))) {
   if (haveCity.has(at + key(name))) continue;
   haveCity.add(at + key(name));
   const alts = (c.alternatenames || []).filter((a) => a.length > 2 && a.length < 40 && !/\d/.test(a));
-  const latin = alts.filter((a) => /^\p{Lu}/u.test(a) && /^[\p{Script=Latin}\s.'’-]+$/u.test(a) && !/^[A-Z]{2,4}$/.test(a) && !famousName.has(key(a))).slice(0, 4);
+  const latin = alts.filter((a) => /^\p{Lu}/u.test(a) && /^[\p{Script=Latin}\s.'’-]+$/u.test(a) && !/^[A-Z]{2,4}$/.test(a) && !famousName.has(placeKey(a))).slice(0, 4);
   const other = SCRIPTS.map((re) => alts.find((a) => re.test(a))).filter(Boolean);
   rows.push({
     name, aliases: [...latin, ...other], kinds: ['city'], ccs: [cc], admin1: cc === 'US' ? c.admin1code || '' : '', conts: [],

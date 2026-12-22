@@ -1233,6 +1233,82 @@ if (hasHistory && hasEvents) {
   assert.equal(addCard(pp, week, { name: 'Rovaniemi', prompt: 'Name a city north of the Arctic Circle', day: 11, year: 2026 }), null);
   assert.equal(Object.keys(pp.cards).length, 1);
 }
+// Guesses real players made that the game used to refuse (December 2026).
+{
+  console.log('refused guesses');
+  const { matchPlaces, placeKey, shardOf, moreApplies, SHARDS } = await import('../js/more.js');
+  const { matchLoosely } = await import('../js/engine.js');
+  // Misspelt or shortened answers the atlas has.
+  check('n-island-AS', 'Kho Tao', 'correct', 'Ko Tao');
+  check('n-island-AS', 'Tao', 'correct', 'Ko Tao');
+  check('n-island-AS', 'north sentinal island', 'correct', 'North Sentinel Island');
+  check('ci-cont-AF', 'n-djemena', 'correct', "N'Djamena");
+  check('ci-end-haven', 'New Heaven', 'correct', 'New Haven');
+  check('ci-regcap-BR', 'Belle Horiluzonte', 'correct', 'Belo Horizonte');
+  check('ci-in-SG', 'Yishun', 'correct');
+  check('n-lake-in-RU', 'baykal', 'correct', 'Lake Baikal');
+  check('n-water', 'gallile', 'correct', 'Sea of Galilee');
+  check('n-range-any', 'Golan Heights', 'correct', 'Golan Heights');
+  check('us-city-MD', 'Elicot', 'correct', 'Ellicott City');
+  check('us-city-start-j', 'Jackson Hole', 'correct', 'Jackson');
+  check('h-ancient-any', 'temple of jerusalm', 'correct', 'Second Temple');
+  check('h-ancient-any', 'ceasaria', 'correct', 'Caesarea Maritima');
+  check('h-ancient-any', 'Caesarea', 'correct', 'Caesarea Maritima');
+  check('h-bt-byzantineottoman', 'Seige Of Adrianople', 'correct', 'Ottoman conquest of Adrianople');
+  check('h-bt-in-GR', 'Termópilas', 'correct', 'Battle of Thermopylae');
+  check('h-p-hre', 'Francis', 'correct', 'Francis II, Holy Roman Emperor');
+  check('h-p-usfirstlady', 'Hilary', 'correct', 'Hillary Clinton');
+  // Correcting never reaches for something that doesn't answer the prompt.
+  check('c-end-ia', 'Papua New Guinia', 'unknown');
+  check('n-river-in-CD', 'Kinshasha', 'unknown');
+  check('ci-in-AT', 'valduz', 'unknown');
+  // Further off, but there is only one thing they can mean.
+  const loosely = (id, guess, name) => {
+    const rule = compileRule(byId.get(id).rule);
+    assert.notEqual(matchGuess(atlas, rule, guess).status, 'correct', `${guess}: already matched`);
+    assert.equal(matchLoosely(atlas, rule, guess)?.e.name, name || undefined, `${id} "${guess}"`);
+  };
+  loosely('ci-in-IT', 'Femucino', 'Fiumicino');
+  loosely('ci-in-ZA', 'johanburg', 'Johannesburg');
+  loosely('ci-has-q', 'Alberqueqe', 'Albuquerque');
+  loosely('h-p-hre', 'Charlagmange.', 'Charlemagne');
+  loosely('ci-in-IT', 'qwertyuiop', null);
+  loosely('ci-in-IT', 'Mannheim', null);
+
+  // Places too small for the atlas, looked up in data/more.
+  const lines = new Map();
+  const linesOf = (guess, lang) => {
+    const n = shardOf(placeKey(guess, lang));
+    if (!lines.has(n)) lines.set(n, JSON.parse(fs.readFileSync(path.join(root, 'data', 'more', `${n}.json`), 'utf8')));
+    return lines.get(n);
+  };
+  const look = (id, guess, status, name, kind) => {
+    const p = byId.get(id);
+    assert.ok(moreApplies(p), `${id} doesn't take smaller places`);
+    const m = matchPlaces(atlas, compileRule(p.rule), guess, linesOf(guess));
+    assert.equal(m?.status || null, status, `${id} "${guess}": ${m?.e.name}`);
+    if (name) assert.equal(m.e.name, name, `${id} "${guess}"`);
+    if (kind) assert.equal(m.e.kind, kind);
+    return m;
+  };
+  look('n-island-AS', 'Ko Lanta', 'correct', 'Ko Lanta', 'island');
+  look('n-island-AS', 'Lanta', 'correct', 'Ko Lanta');
+  look('us-river', 'San Dieguito', 'correct', 'San Dieguito River', 'river');
+  look('ci-in-CA', 'Longlac', 'correct', 'Longlac', 'city');
+  look('ci-in-IT', 'Paluzza', 'correct', 'Paluzza');
+  look('ci-in-IT', 'Paluza', null); // a short name this obscure isn't corrected
+  look('us-river', 'San Dieguitto', 'correct', 'San Dieguito River'); // a longer one is
+  look('us-city-CO', 'Winter Park', 'correct', 'Winter Park');
+  look('us-city-WV', 'Davis', 'correct', 'Davis');
+  look('ci-in-FR', 'Longlac', 'wrong');
+  look('ci-in-FR', 'qwertyuiop', null);
+  // Funkstown, Maryland, was once called Jerusalem Town.
+  assert.notEqual(matchPlaces(atlas, compileRule(byId.get('us-city-start-j').rule), 'Jerusalem', linesOf('Jerusalem'))?.status, 'correct');
+  // A prompt about capitals or hand-picked places never takes a small town.
+  assert.ok(!moreApplies(byId.get('ci-regcap-BR')));
+  assert.ok(!moreApplies(byId.get('h-p-roman')));
+  assert.equal(fs.readdirSync(path.join(root, 'data', 'more')).filter((f) => /^\d+\.json$/.test(f)).length, SHARDS);
+}
 // "That should count!": an answer accepted by hand counts for that prompt only.
 {
   console.log('accepted answers');
@@ -1248,6 +1324,11 @@ if (hasHistory && hasEvents) {
   assert.ok(answerGroups(atlas, rule).has(madrid.k), 'accepted answer missing from the list');
   assert.equal(matchGuess(atlas, rule, 'Lisbon').status, 'wrong');
   assert.equal(withAccepted(plain, null), plain);
+  // Accepted without the atlas knowing it: what was typed is the answer.
+  const typed = withAccepted(plain, new Set([`typed|${key('Le Petit Bled')}`]));
+  const t1 = matchGuess(atlas, typed, 'le petit bled');
+  assert.equal(`${t1.status} ${t1.e?.kind} ${t1.e?.name}`, 'correct typed Le Petit Bled');
+  assert.equal(matchGuess(atlas, plain, 'Le Petit Bled').status, 'unknown');
 }
 
 // Merging progress between two devices (account sync).

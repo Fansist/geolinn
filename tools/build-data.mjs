@@ -520,6 +520,11 @@ for (const p of loadNature(args.nature, { countries, borders: path.join(args.ne,
 console.log(`natural features added from Wikidata: ${added}`);
 console.timeEnd('physical');
 const physicalList = [...new Set([...physical.values()].flat())].filter((f) => !dropped.has(f));
+// Continents set by hand win over what the sources' coordinates suggest.
+for (const f of physicalList) {
+  const fixed = FEATURE_CONTINENTS[`${f.type}:${f.name}`];
+  if (fixed) f.conts = [...fixed];
+}
 // An alias that is another, better-known feature's own name is a mislabel
 // (Natural Earth gives the Oka the alternate name "Volga"): drop it.
 const famousName = new Map();

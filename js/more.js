@@ -73,17 +73,19 @@ export function matchPlaces(atlas, rule, guess, lines) {
   const near = [];
   const sk = skeleton(k);
   const slips = k.length >= 8 && rule.guessOk(guess);
+  const oneSlip = (a, b) => Math.abs(a.length - b.length) <= 1 && editDistance(a, b, 1) <= 1;
   for (const line of lines) {
     const names = [line.slice(0, line.indexOf('\t'))];
     const rest = line.slice(names[0].length + 1);
     for (const a of split(rest.slice(0, rest.indexOf('\t')), '|')) names.push(a.replace(/^[a-z]{2}:/, ''));
     for (const label of names) {
       const nk = key(label);
-      if (nk === k || placeKey(label, atlas.lang) === pk) {
+      const npk = placeKey(label, atlas.lang);
+      if (nk === k || npk === pk) {
         for (const e of parsePlace(line, atlas)) hits.push({ e, label });
         break;
       }
-      if (slips && Math.abs(nk.length - k.length) <= 1 && (editDistance(k, nk, 1) <= 1 || skeleton(nk) === sk)) {
+      if (slips && (oneSlip(k, nk) || skeleton(nk) === sk || (pk.length >= 8 && oneSlip(pk, npk)))) {
         for (const e of parsePlace(line, atlas)) near.push({ e, label });
         break;
       }
