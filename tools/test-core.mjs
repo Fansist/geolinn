@@ -1275,6 +1275,10 @@ if (hasHistory && hasEvents) {
   check('us-city-MD', 'Elicot', 'correct', 'Ellicott City');
   check('us-city-start-j', 'Jackson Hole', 'correct', 'Jackson');
   check('h-ancient-any', 'temple of jerusalm', 'correct', 'Second Temple');
+  // Famous former states the lists missed, or read as something obscure.
+  for (const [guess, name] of [['british empire', 'British Empire'], ['alexanders empire', 'Macedonia'], ['babylonian empire', 'Babylonia'], ['danish empire', 'Danish colonial empire'],
+    ['kazan khanate', 'Khanate of Qazan'], ['al andalus', 'al-Andalus'], ['kingdom of the franks', 'Francia'], ['kingdom of dahomey', 'Dahomey'], ['new spain', 'New Spain'],
+    ['ancient greece', 'Ancient Greece'], ['cossack hetmanate', 'Cossack Hetmanate'], ['transjordan', 'Emirate of Transjordan'], ['scotland', 'Kingdom of Scotland']]) check('h-lost-any', guess, 'correct', name);
   check('h-ancient-any', 'ceasaria', 'correct', 'Caesarea Maritima');
   check('h-ancient-any', 'Caesarea', 'correct', 'Caesarea Maritima');
   check('h-bt-byzantineottoman', 'Seige Of Adrianople', 'correct', 'Ottoman conquest of Adrianople');

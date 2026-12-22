@@ -86,6 +86,8 @@ export const EXTRA_SITE_FIXES = {
   'Belém Tower': { aliases: ['Tower of Belém', 'Torre de Belém'] },
   'Drottningholm Palace': { aliases: ['Drottningholm'] },
   'Medina of Fez': { aliases: ['Fez', 'Fes', 'Fès'] },
+  'Second Temple': { ccs: 'IL' },
+  "Solomon's Temple": { ccs: 'IL' },
 };
 
 // Former countries, kingdoms and empires: title -> tags.
@@ -100,6 +102,22 @@ export const EXTRA_STATES = {
   'Republic of Dahomey': '',
   'Republic of Upper Volta': '',
   'Socialist Republic of the Union of Burma': '',
+  'British Empire': 'empire',
+  'Danish overseas colonies': 'empire',
+  'Belgian colonial empire': 'empire',
+  Dahomey: '',
+  'Al-Andalus': '',
+  Francia: 'empire',
+  'Cossack Hetmanate': '',
+  'New Spain': '',
+  'Emirate of Transjordan': '',
+  Mauretania: '',
+  'Neutral Moresnet': '',
+  'Saar Protectorate': '',
+  'Italian East Africa': '',
+  'French West Africa': '',
+  'French Equatorial Africa': '',
+  'Ancient Greece': '',
 };
 // Former names of today's countries that are answers for a lost country:
 // state name -> names. (Plain "Iran" or "Myanmar" never count.)
@@ -113,8 +131,28 @@ export const FORMER_NAMES = {
   'Republic of Dahomey': ['Dahomey'],
   'Republic of Upper Volta': ['Upper Volta'],
   'Socialist Republic of the Union of Burma': ['Burma', 'Union of Burma'],
-  Macedonia: ['Macedon', 'Ancient Macedonia', 'Kingdom of Macedonia', 'Macedonia'],
+  Macedonia: ['Macedon', 'Ancient Macedonia', 'Kingdom of Macedonia', 'Macedonia', 'Empire of Alexander the Great', 'Alexander\'s Empire', 'Alexander the Great\'s Empire'],
   Rhodesia: ['Rhodesia'],
+  Francia: ['Franks'],
+  'Emirate of Transjordan': ['Transjordan'],
+  Dahomey: ['Kingdom of Dahomey', 'Dahomey'],
+  Mauretania: ['Mauretania', 'Kingdom of Mauretania'],
+  'Saar Protectorate': ['Saar', 'Saarland'],
+  'Kingdom of Scotland': ['Scotland'],
+  'Kingdom of England': ['England'],
+  'Kingdom of Kongo': ['Kongo'],
+  'Kingdom of Kush': ['Nubia'],
+  'Kingdom of France': ['Ancien Régime'],
+  'Khanate of Qazan': ['Kazan Khanate', 'Khanate of Kazan'],
+  'Armenian Kingdom of Cilicia': ['Armenian Cilicia', 'Cilician Armenia'],
+  'Tuvan People\'s Republic': ['Tuva', 'Tannu Tuva'],
+  'Palmyrene Empire': ['Palmyra'],
+  'Odrysian kingdom': ['Thrace', 'Kingdom of Thrace'],
+  'Aztec Empire': ['Aztecs', 'Aztec'],
+  'Inca Empire': ['Incas', 'Inca'],
+  'Parthian Empire': ['Parthia', 'Parthians'],
+  'Akkadian Empire': ['Akkad'],
+  Babylonia: ['Babylon', 'Babylonian Empire', 'Babylonians'],
 };
 // Empires Wikidata files as kingdoms or dynasties.
 export const EMPIRES = [
@@ -215,7 +253,7 @@ export const CLIO_STATES = {
   Sumer: { aliases: ['Sumerians', 'Sumerian civilization'] },
   'Maya civilization': { aliases: ['Mayans', 'Maya Empire', 'Mayan civilization'] },
   'Indus Valley Civilization': { aliases: ['Indus Valley', 'Harappan civilization', 'Indus civilization'] },
-  'Mycenaean Greece': { aliases: ['Mycenaeans', 'Mycenaean civilization'] },
+  'Mycenaean Greece': { aliases: ['Mycenaeans', 'Mycenaean civilization', 'Mycenae'] },
   Etruscans: { aliases: ['Etruscan civilization'] },
   'Pahlavi dynasty': { aliases: ['Pahlavi Iran', 'Imperial State of Iran'] },
   'Mamluk Sultanate': { name: 'Mamluk dynasty of Delhi', aliases: ['Slave dynasty', 'Mamluk dynasty'] },
@@ -278,6 +316,10 @@ export const HISTORY_AUDIT = {
   states: {
     // December 2026 test report: modern countries that were wrong (the Ottoman
     // Empire under Greece) or missing (Ancient Egypt, Sparta) for well-known states.
+    'Danish colonial empire': { ccs: 'DK', conts: 'EU', aliases: ['Danish Empire'] }, Francia: { ccs: 'FR DE', tags: 'empire' },
+    'al-Andalus': { ccs: 'ES PT', start: 711 }, 'Ancient Greece': { ccs: 'GR', start: -1200, end: -146 },
+    'French West Africa': { ccs: 'SN ML MR GN CI BF BJ NE' }, 'French Equatorial Africa': { ccs: 'CG GA CF TD' },
+    'Italian East Africa': { ccs: 'ET ER SO' }, 'Cossack Hetmanate': { ccs: 'UA' }, 'New Spain': { ccs: 'MX', dropAliases: ['Spanish America', 'Kingdom of Mexico'] },
     'Ottoman Empire': { ccs: 'TR' }, 'Mongol Empire': { ccs: 'MN' }, 'Abbasid Caliphate': { ccs: 'IQ' },
     'Umayyad Caliphate': { ccs: 'SY' }, 'Vandal Kingdom': { ccs: 'TN' }, Czechoslovakia: { ccs: 'CZ SK' },
     'Austria–Hungary': { ccs: 'AT HU' }, 'Holy Roman Empire': { ccs: 'DE AT CZ' },

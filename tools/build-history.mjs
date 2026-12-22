@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import { applyHistoryAudit } from './apply-history-audit.mjs';
-import { foldHistory } from './fold-countries.mjs';
+import { FOLD, foldHistory } from './fold-countries.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
@@ -32,6 +32,8 @@ const readData = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'
 const countries = readData('countries.json');
 const cities = { rows: rowsOf(readData('cities.json')) };
 const countryBy2 = new Map(countries.map((c) => [c.a2, c]));
+// Wikidata's codes for places counted with another country: folded at the end.
+for (const [from, to] of Object.entries(FOLD)) countryBy2.set(from, countryBy2.get(to));
 const countryBy3 = new Map(countries.map((c) => [c.a3, c]));
 const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));
 
@@ -417,7 +419,7 @@ const PLACE_IN = / in ((?:[A-Z][\p{L}'’.-]+)(?: (?:de |del |la |of )?[A-Z][\p{
 const CITY_CATHEDRAL = /^(?:(?:Cathedral|Basilica|Old Cathedral) of (.+)|(.+?) (?:Cathedral|Minster|Basilica))$/;
 function placeNames(n, ccs) {
   const out = [];
-  const isTown = (t) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(t)}`));
+  const isTown = (t) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${FOLD[cc] || cc}:${key(t)}`));
   const m0 = PLACE_IN.exec(n);
   const inPlace = m0 && (isTown(m0[1]) ? m0[1] : placeAfter([m0[0], n.slice(0, m0.index), m0[1]]));
   if (inPlace) out.push(inPlace);
@@ -469,14 +471,14 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     // Centre of Brugge" is Bruges, "Medina of Marrakech" Marrakesh.
     for (const n of [...short, ...typed]) {
       for (const cc of ccs) {
-        const town = cityLabels.get(`${cc}:${key(n)}`);
+        const town = cityLabels.get(`${FOLD[cc] || cc}:${key(n)}`);
         if (town) for (const t of town) if (t !== name && !typed.includes(t) && !short.includes(t)) typed.push(t);
       }
     }
     // A town people live in today, under its own name or a listing of its old
     // centre ("Historic Centre of Florence"). Not "Maya Ruins of Tulum".
     const ruins = /\b(?:Ruins?|Archaeological|Ancient|Necropolis|Temple|Amphitheatre|Pyramids?)\b/i.test(name);
-    const living = [name, ...(ruins ? [] : short)].some((n) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${cc}:${key(n)}`)));
+    const living = [name, ...(ruins ? [] : short)].some((n) => (ccs.length ? ccs : ['*']).some((cc) => bigCity.has(`${FOLD[cc] || cc}:${key(n)}`)));
     const desc = r.desc || '';
     const tags = new Set([...given, ...String(fix.tags || '').split(' ').filter(Boolean)]);
     if (ANCIENT_TEXT.test(desc) && !NOT_ANCIENT_TEXT.test(desc)) tags.add('ancient');
@@ -547,7 +549,8 @@ for (const row of cities.rows) {
     cityKeys.get(k).push(row);
   }
 }
-const findCity = (name, cc) => {
+const findCity = (name, from) => {
+  const cc = FOLD[from] || from;
   const rows = cityKeys.get(`${cc}:${key(name)}`) || cityKeys.get(`${cc}:${key(name.replace(/^St\.? /, 'Saint '))}`);
   return rows ? rows.slice().sort((a, b) => b[4] - a[4])[0] : null;
 };

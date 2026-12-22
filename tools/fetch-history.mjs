@@ -7,6 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { HERITAGE_LANDMARKS } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_STATES } from './history-extras.mjs';
@@ -174,12 +175,13 @@ SELECT DISTINCT ?p ?role WHERE {
 }`));
 // Famous people the lists above miss (Julius Caesar, astronauts), by English
 // Wikipedia title.
-const byTitle = (name, titles) => fetchTo(name, `
+const listId = (titles) => crypto.createHash('sha1').update(titles.join('|')).digest('hex').slice(0, 6); // another list, another file
+const byTitle = (name, titles) => fetchTo(`${name}-${listId(titles)}`, `
 SELECT ?s ?title WHERE {
   VALUES ?title { ${titles.map((t) => `"${t.replace(/"/g, '\\"')}"@en`).join(' ')} }
   ?a schema:about ?s ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
 }`);
-const peopleExtra = byTitle(`people-extra-${Object.keys(EXTRA_PEOPLE).length}`, Object.keys(EXTRA_PEOPLE));
+const peopleExtra = byTitle('people-extra', Object.keys(EXTRA_PEOPLE));
 for (const r of peopleExtra) for (const role of EXTRA_PEOPLE[r.title].split(' ')) roleRows.push({ p: r.s, role });
 fillMissing('people', roleRows.map((r) => r.p), personDetails, CHUNK);
 
@@ -216,7 +218,7 @@ const STATE_CHUNK = 150;
 for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
   stateDetails(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, stateIds.slice(i, i + STATE_CHUNK));
 }
-const statesExtra = byTitle(`states-extra-${Object.keys(EXTRA_STATES).length}`, Object.keys(EXTRA_STATES));
+const statesExtra = byTitle('states-extra', Object.keys(EXTRA_STATES));
 fillMissing('states', [...stateIds, ...statesExtra.map((r) => r.s)], stateDetails, STATE_CHUNK);
 // States on Cliopatria's maps that the lists above miss (the Hittites, the
 // Etruscans). tools/cliopatria.mjs writes cliopatria.json into this folder;
@@ -299,7 +301,7 @@ for (let i = 0; i < extraHeritage.length; i += CHUNK) {
 }
 fillMissing('heritagex', extraHeritage, placeDetails, CHUNK);
 // Famous places the lists above miss (the Lighthouse of Alexandria), by title.
-const sitesExtra = byTitle(`sites-extra-${Object.keys(EXTRA_SITES).length}`, Object.keys(EXTRA_SITES));
+const sitesExtra = byTitle('sites-extra', Object.keys(EXTRA_SITES));
 fillMissing('sitesx', sitesExtra.map((r) => r.s), placeDetails, CHUNK);
 // When each place was built or founded: anything from before 500 AD is ancient,
 // whatever its one-line description says (the Aqueduct of Segovia).

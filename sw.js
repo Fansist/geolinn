@@ -97,12 +97,13 @@ async function keepAll(files, build) {
   const page = await fetch(PAGE, { cache: 'no-cache' });
   if (!page.ok || !(await page.clone().text()).includes(`name="build" content="${build}"`)) return false;
   await cache.put(PAGE, page);
-  // Small places and flags are kept one by one as they are met: those of this version stay.
+  // Kept one by one as they are met: this version's small places and flags, and the fonts.
   const versions = new Set(files.map((f) => new URL(f).searchParams.get('v')));
   const wanted = new Set([PAGE, ...files]);
   for (const { url } of await cache.keys()) {
-    const { searchParams } = new URL(url);
-    if (!wanted.has(url) && !(searchParams.has('part') && versions.has(searchParams.get('v')))) await cache.delete(url);
+    const { searchParams, hostname } = new URL(url);
+    const met = hostname === 'fonts.gstatic.com' || (searchParams.has('part') && versions.has(searchParams.get('v')));
+    if (!wanted.has(url) && !met) await cache.delete(url);
   }
   return true;
 }
