@@ -22,7 +22,7 @@ import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
 import { loadWorld, worldReady, loadShapes, shapesReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
-import { project } from './geo.js';
+import { project, viewBox } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
 import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t, isRtl } from './i18n.js';
 
@@ -32,7 +32,7 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '38';
+const DATA_VERSION = '39';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -2004,24 +2004,9 @@ function mapPlaces() {
   const world = worldData();
   mapPlaceList = [...atlas.countryBy2.values()]
     .filter((e) => e.kind === 'country' || (e.kind === 'territory' && world.countries[e.a2]))
-    .map((e) => ({ a2: e.a2, name: shown(e), en: e.name, lon: e.lon, lat: e.lat }))
+    .map((e) => ({ a2: e.a2, name: shown(e), en: e.name, lon: e.lon, lat: e.lat, island: !e.borders?.length }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
   return mapPlaceList;
-}
-
-/** Open a continent's prompt on that continent (countries only in it, ignoring far-flung islands). */
-function mapStartBox(p) {
-  const cont = p.rule.where?.continent;
-  if (!cont) return null;
-  const world = worldData();
-  let b = null;
-  for (const e of atlas.countryBy2.values()) {
-    if (e.kind !== 'country' || e.conts?.length !== 1 || e.conts[0] !== cont) continue;
-    const x = world.boxes[e.a2];
-    if (!x || x[2] - x[0] > 300) continue;
-    b = b ? [Math.min(b[0], x[0]), Math.min(b[1], x[1]), Math.max(b[2], x[2]), Math.max(b[3], x[3])] : [...x];
-  }
-  return b;
 }
 
 function mapRoundHtml() {
@@ -2050,7 +2035,7 @@ function mountMap(p) {
   const top = frame.getBoundingClientRect().top + window.scrollY;
   frame.style.height = `${Math.round(Math.min(480, Math.max(260, window.innerHeight - top - 12)))}px`;
   const host = $('#tm-host');
-  tapCtl = tapMap(host, { world: worldData(), places: mapPlaces(), project, start: mapStartBox(p), onPick: mapPicked });
+  tapCtl = tapMap(host, { world: worldData(), places: mapPlaces(), project, start: p.view ? viewBox(p.view) : null, onPick: mapPicked });
   // A reloaded round shows the countries already tried.
   for (const g of game.guesses) {
     const c = mapPlaces().find((x) => key(x.name) === key(g));

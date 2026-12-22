@@ -58,7 +58,7 @@
   --hist: #e0a27e;
   --hist-deep: #f2bb98;
   --hist-tint: #3a2a24;
-  --contour: rgba(140, 190, 180, 0.07);
+  --contour: rgba(140, 190, 180, 0.1);
   --t0: #8d8577;
   --t1: #e98f3e;
   --t2: #e2bd3a;
@@ -90,7 +90,7 @@
     --accent: #e0774f;
     --accent-deep: #f08c64;
     --gold: #e0b452;
-    --contour: rgba(140, 190, 180, 0.07);
+    --contour: rgba(140, 190, 180, 0.1);
     --t0: #8d8577;
     --t1: #e98f3e;
     --t2: #e2bd3a;
@@ -126,34 +126,21 @@ body {
   line-height: 1.5;
   color: var(--ink);
   background-color: var(--paper);
-  /* Contour lines, like a topographic map. */
-  background-image:
-    radial-gradient(ellipse at 15% -10%, rgba(255, 255, 255, 0.35), transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520' viewBox='0 0 520 520'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.2'%3E%3Cpath d='M-20 120c60-40 120-60 190-30s110 70 190 40 120-90 180-60'/%3E%3Cpath d='M-20 150c70-35 130-45 190-15s120 80 200 45 110-80 170-55'/%3E%3Cpath d='M-20 185c75-25 135-30 195 0s125 85 205 48 105-70 160-48'/%3E%3Cpath d='M140 300c25-45 85-60 125-35s40 85-5 105-100 15-120-20-10-30 0-50z'/%3E%3Cpath d='M165 302c18-30 62-40 90-22s28 58-5 72-70 10-84-14-8-20-1-36z'/%3E%3Cpath d='M190 305c10-17 35-22 52-12s16 33-3 41-40 6-48-8-5-12-1-21z'/%3E%3Cpath d='M-20 420c80 20 150 40 220 10s150-60 230-30 80 40 110 30'/%3E%3Cpath d='M-20 455c85 18 155 30 225 2s150-50 225-22 85 35 110 28'/%3E%3Cpath d='M380 250c30-20 80-15 100 15s0 70-40 70-75-25-75-50 5-25 15-35z'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: auto, 520px 520px;
+  background-image: radial-gradient(ellipse at 15% -10%, rgba(255, 255, 255, 0.35), transparent 55%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
+/* Contour lines, like a topographic map (tools/build-contours.mjs). */
 body::before {
-  /* Tint the contour lines without touching the paper colour. */
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: var(--paper);
-  opacity: 0.86;
+  background: var(--contour);
+  -webkit-mask: url('contours.svg') center top / 760px;
+  mask: url('contours.svg') center top / 760px;
   z-index: -1;
-}
-
-:root[data-theme='dark'] body::before {
-  opacity: 0.93;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) body::before {
-    opacity: 0.93;
-  }
 }
 
 body {

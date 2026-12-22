@@ -34,7 +34,7 @@
         root.classList.add('i18n-wait');
         setTimeout(() => root.classList.remove('i18n-wait'), 4000);
         for (const f of ['', '-prompts', '-names-countries', '-names-states']) {
-          const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: `lang/${code}${f}.json?v=38` });
+          const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: `lang/${code}${f}.json?v=39` });
           document.head.append(link);
         }
       }
@@ -88,10 +88,10 @@
   <link rel="modulepreload" href="js/challenge.js">
   <link rel="modulepreload" href="js/streaks.js">
   <link rel="modulepreload" href="js/ranks.js">
-  <link rel="preload" as="fetch" crossorigin href="data/countries.json?v=38">
-  <link rel="preload" as="fetch" crossorigin href="data/states.json?v=38">
-  <link rel="preload" as="fetch" crossorigin href="data/prompts.json?v=38">
-  <link rel="preload" as="fetch" crossorigin href="data/outlines.json?v=38">
+  <link rel="preload" as="fetch" crossorigin href="data/countries.json?v=39">
+  <link rel="preload" as="fetch" crossorigin href="data/states.json?v=39">
+  <link rel="preload" as="fetch" crossorigin href="data/prompts.json?v=39">
+  <link rel="preload" as="fetch" crossorigin href="data/outlines.json?v=39">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>

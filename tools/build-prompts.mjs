@@ -17,6 +17,7 @@ import path from 'node:path';
 import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM, PICTURE_FROM } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
+import { viewFor } from '../js/geo.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
 import { GROUPS, REALMS, MONARCHIES, INDEPENDENCE, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
 
@@ -1016,6 +1017,12 @@ for (const p of kept) {
   const flat = beingPlayed.has(p.id) ? was : flatFor(answerGroups(atlas, compileRule(p.rule)));
   if (flat) p.rule.flat = flat;
   flattened += flat ? 1 : 0;
+}
+
+// Map questions open on the part of the world that holds their answers.
+for (const p of kept) {
+  if (p.cat !== 'map') continue;
+  p.view = viewFor([...answerGroups(atlas, compileRule(p.rule)).values()].map((g) => g.e));
 }
 
 // X marks the spot: one buried treasure per prompt, picked from the estimate.

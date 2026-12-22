@@ -2,6 +2,7 @@
 // Checks the engine against real data: matching, rarity scores, daily picks.
 //   node tools/test-core.mjs [--show]
 
+import { VIEWS, viewBox } from '../js/geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, strengths } from '../js/passport.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1666,6 +1667,21 @@ if (hasHistory && hasEvents) {
   assert.ok(compileRule(border.rule).test(atlas.countryBy2.get('GE')), 'Georgia borders Armenia');
   assert.ok(!compileRule(border.rule).test(atlas.countryBy2.get('RU')), 'Russia does not border Armenia');
   console.log(`map prompts: ${maps.length}, one in each daily from day ${MAP_FROM}`);
+}
+
+// Map questions open on a view that shows most of their answers.
+{
+  console.log('map views');
+  const maps = prompts.filter((p) => p.cat === 'map' && !p.retired);
+  const world = maps.filter((p) => !p.view);
+  assert.ok(maps.length > 200 && world.length < maps.length * 0.12, `${world.length} of ${maps.length} map questions open on the whole world`);
+  for (const p of maps) if (p.view) assert.ok(VIEWS[p.view], `${p.id}: no view ${p.view}`);
+  const view = (id) => prompts.find((p) => p.id === id)?.view;
+  assert.deepEqual(['m-c-cont-EU', 'm-c-cont-OC', 'm-c-border-AFG', 'm-c-eu'].map(view), ['EU', 'OC', 'AS', 'EU']);
+  for (const v of Object.keys(VIEWS)) {
+    const [x0, y0, x1, y1] = viewBox(v);
+    assert.ok(x0 >= -1 && x1 <= 1001 && x1 - x0 > 60 && y1 > y0, `${v}: a box on the map`);
+  }
 }
 
 // The Outline daily's hints: how far the right country is, and which way.

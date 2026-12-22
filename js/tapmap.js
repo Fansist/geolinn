@@ -13,15 +13,21 @@ const MARK_R = 4.5; // px, a marker's ring
 const MARK_ON = 11; // px from a marker's centre that counts as tapping it
 const COMFY = 12; // px: a country at least this wide and tall is picked by tapping it
 const SMALL = 3; // map units: outlines smaller than this get a marker too
+const SMALL_ISLAND = 8; // ... and islands smaller than this, alone in the sea (Fiji)
 const OUTLINE_OK = 10; // px: once a small country's outline is this big, its marker goes
 const NORTH = 84; // latitudes shown when zoomed right out
 const SOUTH = -58;
+const BAR = 64; // px at the bottom covered by the bar with the Dig here button
+// The whole world is too small to tap on a phone's tall map: there it opens on
+// this many map units (Brazil to India), with the rest a drag away.
+const PHONE_W = 450;
+const PHONE_LON = 20;
 
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * `world` is data/world.json, `places` the countries (and drawn territories)
- * that can be picked: [{ a2, name, lon, lat }]. `project` is the map
+ * that can be picked: [{ a2, name, lon, lat, island }]. `project` is the map
  * projection. `start` is an optional [x0, y0, x1, y1] box to open on.
  * `onPick(a2)` is called when a country is picked. Returns a controller.
  */
@@ -47,7 +53,7 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
   const marks = [];
   for (const p of places) {
     const b = world.boxes[p.a2];
-    if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= SMALL) continue;
+    if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= (p.island ? SMALL_ISLAND : SMALL)) continue;
     const [x, y] = world.centers[p.a2] || project(p.lon, p.lat);
     marks.push({ a2: p.a2, x, y, size: b ? Math.min(b[2] - b[0], b[3] - b[1]) : 0 });
     if (!boxOf.has(p.a2)) boxOf.set(p.a2, [x - 0.4, y - 0.4, x + 0.4, y + 0.4]);
@@ -84,10 +90,11 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
     const w = Math.min(Math.max(v.w, minW), W);
     const h = w * aspect();
     const x = Math.min(Math.max(v.x, -w * 0.25), W - w * 0.75);
-    // Up and down: keep the land in view; if the box is taller than the map, centre it.
+    // Up and down: keep the land in view, above the bar; if there's more room than map, centre it.
+    const seen = h - BAR * (w / size.w);
     let y;
-    if (h >= bottom - top) y = (top + bottom) / 2 - h / 2;
-    else y = Math.min(Math.max(v.y, top), bottom - h);
+    if (seen >= bottom - top) y = (top + bottom) / 2 - seen / 2;
+    else y = Math.min(Math.max(v.y, top), bottom - seen);
     return { x, y, w };
   }
 
@@ -126,8 +133,9 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
   function fitBox(b, pad = 0.3) {
     const bw = Math.max(b[2] - b[0], 8);
     const bh = Math.max(b[3] - b[1], 8);
-    const w = Math.max(bw * (1 + pad * 2), (bh * (1 + pad * 2)) / aspect());
-    view = { x: (b[0] + b[2]) / 2 - w / 2, y: (b[1] + b[3]) / 2 - (w * aspect()) / 2, w };
+    const seen = Math.max(size.h - BAR, size.h / 2) / size.w; // the part above the bar
+    const w = Math.max(bw * (1 + pad * 2), (bh * (1 + pad * 2)) / seen);
+    view = { x: (b[0] + b[2]) / 2 - w / 2, y: (b[1] + b[3]) / 2 - (w * seen) / 2, w };
     apply();
   }
 
@@ -147,8 +155,9 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
     if (!opened) {
       // The first time the map has a size: open on the starting box, or the world.
       opened = true;
-      if (start) return fitBox(start, 0.08);
-      return showAll();
+      if (start) return fitBox(start, 0.03);
+      if (aspect() <= 1) return showAll();
+      view = { x: project(PHONE_LON, 0)[0] - PHONE_W / 2, y: top, w: PHONE_W };
     }
     apply();
   }
@@ -190,14 +199,19 @@ export function tapMap(host, { world, places, project, start = null, onPick = ()
       .sort((a, b) => a.d - b.d);
     const zoomable = view.w > minW + 1e-6;
     const zoom = () => zoomAt(px, py, 2.5);
-    // 1. Right on a marker's ring, with no other ring close: that one.
-    const ring = near.filter((o) => o.d <= MARK_R + 3);
-    if (ring.length === 1 && (near.length === 1 || near[1].d > MARK_ON * 1.5 || !zoomable)) return pick(ring[0].a2);
-    if (ring.length > 1) return zoomable ? zoom() : pick(ring[0].a2);
-    // 2. A country big enough on screen to be sure of, with no other marker close by.
     const under = outlineAt(cx, cy);
     const b = under && boxOf.get(under);
     const big = !!b && Math.min(b[2] - b[0], b[3] - b[1]) / k() >= COMFY;
+    // 1. Right on a marker's ring, with no other ring close: that one. A ring
+    // over a country hardly bigger than itself (Liechtenstein's, on Switzerland)
+    // could mean either: a closer look settles it.
+    const ring = near.filter((o) => o.d <= MARK_R + 3);
+    if (ring.length === 1 && (near.length === 1 || near[1].d > MARK_ON * 1.5 || !zoomable)) {
+      if (!under || under === ring[0].a2 || big || !zoomable) return pick(ring[0].a2);
+      return zoom();
+    }
+    if (ring.length > 1) return zoomable ? zoom() : pick(ring[0].a2);
+    // 2. A country big enough on screen to be sure of, with no other marker close by.
     const others = near.filter((o) => o.a2 !== under && o.d <= MARK_ON);
     if (under && big && !others.length) return pick(under);
     // 3. Open sea beside a single marker.
