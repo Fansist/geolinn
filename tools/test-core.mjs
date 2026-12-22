@@ -12,6 +12,8 @@ import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
 import { streakState } from '../js/streaks.js';
+import { LOOKS, SPRITES, lookAt } from '../js/landscape.js';
+import { REGIONS } from '../js/tiers.js';
 import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
 import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
@@ -960,6 +962,16 @@ if (hasHistory && hasEvents) {
   // A namesake without a name of its own borrows one of the same length, not "Toledo City".
   const toledoOH = atlasIn('de').entities.find((e) => e.kind === 'city' && e.name === 'Toledo' && e.admin1 === 'OH');
   assert.ok(!/city/i.test(toledoOH.local || ''), `Toledo, Ohio shown as ${toledoOH.local}`);
+}
+
+// The walk: every region of the day has its own scenery, and every piece of it is drawn.
+{
+  console.log('walk scenery');
+  assert(LOOKS.length === REGIONS.length, `one look per region (${LOOKS.length} of ${REGIONS.length})`);
+  const missing = LOOKS.flatMap((l) => [...l.midList, ...l.nearList, ...l.side]).filter((name) => !SPRITES[name]);
+  assert(!missing.length, `every sprite is drawn ${missing.join(' ')}`);
+  assert(REGIONS.every((r, i) => lookAt(r.km + 250).main === i), 'each region shows its own look');
+  assert(REGIONS.every((r) => /^#[0-9a-f]{6}$/.test(lookAt(r.km).sky0)), 'colours blend at each border');
 }
 
 // Data fixes from the accuracy audit.

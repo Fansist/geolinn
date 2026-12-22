@@ -1,6 +1,6 @@
-// Geolinn's drawings: tier icons, the hiker, map scenery and the landing
-// pieces (flag, dragon, treasure chest). Everything is inline SVG so it scales,
-// themes with CSS custom properties and needs no image files.
+// Geolinn's drawings: tier icons and small map scenery. Everything is inline SVG
+// so it scales, themes with CSS custom properties and needs no image files. The
+// walk itself is drawn on a canvas, in hiker.js, landscape.js and journey.js.
 //
 // Icons draw their outlines in `--icon-line` (falls back to the text colour)
 // and their main fill in `currentColor`, so `color: var(--c)` tints them.
@@ -99,16 +99,6 @@ export const HIKER = svg('0 0 40 56', `
     <circle cx="26" cy="29.4" r="1.8" class="h-skin"/>
   </g>`, 'hiker');
 
-// ---------------------------------------------------------------- the flag
-/** A pennant on a pole, planted where the hiker stops. Tinted by --c. */
-export function flag(tierId) {
-  return `<div class="j-flag" data-tier="${tierId}">${svg('0 0 34 52', `
-    <path d="M5 51V3" class="f-pole"/>
-    <circle cx="5" cy="3" r="2" class="f-knob"/>
-    <path d="M6 5h24l-5.5 8 5.5 8H6z" class="f-cloth"/>
-    <ellipse cx="5" cy="51" rx="4.5" ry="1.4" class="f-hole"/>`)}<span class="f-icon">${tierIcon(tierId)}</span></div>`;
-}
-
 // ------------------------------------------------------------ map scenery
 // 40 x 40 sprites drawn with a little shading. Ground sits at y = 36.
 const SHADOW = '<ellipse cx="20" cy="36.5" rx="13" ry="2.6" class="s-shadow"/>';
@@ -168,68 +158,3 @@ export const SCENERY = {
     <path d="m20 8 2.6 11.4L34 22l-11.4 2.6L20 36l-2.6-11.4L6 22l11.4-2.6z" fill="#e9d6a0" stroke="#8a6b3a" stroke-width="1.1" stroke-linejoin="round"/>
     <path d="m20 8 2.6 11.4L20 22zm14 14-11.4 2.6L20 22zM20 36l-2.6-11.4L20 22zM6 22l11.4-2.6L20 22z" fill="#c9a85a"/>`,
 };
-export const sceneryIcon = (type) => svg('0 0 40 40', SCENERY[type] || SCENERY.tree, 'deco');
-
-// ------------------------------------------------------------------ dragon
-// 120 x 72, flying to the right. The wings flap in CSS.
-export const DRAGON = svg('0 0 120 72', `
-  <g class="d-wing d-wing-back">
-    <path d="M52 30C46 14 34 5 20 4c6 5 8 10 8 15-5-3-11-3-16-1 6 3 9 7 10 12-4-1-8 0-11 2 7 1 13 4 18 9z"/>
-  </g>
-  <path class="d-body" d="M6 47C20 54 34 54 46 47c10-6 20-7 30-5 8 2 14-2 20-9l5 4c-5 9-13 15-23 15-10 0-18-2-26 2-12 6-30 6-46-7z"/>
-  <path class="d-belly" d="M14 51c12 5 24 4 34-1 10-4 20-4 30-2"/>
-  <path class="d-head" d="M96 33c3-6 9-9 15-8 3 0 5 2 6 4l-5 2 4 3-6 1c-3 3-8 4-12 3z"/>
-  <path class="d-horn" d="M104 26l-2-7 5 5M109 25l1-7 2 7"/>
-  <circle class="d-eye" cx="108.5" cy="29.5" r="1.3"/>
-  <path class="d-spines" d="M36 48l2-5 2 4M48 43l2-5 2 4M60 40l2-5 2 5M72 41l2-5 2 4M84 40l2-5 2 3"/>
-  <path class="d-tail" d="M6 47 0 43l3 7-4 2h8"/>
-  <path class="d-leg" d="M56 53l-2 7 3-1M74 51l-1 8 3-2"/>
-  <g class="d-wing d-wing-front">
-    <path d="M66 36C64 18 72 6 84 2c-3 6-3 11-1 15 3-5 9-8 15-8-5 4-7 9-7 14 4-2 9-2 13 0-7 2-12 6-15 12z"/>
-    <path class="d-rib" d="M72 34 82 6M76 34l18-24M80 35l20-12"/>
-  </g>`, 'dragon');
-
-// ----------------------------------------------------------- treasure chest
-// 64 x 56. The lid opens in CSS.
-export const CHEST = svg('0 0 64 56', `
-  <ellipse cx="32" cy="52.5" rx="24" ry="3" class="c-shadow"/>
-  <g class="c-glow"><path d="M32 30 14 4M32 30l18-26M32 30V0M32 30 4 16M32 30l28-14"/></g>
-  <path d="M8 28h48v20a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z" class="c-wood"/>
-  <path d="M8 34h48" class="c-plank"/><path d="M8 41h48" class="c-plank"/>
-  <path d="M14 28v24M50 28v24" class="c-band"/>
-  <rect x="28" y="30" width="8" height="9" rx="1.5" class="c-lock"/>
-  <circle cx="32" cy="34" r="1.3" class="c-keyhole"/>
-  <g class="c-lid">
-    <path d="M8 28v-6c0-8 10.7-13 24-13s24 5 24 13v6z" class="c-wood"/>
-    <path d="M14 28v-9.5M50 28v-9.5" class="c-band"/>
-    <path d="M9 21.5c3-6 12-9.5 23-9.5s20 3.5 23 9.5" class="c-plank"/>
-  </g>
-  <g class="c-coins">
-    <circle cx="22" cy="27" r="3.2"/><circle cx="29" cy="25.5" r="3.4"/><circle cx="36" cy="26.5" r="3.2"/><circle cx="42.5" cy="27.4" r="3"/>
-  </g>`, 'chest');
-
-/** The X dug into the ground where the treasure was. */
-export const DIG_X = svg('0 0 60 40', `
-  <ellipse cx="30" cy="22" rx="26" ry="11" class="x-dirt"/>
-  <path d="M15 12l30 20M45 12 15 32" class="x-mark"/>`, 'dig-x');
-
-// ------------------------------------------------------------------- boat
-// 64 x 26, drawn under the hiker at sea. The hull hides the hiker's legs.
-export const BOAT = svg('0 0 64 26', `
-  <path d="M2 21c4-1.6 8-1.6 12 0s8 1.6 12 0 8-1.6 12 0 8 1.6 12 0 8-1.6 12 0" class="b-wave"/>
-  <path d="M4 6h56l-7 13.5H11z" class="b-hull"/>
-  <path d="M4 6h56" class="b-rim"/>
-  <path d="M8 11.5h48" class="b-stripe"/>
-  <path d="M50 2 61 17" class="b-oar"/>`, 'boat');
-
-// --------------------------------------------------------------- tourist
-// 18 x 30, a small figure holding up a camera. Tinted by --shirt.
-export const TOURIST = svg('0 0 18 30', `
-  <ellipse cx="9" cy="28.6" rx="5.5" ry="1.2" class="t-shadow"/>
-  <path d="M6.6 28V20M11.4 28V20" class="t-leg"/>
-  <path d="M5 13.4c0-1.6 1.4-2.8 4-2.8s4 1.2 4 2.8v7H5z" class="t-shirt"/>
-  <circle cx="9" cy="6.8" r="3.3" class="t-skin"/>
-  <path d="M5.4 5.4c.4-2 1.8-3 3.6-3s3.2 1 3.6 3z" class="t-cap"/>
-  <rect x="10.2" y="8.6" width="6.4" height="4.4" rx="1" class="t-cam"/>
-  <circle cx="13.4" cy="10.8" r="1.2" class="t-lens"/>
-  <path d="M12 13.4 13 13" class="t-arm"/>`, 'tourist');

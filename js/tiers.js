@@ -87,16 +87,16 @@ export function tierOfResult(r) {
 
 /** Regions of the day's expedition, by kilometres travelled so far. */
 export const REGIONS = [
-  { km: 0, name: 'Your doorstep', ground: '#efe2c4', deco: ['house', 'house', 'tree'] },
-  { km: 500, name: 'The outskirts', ground: '#e8e0b4', deco: ['house', 'tree', 'field'] },
-  { km: 1200, name: 'Open country', ground: '#d9e2b0', deco: ['tree', 'hill', 'field'] },
-  { km: 2000, name: 'The frontier', ground: '#e6d3a0', deco: ['hill', 'cactus', 'rock'] },
-  { km: 3000, name: 'The wilds', ground: '#c3d6a6', deco: ['pine', 'pine', 'hill'] },
-  { km: 4000, name: 'The far reaches', ground: '#c9d4d2', deco: ['peak', 'pine', 'rock'] },
-  { km: 5000, name: 'The back of beyond', ground: '#e4ecee', deco: ['peak', 'snow', 'peak'] },
-  { km: 6000, name: 'Off the map', sea: true, ground: '#cfdbe4', deco: ['wave', 'wave', 'serpent'] },
-  { km: 7000, name: 'The edge of the world', sea: true, ground: '#efe6d2', deco: ['wave', 'serpent', 'star'] },
-  { km: 8000, name: 'Treasure waters', sea: true, ground: '#f1e3b8', deco: ['wave', 'star', 'star'] },
+  { km: 0, name: 'Your doorstep', ground: '#efe2c4' },
+  { km: 500, name: 'The outskirts', ground: '#e8e0b4' },
+  { km: 1200, name: 'Open country', ground: '#d9e2b0' },
+  { km: 2000, name: 'The frontier', ground: '#e6d3a0' },
+  { km: 3000, name: 'The wilds', ground: '#c3d6a6' },
+  { km: 4000, name: 'The far reaches', ground: '#c9d4d2' },
+  { km: 5000, name: 'The back of beyond', ground: '#e4ecee' },
+  { km: 6000, name: 'Off the map', sea: true, ground: '#cfdbe4' },
+  { km: 7000, name: 'The edge of the world', sea: true, ground: '#efe6d2' },
+  { km: 8000, name: 'Treasure waters', sea: true, ground: '#f1e3b8' },
 ];
 
 export function regionAt(km) {

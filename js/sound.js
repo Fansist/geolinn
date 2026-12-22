@@ -98,6 +98,11 @@ export const sfx = {
   step(i) {
     noise({ dur: 0.04, vol: 0.06, freq: 500 + (i % 2) * 140, q: 1.4 });
   },
+  dig() {
+    noise({ dur: 0.13, vol: 0.45, freq: 160, q: 0.8, type: 'lowpass' });
+    noise({ at: 0.09, dur: 0.12, vol: 0.12, freq: 900, q: 0.6 });
+    vibrate(30);
+  },
   signpost(i) {
     const f = LADDER[Math.min(i, LADDER.length - 1)];
     tone(f, { dur: 0.22, vol: 0.22 });
@@ -154,13 +159,12 @@ export const sfx = {
         vibrate([60, 50, 60, 50, 160]);
         break;
       case 'gem':
-        // Three spade thuds, a creaking lid, then coins and a golden chord.
-        [0, 0.2, 0.4].forEach((at) => noise({ at, dur: 0.12, vol: 0.45, freq: 160, q: 0.8, type: 'lowpass' }));
-        tone(140, { at: 0.62, dur: 0.38, type: 'sawtooth', vol: 0.05, slide: 1.9 });
-        for (let i = 0; i < 10; i++) tone(2093 + (i % 4) * 330, { at: 0.95 + i * 0.045, dur: 0.12, type: 'sine', vol: 0.05 });
-        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, { at: 0.95 + i * 0.07, dur: 0.6, vol: 0.14 }));
-        [261.63, 523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, { at: 1.35, dur: 1.8, vol: 0.1, attack: 0.04 }));
-        vibrate([30, 170, 30, 170, 30, 200, 200]);
+        // The chest is up: a creaking lid, then coins and a golden chord.
+        tone(140, { at: 0.08, dur: 0.38, type: 'sawtooth', vol: 0.05, slide: 1.9 });
+        for (let i = 0; i < 10; i++) tone(2093 + (i % 4) * 330, { at: 0.45 + i * 0.045, dur: 0.12, type: 'sine', vol: 0.05 });
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, { at: 0.45 + i * 0.07, dur: 0.6, vol: 0.14 }));
+        [261.63, 523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, { at: 0.85, dur: 1.8, vol: 0.1, attack: 0.04 }));
+        vibrate([30, 400, 200]);
         break;
       default:
     }

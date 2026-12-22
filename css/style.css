@@ -1787,389 +1787,98 @@ dialog::backdrop {
   cursor: default;
 }
 
-.j-world {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  will-change: transform;
-}
-
-.j-world::before,
-.j-world::after {
-  content: '';
+/* The walk itself is drawn on a canvas by js/journey.js. */
+.j-canvas {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-}
-
-/* Dims the ground in dark mode. Everything drawn on the map sits above it. */
-.j-world::before {
-  z-index: 0;
-  background: var(--map-shade);
-}
-
-/* Paper grain and a faint graticule. */
-.j-world::after {
-  z-index: 0;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .27 0 0 0 0 .13 0 0 0 .3 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),
-    linear-gradient(color-mix(in srgb, var(--map-ink) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--map-ink) 6%, transparent) 1px, transparent 1px);
-  background-size: 180px 180px, 88px 88px, 88px 88px;
-}
-
-.j-hills,
-.j-trail {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-  filter: var(--map-dim, none);
-}
-
-.j-hills { z-index: 1; }
-.j-trail { z-index: 2; }
-
-.j-hills path {
-  fill: none;
-  stroke: rgba(110, 84, 44, 0.26);
-  stroke-width: 1.2;
-}
-
-.j-hills path:nth-child(3n) {
-  fill: rgba(110, 84, 44, 0.06);
-}
-
-.j-trail polyline {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.j-trail .edge {
-  stroke: rgba(122, 92, 52, 0.32);
-  stroke-width: 14;
-}
-
-.j-trail .bed {
-  stroke: #ecdcb1;
-  stroke-width: 10;
-}
-
-.j-trail .sea-route {
-  stroke: rgba(29, 106, 114, 0.6);
-  stroke-width: 2.6;
-  stroke-dasharray: 2 9;
-}
-
-/* Footprints, left and right, left behind as the hiker walks. */
-.j-trail .fp {
-  stroke: rgba(96, 70, 38, 0.6);
-  stroke-width: 3.2;
-  stroke-dasharray: 3 11;
-}
-
-.j-trail .fp-r {
-  stroke-dashoffset: -7;
-}
-
-.deco-wrap {
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-  filter: var(--map-dim, none);
-}
-
-.deco-wrap .deco {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  object-fit: cover; /* turning the phone crops the scene, never stretches it */
 }
 
-.deco-wrap.flip .deco {
-  transform: scaleX(-1);
-}
-
-.s-shadow {
-  fill: rgba(60, 40, 10, 0.16);
-}
-
-.j-region {
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  border-top: 1.5px dashed color-mix(in srgb, var(--map-ink) 32%, transparent);
-}
-
-.j-region span {
-  position: absolute;
-  left: 8px;
-  bottom: 4px;
-  z-index: 4;
-  padding: 1px 7px;
-  border-radius: 4px;
-  background: rgba(251, 243, 226, 0.78);
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 0.8rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #5b4a35;
-}
-
-.j-landmark {
-  position: absolute;
-  left: 8px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 50%;
-  transform: translateY(-50%);
-  font-size: 0.66rem;
-  line-height: 1.25;
-  color: #5b4a35;
-}
-
-.j-landmark.right {
-  left: auto;
-  right: 8px;
-  flex-direction: row-reverse;
-  text-align: right;
-}
-
-.j-landmark span {
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: rgba(251, 243, 226, 0.78);
-}
-
-.j-landmark b {
-  font-weight: 800;
-}
-
-/* A little stone cairn marks each landmark distance. */
-.j-landmark .cairn {
-  flex: none;
-  width: 10px;
-  height: 12px;
-  background:
-    radial-gradient(ellipse 50% 30% at 50% 20%, #9d927f 95%, transparent 100%),
-    radial-gradient(ellipse 60% 30% at 50% 55%, #8a7f6b 95%, transparent 100%),
-    radial-gradient(ellipse 50% 22% at 50% 88%, #7a6f5c 95%, transparent 100%);
-}
-
-.j-start {
-  position: absolute;
-  z-index: 4;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border-radius: 50%;
-  background: #5b4a35;
-  border: 3px solid #fbf3e2;
-  box-shadow: 0 1px 3px rgba(40, 30, 10, 0.4);
-}
-
-.j-start span {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(251, 243, 226, 0.8);
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #5b4a35;
-  white-space: nowrap;
-}
-
-/* Signposts: a boundary line across the map, and a wooden sign on a post. */
-.sp {
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 5;
-  height: 0;
-}
-
-.sp::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -1px;
-  border-top: 2px dashed color-mix(in srgb, var(--c) 50%, transparent);
-  transition: border-color 0.2s;
-}
-
-.sp.passed::before {
-  border-top-style: solid;
-  border-top-color: color-mix(in srgb, var(--c) 80%, transparent);
-}
-
-.sp-sign {
-  position: absolute;
-  bottom: -2px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform-origin: 50% 100%;
-  filter: var(--map-dim, none) drop-shadow(0 3px 2px rgba(40, 26, 8, 0.35));
-}
-
-.sp-right .sp-sign { right: 8px; }
-.sp-left .sp-sign { left: 8px; }
-
-.sp-post {
-  order: 1;
-  width: 6px;
-  height: 13px;
-  border-radius: 0 0 2px 2px;
-  background: linear-gradient(90deg, #7b5434, #5a3a20);
-}
-
-.sp-board {
-  order: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px 3px 15px;
-  color: #fff3dc;
-  background:
-    repeating-linear-gradient(176deg, rgba(60, 34, 10, 0.1) 0 1px, transparent 1px 6px),
-    linear-gradient(180deg, #c08c58, #946238);
-  clip-path: polygon(11px 0, 100% 0, 100% 100%, 11px 100%, 0 50%);
-  border-radius: 0 4px 4px 0;
-  transition: filter 0.2s;
-}
-
-.sp-left .sp-board {
-  padding: 3px 15px 3px 9px;
-  clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%);
-  border-radius: 4px 0 0 4px;
-}
-
-.sp:not(.passed) .sp-board {
-  filter: saturate(0.6) brightness(0.92);
-}
-
-.sp-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fbf3e2;
-  box-shadow: inset 0 0 0 2px var(--c);
-  color: var(--c);
-  --icon-line: #3b2a18;
-}
-
-.sp-icon .ticon {
-  width: 15px;
-  height: 15px;
-}
-
-.sp-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-  text-shadow: 0 1px 0 rgba(50, 26, 6, 0.45);
-}
-
-.sp-text b {
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.sp-text small {
-  font-size: 0.58rem;
-  font-weight: 700;
-  opacity: 0.85;
-}
-
-.sp.passed .sp-sign {
-  animation: sp-swing 0.7s ease-out;
-}
-
-.sp.passed .sp-icon {
-  background: var(--c);
-  color: #fff;
-  --icon-line: #fff;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
-}
-
-.sp.reached .sp-sign {
-  animation: sp-reach 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-.sp.reached .sp-board {
-  box-shadow: inset 0 0 0 2px var(--c);
-}
-
-.sp.reached::before {
-  border-top-width: 3px;
-  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--c) 55%, transparent);
-}
-
-@keyframes sp-swing {
-  20% { transform: rotate(-9deg); }
-  45% { transform: rotate(6deg); }
-  70% { transform: rotate(-3deg); }
-}
-
-@keyframes sp-reach {
-  0% { transform: scale(0.85); }
-  50% { transform: scale(1.22); }
-  100% { transform: scale(1.12); }
-}
-
-/* The hiker. The traveller's origin is the point under the hiker's feet. */
-.traveller {
+/* The answer, held up on a pole from the hiker's pack. */
+.j-tag {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 8;
-  width: 0;
-  height: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: min(15em, calc(100% - 20px));
+  padding: 5px 14px 5px;
+  border-radius: 9px;
+  border: 2px solid #3b2a1c;
+  background: #fffaf0;
+  color: #2a2318;
+  box-shadow: 0 5px 12px -5px rgba(40, 30, 10, 0.5);
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.2;
+  transform: translate(-100%, -200%);
+  transform-origin: 50% 100%;
+  transition: border-color 0.3s, box-shadow 0.3s, opacity 0.25s;
+  pointer-events: none;
   will-change: transform;
 }
 
-.hiker-wrap {
-  position: absolute;
-  left: -20px;
-  top: -54px;
-  width: 40px;
-  height: 56px;
+.j-tag.away {
+  opacity: 0;
 }
 
-.hiker-flip {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.18s ease;
+.j-tag b {
+  max-width: 100%;
+  font-size: 0.95rem;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.hiker-flip svg.hiker {
+.j-tag small {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7a6a52;
+  font-variant-numeric: tabular-nums;
+}
+
+.journey.landed .j-tag {
+  border-color: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent), 0 5px 12px -5px rgba(40, 30, 10, 0.5);
+}
+
+/* How far that is, whenever the walk passes a distance worth knowing. */
+.j-fact {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform-origin: 50% 95%;
-  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
+  inset-inline: 8px 104px;
+  bottom: 8px;
+  z-index: 8;
+  display: flex;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s ease, transform 0.35s var(--ease);
+  pointer-events: none;
+}
+
+.j-fact.show {
+  opacity: 1;
+  transform: none;
+}
+
+.j-fact span {
+  padding: 3px 9px 4px;
+  border-radius: 9px;
+  background: rgba(251, 243, 226, 0.9);
+  color: #4a3b28;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.j-fact b {
+  font-weight: 800;
+  color: #2a2318;
 }
 
 .h-shadow { fill: rgba(60, 40, 10, 0.28); }
@@ -2188,366 +1897,6 @@ dialog::backdrop {
 .h-band { fill: none; stroke: #8a5a2b; stroke-width: 1.5; }
 .h-eye { fill: #2a1c10; }
 .h-stick { fill: none; stroke: #8a6338; stroke-width: 1.9; stroke-linecap: round; }
-
-.boat {
-  position: absolute;
-  left: -12px;
-  top: 31px;
-  z-index: 1;
-  width: 64px;
-  height: 26px;
-  display: none;
-  overflow: visible;
-}
-
-.b-wave { fill: none; stroke: #2f6f86; stroke-width: 1.6; stroke-linecap: round; }
-.b-hull { fill: #9a6234; stroke: #4d2f15; stroke-width: 1.3; stroke-linejoin: round; }
-.b-rim { fill: none; stroke: #4d2f15; stroke-width: 2.2; stroke-linecap: round; }
-.b-stripe { fill: none; stroke: #e6c38a; stroke-width: 1.6; }
-.b-oar { fill: none; stroke: #6b4c23; stroke-width: 2; stroke-linecap: round; }
-
-.traveller.sailing .boat { display: block; }
-.traveller.sailing .h-leg,
-.traveller.sailing .h-shadow,
-.traveller.sailing .h-stick { display: none; }
-
-.traveller.sailing .hiker-wrap {
-  animation: sail-bob 1.1s ease-in-out infinite alternate;
-}
-
-@keyframes sail-bob {
-  from { transform: translateY(-1px) rotate(-3deg); }
-  to { transform: translateY(2px) rotate(3deg); }
-}
-
-.traveller.lift .hiker-wrap {
-  animation: hiker-ready 0.42s var(--ease);
-}
-
-@keyframes hiker-ready {
-  0% { transform: translateY(0) scale(1, 1); }
-  35% { transform: translateY(2px) scale(1.06, 0.9); }
-  70% { transform: translateY(-7px) scale(0.96, 1.05); }
-}
-
-.traveller.cheer .hiker-wrap {
-  animation: cheer-jump 0.42s ease-out 2;
-}
-
-@keyframes cheer-jump {
-  40% { transform: translateY(-11px); }
-}
-
-.traveller.digging .hiker-wrap {
-  animation: dig-bob 0.2s ease-in-out 5 alternate;
-}
-
-@keyframes dig-bob {
-  to { transform: translateY(3px) rotate(10deg); }
-}
-
-.traveller.shrug .hiker-wrap::after {
-  content: '?';
-  position: absolute;
-  top: -20px;
-  left: 24px;
-  font: 800 20px/1 var(--font-display);
-  color: #5b4a35;
-  animation: q-pop 0.5s 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-@keyframes q-pop {
-  from { transform: scale(0) rotate(-30deg); opacity: 0; }
-}
-
-/* The luggage tag with the answer on it. */
-.traveller .tag {
-  position: absolute;
-  left: 22px;
-  top: -64px;
-  display: flex;
-  flex-direction: column;
-  padding: 4px 10px 4px 14px;
-  border-radius: 4px 10px 10px 4px;
-  background: #fffaf0;
-  color: #2a2318;
-  border: 1.5px solid #2a2318;
-  box-shadow: 0 4px 10px -4px rgba(40, 30, 10, 0.45);
-  white-space: nowrap;
-  transform: rotate(-3deg);
-  transform-origin: left center;
-}
-
-.traveller .tag::before {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin-top: -2.5px;
-  border-radius: 50%;
-  border: 1.5px solid #2a2318;
-}
-
-.traveller.tag-left .tag {
-  left: auto;
-  right: 22px;
-  padding: 4px 14px 4px 10px;
-  border-radius: 10px 4px 4px 10px;
-  transform: rotate(3deg);
-  transform-origin: right center;
-}
-
-.traveller.tag-left .tag::before {
-  left: auto;
-  right: 5px;
-}
-
-.traveller .tag b {
-  font-size: 0.9rem;
-  font-weight: 800;
-  max-width: 11em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.traveller .tag small {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: #7a6a52;
-  font-variant-numeric: tabular-nums;
-}
-
-.traveller.planted .tag {
-  border-color: var(--c);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent), 0 4px 10px -4px rgba(40, 30, 10, 0.45);
-}
-
-.dust {
-  position: absolute;
-  z-index: 6;
-  width: 12px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgba(165, 135, 92, 0.55);
-  pointer-events: none;
-}
-
-/* The flag planted where the hiker stops. */
-.j-flag {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 7;
-  width: 0;
-  height: 0;
-  filter: var(--map-dim, none);
-}
-
-.j-flag > svg {
-  position: absolute;
-  left: -4px;
-  top: -40px;
-  width: 27px;
-  height: 41px;
-  overflow: visible;
-  transform-origin: 15% 100%;
-}
-
-.j-flag.drop > svg,
-.j-flag.drop .f-icon {
-  animation: flag-drop 0.55s 0.15s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-.f-pole { fill: none; stroke: #5b4a35; stroke-width: 2.4; stroke-linecap: round; }
-.f-knob { fill: var(--gold); stroke: #6b4c23; stroke-width: 1; }
-.f-hole { fill: rgba(60, 40, 10, 0.3); }
-
-.f-cloth {
-  fill: var(--c);
-  stroke: rgba(0, 0, 0, 0.25);
-  stroke-width: 1;
-  transform-box: fill-box;
-  transform-origin: 0 50%;
-  animation: flag-wave 0.9s ease-in-out infinite alternate;
-}
-
-.f-icon {
-  position: absolute;
-  left: 3px;
-  top: -37px;
-  width: 13px;
-  height: 13px;
-  color: #fff;
-  --icon-line: #fff;
-  animation: flag-wave-icon 0.9s ease-in-out infinite alternate;
-}
-
-.f-icon .ticon {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-@keyframes flag-drop {
-  0% { transform: translateY(-34px) scaleY(0.7); opacity: 0; }
-  60% { transform: translateY(0) scaleY(1.06); opacity: 1; }
-}
-
-@keyframes flag-wave {
-  from { transform: skewY(-5deg) scaleX(0.94); }
-  to { transform: skewY(4deg) scaleX(1); }
-}
-
-@keyframes flag-wave-icon {
-  from { transform: translateY(-0.5px); }
-  to { transform: translateY(0.5px); }
-}
-
-/* The tourist trap crowd. */
-.crowd {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 5;
-  width: 0;
-  height: 0;
-  filter: var(--map-dim, none);
-}
-
-.crowd > svg {
-  position: absolute;
-  left: -9px;
-  top: -29px;
-  width: 18px;
-  height: 30px;
-  overflow: visible;
-  transform-origin: 50% 100%;
-  animation: crowd-in 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-  animation-delay: inherit;
-}
-
-.t-shadow { fill: rgba(60, 40, 10, 0.25); }
-.t-leg { fill: none; stroke: #4a3a28; stroke-width: 2.4; stroke-linecap: round; }
-.t-shirt { fill: var(--shirt, #e4572e); stroke: rgba(0, 0, 0, 0.3); stroke-width: 0.8; }
-.t-skin { fill: #f1c49a; stroke: #6b4127; stroke-width: 0.8; }
-.t-cap { fill: var(--shirt, #e4572e); stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.8; }
-.t-cam { fill: #2b2b2b; }
-.t-lens { fill: #9cc3cf; }
-.t-arm { fill: none; stroke: #f1c49a; stroke-width: 1.6; stroke-linecap: round; }
-
-.cam-flash {
-  position: absolute;
-  left: 1px;
-  top: -30px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 20%, rgba(255, 255, 255, 0.6) 40%, rgba(255, 255, 255, 0) 70%);
-  opacity: 0;
-  animation: cam-flash 0.3s ease-out both;
-}
-
-@keyframes crowd-in {
-  from { transform: translateY(-18px) scale(0); opacity: 0; }
-}
-
-@keyframes cam-flash {
-  0% { opacity: 0; transform: scale(0.4); }
-  25% { opacity: 1; transform: scale(1.3); }
-  100% { opacity: 0; transform: scale(1); }
-}
-
-/* The X dug into the ground, and the chest that comes out of it. */
-.dig,
-.treasure {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-  filter: var(--map-dim, none);
-}
-
-.dig { z-index: 4; }
-.treasure { z-index: 9; }
-
-.dig svg {
-  position: absolute;
-  left: -28px;
-  top: -20px;
-  width: 56px;
-  height: 37px;
-  overflow: visible;
-  animation: dig-in 0.45s ease-out both;
-}
-
-.x-dirt { fill: rgba(140, 104, 62, 0.5); }
-.x-mark { fill: none; stroke: #c4372a; stroke-width: 5; stroke-linecap: round; }
-
-@keyframes dig-in {
-  from { transform: scale(0.2); opacity: 0; }
-}
-
-.treasure svg {
-  position: absolute;
-  left: -27px;
-  top: -46px;
-  width: 54px;
-  height: 47px;
-  overflow: visible;
-  transform-origin: 50% 100%;
-  animation: chest-rise 0.6s 0.75s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-.c-shadow { fill: rgba(60, 40, 10, 0.3); }
-.c-wood { fill: #a0652f; stroke: #4d2a10; stroke-width: 1.4; stroke-linejoin: round; }
-.c-plank { fill: none; stroke: #4d2a10; stroke-width: 1; opacity: 0.45; }
-.c-band { fill: none; stroke: #d9a93d; stroke-width: 3; }
-.c-lock { fill: #e0b13a; stroke: #7a5512; stroke-width: 1; }
-.c-keyhole { fill: #3a2410; }
-
-.c-lid {
-  transform-box: fill-box;
-  transform-origin: 8% 100%;
-  animation: lid-open 0.5s 1.05s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-.c-coins circle {
-  fill: #f6d36b;
-  stroke: #b8862b;
-  stroke-width: 1;
-  opacity: 0;
-  animation: fade-in 0.2s 1.1s both;
-}
-
-.c-glow path {
-  fill: none;
-  stroke: #ffe58a;
-  stroke-width: 3;
-  stroke-linecap: round;
-  opacity: 0;
-  animation: glow 1.6s 1.1s ease-out both;
-}
-
-@keyframes chest-rise {
-  from { transform: translateY(18px) scale(0.3); opacity: 0; }
-}
-
-@keyframes lid-open {
-  to { transform: translate(-2px, -6px) rotate(-38deg); }
-}
-
-@keyframes fade-in {
-  to { opacity: 1; }
-}
-
-@keyframes glow {
-  20% { opacity: 0.95; }
-  100% { opacity: 0.5; }
-}
-
 .j-banner {
   position: absolute;
   top: 12px;
@@ -2591,10 +1940,10 @@ dialog::backdrop {
 .j-vignette {
   position: absolute;
   inset: 0;
-  z-index: 6;
+  z-index: 4;
   pointer-events: none;
-  background: radial-gradient(ellipse 75% 70% at 50% 58%, transparent 55%, rgba(90, 64, 26, 0.16));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), inset 0 0 36px rgba(80, 60, 30, 0.16);
+  background: radial-gradient(ellipse 80% 78% at 50% 52%, transparent 60%, rgba(70, 46, 16, 0.18));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .j-flash {
@@ -2608,147 +1957,6 @@ dialog::backdrop {
 
 .j-flash.gold {
   background: radial-gradient(circle at 50% 62%, #fff6c8, #f1c75a 45%, rgba(241, 199, 90, 0) 80%);
-}
-
-.j-fx {
-  position: absolute;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.j-fx .pt {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--pc);
-}
-
-.j-fx .pt-sq { border-radius: 2px; }
-.j-fx .pt-tri { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.j-fx .pt-star { border-radius: 0; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-.j-fx .pt-coin {
-  background: radial-gradient(circle at 35% 35%, #fff6c8, var(--pc) 55%, #a87a1c);
-  box-shadow: 0 0 0 1px rgba(122, 85, 18, 0.7);
-}
-
-.j-fx .ring {
-  position: absolute;
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  border: 3px solid var(--c);
-}
-
-.j-fx .rays {
-  position: absolute;
-  width: 240px;
-  height: 240px;
-  margin: -120px 0 0 -120px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 90, 0.55) 0 8deg, transparent 8deg 22deg);
-  -webkit-mask: radial-gradient(circle, #000 14%, transparent 68%);
-  mask: radial-gradient(circle, #000 14%, transparent 68%);
-  animation: rays-in 0.6s ease-out both, spin 9s linear infinite;
-}
-
-.j-fx .rays.violet {
-  background: repeating-conic-gradient(from 0deg, rgba(160, 110, 230, 0.45) 0 8deg, transparent 8deg 22deg);
-}
-
-@keyframes rays-in {
-  from { opacity: 0; scale: 0.3; }
-}
-
-.j-fx .dragon-fly {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 156px;
-  height: 94px;
-  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.3));
-}
-
-.dragon-fly svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.d-body,
-.d-head { fill: #6a45a8; stroke: #2e1d4d; stroke-width: 1.5; stroke-linejoin: round; }
-.d-belly { fill: none; stroke: #d2b4f5; stroke-width: 2; stroke-linecap: round; }
-.d-horn { fill: none; stroke: #f0dca0; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.d-eye { fill: #ffd54a; }
-.d-spines { fill: none; stroke: #f0a63a; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.d-tail { fill: #f0a63a; stroke: #2e1d4d; stroke-width: 1.2; stroke-linejoin: round; }
-.d-leg { fill: none; stroke: #2e1d4d; stroke-width: 2.4; stroke-linecap: round; }
-.d-wing path { fill: #9470d4; stroke: #2e1d4d; stroke-width: 1.4; stroke-linejoin: round; }
-.d-wing-back path { fill: #6f4fae; }
-.d-wing .d-rib { fill: none; stroke: #2e1d4d; stroke-width: 1; opacity: 0.55; }
-
-.d-wing {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: flap 0.3s ease-in-out infinite alternate;
-}
-
-.d-wing-back {
-  animation-delay: -0.15s;
-}
-
-@keyframes flap {
-  to { transform: scaleY(-0.25); }
-}
-
-.j-fx .bird {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 18px;
-  height: 8px;
-}
-
-.j-fx .bird::before,
-.j-fx .bird::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  width: 9px;
-  height: 7px;
-  border-top: 2px solid #3b3022;
-  border-radius: 50% 50% 0 0;
-  animation: bird-wing 0.28s ease-in-out infinite alternate;
-}
-
-.j-fx .bird::before { left: 0; transform-origin: 100% 0; }
-.j-fx .bird::after { left: 8px; transform-origin: 0 0; }
-
-@keyframes bird-wing {
-  to { transform: scaleY(0.4) translateY(2px); }
-}
-
-.j-fog {
-  position: absolute;
-  inset: -20%;
-  z-index: 9;
-  opacity: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 40% 22% at 30% 40%, rgba(240, 236, 228, 0.95), transparent 70%),
-    radial-gradient(ellipse 45% 25% at 70% 60%, rgba(232, 228, 220, 0.95), transparent 70%),
-    radial-gradient(ellipse 50% 30% at 45% 75%, rgba(236, 232, 224, 0.9), transparent 70%),
-    rgba(220, 216, 208, 0.55);
-  transition: opacity 0.6s ease;
-}
-
-.journey.is-lost .j-fog {
-  opacity: 0.88;
-  animation: fog-drift 6s ease-in-out infinite alternate;
-}
-
-@keyframes fog-drift {
-  to { transform: translateX(6%); }
 }
 
 .j-result {
@@ -2781,6 +1989,7 @@ dialog::backdrop {
   flex: none;
   width: 58px;
   height: 58px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -2887,7 +2096,7 @@ dialog::backdrop {
 
 .j-skip {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   bottom: 8px;
   z-index: 11;
   padding: 2px 8px;
@@ -3359,10 +2568,33 @@ dialog::backdrop {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .j-world,
-  .traveller {
-    transition: none !important;
+/* On a small phone the result card gives the walk some room. */
+@media (max-height: 620px), (max-width: 340px) {
+  .j-result {
+    padding: 7px 10px;
+    gap: 10px;
+  }
+
+  .j-result .badge {
+    width: 42px;
+    height: 42px;
+  }
+
+  .j-result .badge .ticon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .j-result .r-name {
+    font-size: 1.1rem;
+  }
+
+  .j-result .r-pts {
+    font-size: 0.8rem;
+  }
+
+  .j-result .r-quip {
+    display: none;
   }
 }
 
