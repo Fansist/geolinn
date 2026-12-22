@@ -1,0 +1,346 @@
+# The states of the Lost empires rounds, for tools/build-empires.py. One to a line:
+#   name in the game | year of its outline | use | names in the border data
+# use: o = name it from its outline, t = find it on the map; r0.9 = how far apart
+# its parts may lie and still share the outline; @-560 = only on these maps.
+# States that look like a modern country, or like a plain blob or a few dots, are
+# left out or only asked for on the map.
+Soviet Union|1980|ot|Union of Soviet Socialist Republics
+Ottoman Empire|1683|ot|Ottoman Empire
+Roman Empire|117|ot|Roman Empire
+Byzantine Empire|560|ot|Eastern Roman Empire;Byzantine Empire
+Holy Roman Empire|1180|ot|Holy Roman Empire;Holy Roman Empire Minor States
+Yugoslavia|1960|ot|Federal People's Republic of Yugoslavia;Socialist Federal Republic of Yugoslavia;Yugoslavia;Kingdom of Yugoslavia
+Nazi Germany|1939|ot|Nazi Germany
+Czechoslovakia|1930|ot|Czechoslovakia
+East Germany|1970|ot|German Democratic Republic
+Russian Empire|1900|ot|Russian Empire
+Qing dynasty|1794|ot|Qing Dynasty
+Mongol Empire|1279|ot|Mongol Empire
+Austria–Hungary|1910|ot|Austria-Hungary
+Sumer|-2500|t|Sumerian City-States
+Inca Empire|1525|ot|Inca Empire
+Han dynasty|100|ot|Han Dynasty;Han
+Ming dynasty|1580|ot|Ming Dynasty
+Maya civilization|700|ot|Mayan City-States;Later Mayan City-States
+Abbasid Caliphate|786|ot|Abbasid Caliphate
+German Empire|1900|ot|German Empire
+Tang dynasty|661|ot|Tang Dynasty
+Gupta Empire|410|ot|Gupta Empire
+Roman Republic|-44|ot|Roman Republic
+Mughal Empire|1700|ot|Mughal Empire
+Serbia and Montenegro|2000|ot|Federal Republic of Yugoslavia
+West Germany|1970|ot|Federal Republic of Germany
+Indus Valley Civilization|-2300|ot|Indus Valley Civilization
+Assyrian Empire|-660|ot|Neo-Assyrian Empire;Assyria
+Weimar Republic|1925|ot|Weimar Republic
+Achaemenid Empire|-480|ot|Achaemenid Empire
+British Raj|1930|ot|British Raj
+Phoenicia|-615|t@-560|Phoenicia;Phoenician Empire
+Sasanian Empire|500|ot|Sasanian Empire
+Hunnic Empire|450|ot|Hunnic Empire;Huns
+Austrian Empire|1850|ot|Austrian Empire
+Polish–Lithuanian Commonwealth|1619|ot|Polish-Lithuanian Commonwealth
+Mali Empire|1350|ot|Mali Empire
+Babylonia|-1750|ot|Babylonia
+Qin dynasty|-210|ot|Qin Dynasty;Qin
+Yuan dynasty|1330|ot|Yuan Dynasty
+Spanish Empire|1790|ot|Spanish Empire
+Macedonia|-323|ot|Macedonian Empire;Antigonid Macedonia
+Etruscans|-530|t|Etruscans
+Kievan Rus'|1034|ot|Kievan Rus'
+South Vietnam|1970|ot|Republic of Vietnam
+North Vietnam|1970|ot|Democratic Republic of Vietnam
+Empire of Japan|1930|ot|Empire of Japan;Japan
+Parthian Empire|100|ot|Parthian Empire
+Western Roman Empire|400|ot|Western Roman Empire
+Hatti|-1300|ot|Hittites
+Republic of Venice|1560|ot|Republic of Venice
+Maurya empire|-256|ot|Maurya Empire
+Song dynasty|1100|ot|Northern Song;Song;Southern Song
+Golden Horde|1350|ot|Golden Horde
+Confederate States of America|1862|ot|Confederate States of America
+Seleucid Empire|-300|ot|Seleucid Empire
+Scythians|-500|t|Scythia
+Vandal Kingdom|500|ot|Vandal Kingdom;Vandals
+Visigothic Kingdom|490|ot|Visigothic Kingdom;Visigoths
+Shang dynasty|-1200|ot|Shang Dynasty
+Papal States|1700|ot|Papal States
+Kingdom of England|1480|ot|Kingdom of England
+Angevin Empire|1180|ot|Angevin Empire
+Portuguese Empire|1820|t|Portuguese Empire;Portuguese Colonies
+British Empire|1914|t|British Empire
+Khazar Khaganate|750|ot|Khazaria
+Kushan Empire|127|ot|Kushan Empire;Eastern Kushans;Western Kushans
+Prussia|1800|ot|Kingdom of Prussia
+Zhou dynasty|-800|ot|Zhou Dynasty
+Akkadian Empire|-2250|ot|Akkadian Empire
+First French Empire|1812|ot|First French Empire;First French colonial empire
+Umayyad Caliphate|740|ot|Umayyad Caliphate
+Elam|-1150|ot|Elam
+Crimean Khanate|1600|ot|Crimean Khanate
+Lydia|-550|ot|Lydia
+Kingdom of France|1328|ot|Kingdom of France
+State of the Teutonic Order|1400|ot|Teutonic Order
+Fatimid Caliphate|980|ot|Fatimid Caliphate
+United Arab Republic|1960|ot|United Arab Republic
+Kingdom of Naples|1500|ot|Kingdom of Naples
+Mitanni|-1400|ot|Mitanni
+Latin Empire|1210|ot|Latin Empire
+Urartu|-750|ot|Kingdom of Urartu
+Tsardom of Russia|1690|ot|Tsardom of Russia
+Khmer Empire|1200|ot|Khmer Empire
+Delhi Sultanate|1333|ot|Delhi Sultanate
+Joseon|1700|ot|Joseon
+Seljuk Empire|1090|ot|Great Seljuk Empire
+Timurid Empire|1405|ot|Timurid Empire
+Grand Duchy of Lithuania|1430|ot|Grand Duchy of Lithuania
+Ostrogothic Kingdom|520|ot|Ostrogothic Kingdom;Ostrogoths
+Kalmar Union|1480|ot|Kalmar Union
+Sui dynasty|610|ot|Sui Dynasty
+German Confederation|1840|ot|German Confederation
+Rashidun Caliphate|655|ot|Rashidun Caliphate
+Kingdom of Aksum|534|ot|Kingdom of Axum
+Habsburg monarchy|1780|ot|Habsburg Monarchy
+Kingdom of Sardinia|1850|ot r1.3|Kingdom of Sardinia
+Grand Principality of Moscow|1505|ot|Grand Principality of Moscow
+Republic of Genoa|1400|t|Republic of Genoa
+Ilkhanate|1300|ot|Ilkhanate
+Kingdom of the Two Sicilies|1840|ot|Kingdom of the Two Sicilies
+Gran Colombia|1822|ot|Gran Colombia
+Kingdom of Scotland|1400|ot|Kingdom of Scotland
+Kingdom of Jerusalem|1150|ot|Kingdom of Jerusalem
+Almoravid dynasty|1111|ot|Almoravid Dynasty
+Maratha Empire|1772|ot|Maratha Empire
+Sultanate of Rum|1240|ot|Sultanate of Rum
+Mycenaean Greece|-1300|ot|Mycenaean Greece
+French Indochina|1920|ot|French Indochina
+Phrygia|-700|ot|Phrygia
+Kingdom of Numidia|-150|ot|Kingdom of Numidia
+Kingdom of Wessex|890|ot|Kingdom of Wessex
+Chola dynasty|1030|ot|Chola Empire
+Kingdom of Hungary|1350|ot|Kingdom of Hungary
+Safavid Iran|1630|ot|Safavid Dynasty
+Caliphate of Córdoba|990|ot|Caliphate of Córdoba
+Ayyubid dynasty|1190|ot|Ayyubid Sultanate
+Volga Bulgaria|1000|t|Volga Bulgaria
+Khanate of Qazan|1500|ot|Khanate of Kazan
+Kingdom of Sicily|1180|ot|Kingdom of Sicily
+Xiongnu|-180|ot|Xiongnu
+Crown of Aragon|1460|ot r0.9|Crown of Aragon
+First Bulgarian Empire|920|ot|First Bulgarian Empire
+Srivijaya|800|ot|Srivijaya
+Mamluk Sultanate of Egypt|1400|ot|Mamluk Sultanate
+Silla|660|ot|Silla
+Majapahit|1363|ot|Majapahit
+Jin dynasty|1200|ot|Great Jin
+New Kingdom of Egypt|-1400|ot|New Kingdom of Egypt
+Old Kingdom of Egypt|-2500|ot|Old Kingdom of Egypt
+Kingdom of Mercia|800|ot|Kingdom of Mercia
+Novgorod Republic|1400|ot|Novgorod Republic
+Vijayanagara Empire|1500|ot|Vijayanagara Empire
+Republic of Texas|1840|ot|Republic of Texas
+Kingdom of Leon|1200|ot|Kingdom of León
+Empire of Trebizond|1300|t|Empire of Trebizond
+Kingdom of Castile|1200|ot|Kingdom of Castile
+Empire of Nicaea|1250|ot|Nicaean Empire
+South Yemen|1980|ot|People's Democratic Republic of Yemen
+Ghana Empire|1000|t|Ghana Empire
+Second Polish Republic|1930|ot|Second Polish Republic
+Kingdom of Asturias|850|t|Kingdom of Asturias
+Emirate of Granada|1400|t|Emirate of Granada
+Goguryeo|480|ot|Goguryeo
+Carolingian Empire|814|ot|Carolingian Empire
+Francia|750|ot|Kingdom of the Franks
+Chagatai Khanate|1300|ot|Chagatai Khanate
+Kingdom of Bavaria|1820|ot|Kingdom of Bavaria
+Siberian Khanate|1500|ot|Khanate of Sibir
+Songhai Empire|1520|ot|Songhai Empire
+Kingdom of Romania|1930|ot|Kingdom of Romania
+Indo-Greek Kingdoms|-120|ot|Indo-Greeks
+Kingdom of Kush|-700|ot|Kingdom of Kush
+Hephthalites|500|ot|White Huns
+Kingdom of Bohemia|1350|ot|Kingdom of Bohemia
+Grand Principality of Vladimir|1200|ot|Principality of Rostov-Suzdal;Principality of Vladimir-Suzdal
+Champa|1000|ot|Chámpa
+Principality of Moldavia|1480|ot|Principality of Moldavia
+Kingdom of Northumbria|700|ot|Kingdom of Northumbria
+Republic of Florence|1450|t|Republic of Florence
+Independent State of Croatia|1942|ot|Independent State of Croatia
+Duchy of Milan|1420|ot|Duchy of Milan
+Caucasian Albania|400|ot|Caucasian Albania
+Great Moravia|880|ot|Great Moravia
+First Turkic Khaganate|570|ot|Göktürk Khaganate
+Kingdom of Armenia|-70|ot|Kingdom of Armenia
+Orange Free State|1880|ot|Free Orange State
+Ptolemaic Kingdom|-240|ot|Ptolemaic Kingdom
+Ancient Carthage|-264|ot|Carthage
+Goryeo|1100|ot|Goryeo
+Baekje|400|ot|Baekje
+Qara Qoyunlu|1450|ot|Qara Qoyunlu
+Aq Qoyunlu|1475|ot|Aq Qoyunlu
+Second Bulgarian Empire|1236|ot|Second Bulgarian Empire
+West Francia|900|ot|West Franks
+East Francia|900|ot|East Franks
+Liao dynasty|1000|ot|Liao Dynasty
+Neo-Babylonian Empire|-560|ot|Neo-Babylonian Empire
+Denmark–Norway|1700|ot|Denmark-Norway
+Western Xia|1100|ot|Western Xia
+Confederation of the Rhine|1812|ot|Confederation of the Rhine
+Galatia|-180|t|Galatia
+Sikh Empire|1840|ot|Sikh Empire
+Kingdom of Hanover|1840|ot|Kingdom of Hanover
+Aghlabids|880|ot|Aghlabid Dynasty
+Free City of Danzig|1930|o|Free City of Danzig
+Duchy of Burgundy|1475|ot|Duchy of Burgundy
+Durrani Empire|1765|ot|Durrani Empire
+German East Africa|1900|ot|German East Africa
+Khanate of Bukhara|1600|ot|Khanate of Bukhara
+Uyghur Khaganate|800|ot|Uyghur Khaganate
+Kazakh Khanate|1600|ot|Kazakh Khanate
+Margraviate of Brandenburg|1500|ot|Electorate of Brandenburg;Margraviate of Brandenburg
+Kingdom of Georgia|1200|ot|Kingdom of Georgia
+Kingdom of Hawaiʻi|1850|ot|Kingdom of Hawaï'i
+Kingdom of Württemberg|1820|t|Kingdom of Württemberg
+Ghurid Empire|1200|ot|Ghurid Dynasty
+Federal Republic of Central America|1830|ot|United Provinces of Central America
+Astrakhan Khanate|1500|ot|Astrakhan Khanate
+Swedish Empire|1660|ot|Swedish Empire
+Tibetan Empire|800|ot|Tibetan Empire
+Kingdom of the Gepids|550|t|Kingdom of the Gepids
+Kingdom of Mysore|1780|t|Kingdom of Mysore
+Eastern Wu|250|ot|Eastern Wu
+Shu Han|250|ot|Shu Han
+Cao Wei|250|ot|Cao Wei;Wei
+First Mexican Empire|1822|ot|First Mexican Empire
+Bosporan Kingdom|100|ot|Cimmerian Bosporus
+Greco-Bactrian Kingdom|-180|ot|Greco-Bactrian Kingdom
+Khanate of Khiva|1850|ot|Khanate of Khiva
+Marinid dynasty|1350|ot|Marinid Sultanate
+Khwarazmian Empire|1217|ot|Khwarezmid Empire;Khwarezmid Dynasty
+Khanate of Kokand|1840|ot|Khanate of Kokand
+Kingdom of Kongo|1550|t|Kingdom of Kongo
+Ayutthaya Kingdom|1600|ot|Ayutthaya Kingdom
+Nabataeans|50|ot|Nabataeans
+Principality of Galicia–Volhynia|1230|ot|Principality of Galicia-Volhynia;Galicia–Volhynia
+Duchy of Prussia|1600|ot|Duchy of Prussia
+Kingdom of Westphalia|1810|ot|Kingdom of Westphalia
+Rouran Khaganate|450|ot|Rouran Khaganate
+Despotate of Epirus|1230|ot|Despotate of Epirus
+Dzungar Khanate|1690|ot|Dzungar Khanate
+County of Edessa|1120|t|County of Edessa
+Principality of Antioch|1139|t|Principality of Antioch
+County of Tripoli|1150|t|County of Tripoli
+Yemen Arab Republic|1980|ot|North Yemen
+Gallic Empire|262|ot|Gallic Empire
+Buyid dynasty|980|ot|Buyid Dynasty
+Balhae|850|ot|Balhae
+Gojoseon|-120|ot|Gojoseon
+Armenian Kingdom of Cilicia|1250|ot|Armenian Kingdom of Cilicia
+Saffarid State|880|ot|Saffarid Dynasty
+New Netherland|1650|t|New Netherland
+Karakhanid Khanate|1040|ot|Kara-Khanids;Eastern Kara-Khanids
+Union between Sweden and Norway|1850|ot|United Kingdoms of Sweden and Norway
+Dál Riata|750|t|Dál Riata
+Chalukya dynasty|650|ot|Chalukya Dynasty
+Duchy of Courland and Semigallia|1750|ot|Duchy of Courland
+Electorate of Saxony|1650|t|Electorate of Saxony
+County of Flanders|1200|t|County of Flanders
+Grand Duchy of Baden|1840|t|Grand Duchy of Baden
+Zengid dynasty|1169|ot|Zengid dynasty
+Old Great Bulgaria|650|ot|Old Great Bulgaria
+Almohad Caliphate|1200|ot|Almohad Caliphate
+Himyarite kingdom|300|ot|Himyarite Kingdom
+Kingdom of Bosnia|1400|t|Kingdom of Bosnia
+Cape Colony|1880|ot|British Cape Colony
+Malacca sultanate|1500|t|Sultanate of Malacca
+Shunga Empire|-120|ot|Shunga Empire
+Pala Empire|825|ot|Pala Empire
+Ashanti Empire|1800|ot|Ashanti Empire
+Hafsid dynasty|1350|ot|Hafsid Dynasty
+Duchy of Normandy|1066|t|Duchy of Normandy
+Lan Xang|1600|ot|Lan Xang
+Qara Khitai|1180|ot|Kara-Khitans
+Kingdom of Hejaz|1920|ot|Kingdom of Hejaz
+Saadi dynasty|1595|ot|Saadi Sultanate
+Khedivate of Egypt|1877|ot|Khedivate of Egypt
+Serbian Empire|1355|ot|Serbian Empire
+Crown of Castile|1400|ot|Crown of Castile
+Ghaznavid Empire|1028|ot|Ghaznavid Empire
+Aztec Empire|1519|ot|Aztec Triple Alliance
+Xianbei state|161|ot|Xianbei
+Satavahana dynasty|106|ot|Satavahana Dynasty
+Nogai Horde|1550|ot|Nogai Horde;Small Horde
+Principality of Transylvania|1620|ot|Principality of Transylvania
+Nanyue|-170|ot|Nanyue
+Kingdom of Pontus|-87|ot|Kingdom of Pontus
+Pagan kingdom|1200|ot|Pagan Kingdom
+Pandya dynasty|1250|t|Pandya Empire;Pandya dynasty
+Palmyrene Empire|268|ot|Palmyrene Empire
+Zaporozhian Cossacks|1700|t|Zaporozhian Cossacks
+Danelaw|890|ot|Danelaw
+French Mandate for Syria and the Lebanon|1925|ot|French Mandate for Syria and Lebanon
+Brandenburg-Prussia|1690|ot|Brandenburg-Prussia
+Median Kingdom|-590|ot|Median Kingdom
+Mali Federation|1960|ot|Mali Federation
+Bahmani Sultanate|1450|ot|Bahmani Sultanate
+Hoysala Empire|1200|t|Hoysala Kingdom
+Anglo-Egyptian Sudan|1930|ot|Anglo-Egyptian Sudan
+Nguyen dynasty|1834|ot|Nguyễn dynasty
+Zulu Kingdom|1850|t|Zululand
+Kingdom of Makuria|1000|t|Makuria;Makuria Kingdom
+Oyo Empire|1780|ot|Oyo Empire
+Rashtrakuta dynasty|800|ot|Rashtrakuta Dynasty
+Aceh Sultanate|1626|ot|Sultanate of Aceh
+Konbaung dynasty|1800|ot|Konbaung Dynasty
+Merina Kingdom|1840|ot|Merina Kingdom
+Tibet|1930|ot|Tibet
+Bagratid Armenia|990|ot|Bagratid Armenia
+Avar Khaganate|600|ot|Avar Khaganate
+Sokoto Caliphate|1840|ot|Sokoto Caliphate
+Hotak dynasty|1727|ot|Hotaki Dynasty
+Duchy of Brittany|1400|t|Duchy of Brittany
+Bijapur Sultanate|1650|ot|Bijapur Sultanate
+Kingdom of Croatia|1050|ot|Kingdom of Croatia
+United Principalities of Moldavia and Wallachia|1862|ot|Principality of Romania;United Principalities of Moldavia and Wallachia
+Tulunids|900|ot|Tulunids
+Kingdom of Poland|1370|ot|Kingdom of Poland
+Dali Kingdom|1150|ot|Kingdom of Dali
+Duchy of Aquitaine|1100|ot|Duchy of Aquitaine
+Sukhothai Kingdom|1300|ot|Sukhothai Kingdom
+Funan|400|ot|Funan
+Odrysian kingdom|-400|ot|Odrysian Kingdom
+Kingdom of Nanzhao|850|ot|Nanzhao
+Kingdom of the Suebi|500|ot|Kingdom of the Suebi
+Samanid Empire|950|ot|Samanid Empire
+First Saudi State|1810|ot|Emirate of Diriyah
+Adal Sultanate|1450|ot|Adal Sultanate
+Pskov Republic|1400|t|Pskov Republic
+Sur Empire|1545|ot|Sur Empire
+Northern Wei|480|ot|Northern Wei
+Kanem-Bornu Empire|1250|t|Empire of Kanem;Bornu Empire
+Principality of Wallachia|1500|t|Principality of Wallachia
+Sultanate of Bengal|1500|ot|Sultanate of Bengal
+Gurjara-Pratihara|860|ot|Gurjara-Pratihara Dynasty
+Peru–Bolivian Confederation|1837|ot|Peru-Bolivian Confederation
+Nanda Empire|-325|ot|Nanda Empire
+Bruneian Sultanate|1500|ot|Sultanate of Brunei
+Kingdom of Pergamon|-180|ot|Kingdom of Pergamon
+Sultanate of Darfur|1800|t|Sultanate of Darfur
+Taiping Heavenly Kingdom|1860|ot|Taiping Heavenly Kingdom
+North Sea Empire|1030|ot|North Sea Empire
+Kingdom of the Burgundians|500|ot|Burgundian Kingdom;Burgundians
+French West Africa|1910|ot|Afrique-Occidentale française
+Italian East Africa|1938|ot|Italian Africa
+Chu|-300|ot|Chu
+Qin|-230|ot|Qin
+Kingdom of Iberia|300|t|Caucasian Iberia
+Rattanakosin Kingdom|1850|ot|Rattanakosin Kingdom;Kingdom of Siam
+Vakataka empire|450|t|Vakataka Kingdom
+Kakatiya dynasty|1300|t|Kakatiya Dynasty
+Ahmadnagar Sultanate|1550|t|Ahmadnagar Sultanate
+Regency of Algiers|1800|ot|Regency of Algiers
+Emirate of Jabal Shammar|1900|ot|Emirate of Jabal Shammar
+Hyderabad State|1750|ot|Hyderabad State
+Lotharingia|855|ot|Middle Franks
+French Equatorial Africa|1911|ot|French Equatorial Africa
+Emirate of Córdoba|800|ot|Emirate of Córdoba

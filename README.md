@@ -158,6 +158,8 @@ tools/event-lists.mjs        which kinds of event to download, the wars battles 
 tools/wiki-helpers.mjs       shared clean-up of Wikidata names, dates and places
 tools/build-world.mjs        builds data/world.json (simplified country outlines for the maps)
 tools/build-outlines.mjs     builds data/shapes.json (detailed outlines for the Outline daily and picture questions)
+tools/build-empires.py       builds data/empires.json and data/empires/ (shapes and maps of past states)
+tools/empires.txt            the hand-picked states for it, with the year of each outline
 tools/build-prompts.mjs      generates the prompt catalogue, answer counts and treasures
 tools/supplement.mjs         hand-curated natural features
 tools/us-states.mjs          hand-curated US state facts
@@ -256,6 +258,7 @@ node tools/build-history.mjs --raw path/to/raw-history
 node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 minutes; rerun to resume
 node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder
+python3 tools/build-empires.py --geo path/to/cliopatria.geojson   # needs shapely 2.1
 node tools/build-prompts.mjs
 node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-history   # asks Wikidata for exact days
 node --max-old-space-size=8000 tools/build-pictures.mjs --raw path/to/raw-history     # asks Wikidata and Commons for images and licences
@@ -365,7 +368,7 @@ to list any text on the screens you have visited that has no translation yet.
 - [Wikidata](https://www.wikidata.org/) history data (people, former countries, ancient and heritage sites, former capitals, battles, wars and other events) and the answers' names in other languages, [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis, licensed [MIT](https://opensource.org/license/mit) (`img/flags/LICENSE`); its 4×3 flags are shown in picture questions. `tools/flag-colours.mjs` draws each flag and records which colours cover at least 3% of it (in `tools/flag-colours.json`); it needs the flag-icons package and `@resvg/resvg-js`, which aren't part of the game. A few flags are corrected by hand in `tools/build-prompts.mjs` (`FLAG_FIXES`), where a big star or a misread shade fools the measurement.
 - [World Bank](https://data.worldbank.org/) population for Colombia, DR Congo, Djibouti, Egypt and Vietnam (2024, rounded), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), where GeoNames lags behind.
-- [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) by the Seshat Global History Databank, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made: its state borders are reduced to each state's first and last year on its maps and the countries of today under them; these give dates and places to former states Wikidata has none for, and add about 140 states Wikidata's lists miss (the Hittites, the Etruscans, the Olmecs). Where Wikidata has a date it is kept, because Cliopatria ends a state when it stops being independent on its maps (Scotland in 1608, Prussia in 1863).
+- [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) by the Seshat Global History Databank, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made: its state borders are reduced to each state's first and last year on its maps and the countries of today under them; these give dates and places to former states Wikidata has none for, and add about 140 states Wikidata's lists miss (the Hittites, the Etruscans, the Olmecs). Where Wikidata has a date it is kept, because Cliopatria ends a state when it stops being independent on its maps (Scotland in 1608, Prussia in 1863). The outlines and year maps in `data/empires/` are also made from it: 340 states and the whole world in 47 years, from 2300 BC to 1980. Changes made: the borders are simplified, cut to the game's coastline and joined so that neighbours share one line; some borders are corrected and gaps filled in, partly from [OpenHistoricalMap](https://www.openhistoricalmap.org/) (public domain, CC0).
 - Facts after each answer are from [Wikipedia](https://www.wikipedia.org/) in the player's language, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shown with a link to the article they come from. Only the article's opening sentences are shown, with long bracketed asides (pronunciations, other names) taken out.
 - Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces) and [DM Sans](https://fonts.google.com/specimen/DM+Sans) via Google Fonts, and for Russian, Greek, Hindi and Hebrew the [Noto](https://fonts.google.com/noto) families, all licensed [OFL](https://openfontlicense.org/).
 

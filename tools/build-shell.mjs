@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 // Asked for at once, next to the scripts of the first screen.
 const FIRST_DATA = ['data/countries.json', 'data/states.json', 'data/prompts.json', 'data/outlines.json'];
 // Folders of many small files, fetched one at a time: one version for all.
-const FOLDERS = ['data/more/', 'img/flags/'];
+const FOLDERS = ['data/more/', 'data/empires/', 'img/flags/'];
 
 const hash = (contents) => createHash('sha256').update(contents).digest('base64url').slice(0, 8);
 

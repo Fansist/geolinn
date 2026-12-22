@@ -1800,6 +1800,44 @@ if (hasHistory && hasEvents) {
   assert.deepEqual(b.blitz, { cities: [310, 5, 9], us: [100, 4, 2], history: [50, 1, 3] });
 }
 
+// Lost empires: the shapes and maps (tools/build-empires.py).
+{
+  const { years, states } = read('empires.json');
+  const former = new Set(read('history.json').states.rows.map((r) => r[0]));
+  const today = new Set(read('countries.json').map((c) => c.a2));
+  const maps = Object.fromEntries(years.map((y) => [y, read(`empires/${y}.json`)]));
+  const packs = {};
+  const path = /^(M-?[\d.]+ -?[\d.]+l[-\d. ]+z)+$/;
+  assert.ok(states.length > 300 && new Set(states.map((s) => s.n)).size === states.length);
+  for (const s of states) {
+    assert.ok(former.has(s.n), `${s.n}: not a former state of the game`);
+    assert.ok(s.p != null || s.t, `${s.n}: no way to ask for it`);
+    if (s.p != null) {
+      const o = (packs[s.p] ||= read(`empires/shapes-${s.p}.json`))[s.n];
+      assert.ok(o && Math.max(o[0], o[1]) === 1000 && path.test(o[2]) && Number.isInteger(s.y), `${s.n}: bad outline`);
+    }
+    for (const [y, ids, view] of s.t || []) {
+      assert.ok(ids.length && ids.every((i) => maps[y]?.shapes[i]) && (!view || VIEWS[view]), `${s.n}: bad map of ${y}`);
+    }
+    for (const x of s.a || []) assert.ok(former.has(x), `${s.n}: also ${x}?`);
+    for (const c of [...(s.ok || []), ...(s.nr || [])]) assert.ok(today.has(c), `${s.n}: ${c}?`);
+  }
+  for (const y of years) {
+    const m = maps[y];
+    assert.equal(m.year, y);
+    assert.equal(new Set(m.shapes.map((s) => s[0])).size, m.shapes.length, `${y}: a name twice`);
+    for (const [name, colour, box, d] of m.shapes) {
+      assert.ok(colour >= 0 && colour < 6 && box.length === 4 && box[2] > box[0] && box[3] > box[1] && path.test(d), `${y}: ${name}`);
+      assert.ok(y < 1948 || !/palestin/i.test(name), `${y}: ${name}`);
+      assert.ok(/^[\u0000-\u024f\u02bb\u1e00-\u1eff\u2010-\u201d]+$/.test(name), `${y}: ${name} isn't in English`);
+    }
+  }
+  // A few that must be there, and where they lie.
+  const on = (n, y) => states.find((s) => s.n === n).t.find((t) => t[0] === y)[1].map((i) => maps[y].shapes[i][0]);
+  assert.ok(on('Mongol Empire', 1279).includes('Mongol Empire') && on('British Empire', 1914).includes('British Raj') && on('Delhi Sultanate', 1346).length === 1);
+  console.log(`lost empires: ${states.length} states, ${Object.keys(packs).length} outline files, ${years.length} maps`);
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);
