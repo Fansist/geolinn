@@ -1007,6 +1007,30 @@ h1.eyebrow {
   text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
+/* The Outline daily's wrong countries point to the right one. */
+.tried li.with-way {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.tried li.with-way s {
+  font-weight: 400;
+  color: var(--ink-faint);
+  text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.tried li.with-way .way {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: var(--accent);
+}
+
 .play-foot {
   display: flex;
   justify-content: space-between;

@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, startAtlas, atlasPart, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
+import { buildAtlas, startAtlas, atlasPart, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -1666,6 +1666,19 @@ if (hasHistory && hasEvents) {
   assert.ok(compileRule(border.rule).test(atlas.countryBy2.get('GE')), 'Georgia borders Armenia');
   assert.ok(!compileRule(border.rule).test(atlas.countryBy2.get('RU')), 'Russia does not border Armenia');
   console.log(`map prompts: ${maps.length}, one in each daily from day ${MAP_FROM}`);
+}
+
+// The Outline daily's hints: how far the right country is, and which way.
+{
+  console.log('way to the right country');
+  const countries = JSON.parse(fs.readFileSync(path.join(root, 'data/countries.json'), 'utf8'));
+  const at = (a2) => countries.find((c) => c.a2 === a2);
+  for (const [from, to, dir, lo, hi] of [['IT', 'FR', 7, 800, 1100], ['DE', 'PL', 2, 600, 900], ['FJ', 'WS', 2, 900, 1600], ['BR', 'NG', 2, 6500, 8000], ['ES', 'MA', 4, 700, 1100], ['US', 'CA', 0, 1500, 2700]]) {
+    const w = wayTo(at(from), at(to));
+    assert.equal(w.dir, dir, `${from} to ${to} points ${w.dir} (${Math.round(w.bearing)} degrees)`);
+    assert.ok(w.km > lo && w.km < hi, `${from} to ${to} is ${Math.round(w.km)} km`);
+  }
+  assert.ok(countries.every((c) => c.lat != null && c.lon != null), 'every country has a middle');
 }
 
 // Text colours stay readable on every background (WCAG asks for 4.5 to 1).

@@ -66,6 +66,23 @@ export function matchOutline(atlas, rule, guess) {
   return other.status === 'correct' ? { ...other, status: 'wrong' } : m;
 }
 
+/**
+ * How far one place is from another (km between their middles) and which way:
+ * `bearing` in degrees clockwise from north, as the line between them runs on
+ * a map, and `dir` the nearest of the eight compass points (0 north,
+ * 1 north-east ... 7 north-west).
+ */
+export function wayTo(from, to) {
+  const rad = Math.PI / 180;
+  const [a, b] = [from.lat * rad, to.lat * rad];
+  let d = (to.lon - from.lon) * rad;
+  if (Math.abs(d) > Math.PI) d -= Math.sign(d) * 2 * Math.PI; // the short way round
+  const h = Math.sin((b - a) / 2) ** 2 + Math.cos(a) * Math.cos(b) * Math.sin(d / 2) ** 2;
+  const up = (x) => Math.log(Math.tan(Math.PI / 4 + x / 2)); // height on a Mercator map
+  const bearing = (Math.atan2(d, up(b) - up(a)) / rad + 360) % 360;
+  return { km: 12742 * Math.asin(Math.sqrt(h)), bearing, dir: Math.round(bearing / 45) % 8 };
+}
+
 export function outlineDailyCodes(codes, day) {
   if (day < OUTLINE_FROM || !codes?.length) return [];
   const sorted = [...codes].sort();

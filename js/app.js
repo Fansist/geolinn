@@ -4,7 +4,7 @@ import {
   startAtlas, atlasPart, groupSteps, answerKeySteps, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes, matchOutline, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
+  OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
 } from './engine.js';
 import { lookUp, moreApplies, warmUp } from './more.js';
 import { rowCount } from './columns.js';
@@ -32,7 +32,7 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '37';
+const DATA_VERSION = '38';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -1887,7 +1887,7 @@ function renderPlay(keepScroll = false) {
             <button class="btn btn-primary" type="submit">Go</button>
           </form>`}
           <p class="feedback" id="feedback" aria-live="polite"></p>
-          <ul class="tried" id="tried" aria-label="Answers that didn't count">${game.guesses.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
+          <ul class="tried" id="tried" aria-label="Answers that didn't count">${game.guesses.map((g) => triedHtml(p, g)).join('')}</ul>
           <div class="play-foot">
             <button class="btn-link" type="button" data-action="giveup">Give up on this one</button>
           </div>
@@ -2213,6 +2213,28 @@ function settleGuess(p, guess, m) {
   else rejectGuess(p, guess, m);
 }
 
+const HEAD = ['Head {km} north.', 'Head {km} north-east.', 'Head {km} east.', 'Head {km} south-east.', 'Head {km} south.', 'Head {km} south-west.', 'Head {km} west.', 'Head {km} north-west.'];
+const WAY_SVG = (deg) => `<svg class="way" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M12 3 5.5 20 12 16.4 18.5 20z"/></svg>`;
+
+/** From a wrong country to the one behind the outline: how far, and which way. */
+function wayFrom(p, e) {
+  const c = pictureCountry(p);
+  if (!c || !e || e.lat == null || c.lat == null) return null;
+  const way = wayTo(e, c);
+  const step = way.km < 1000 ? 10 : 50;
+  return { ...way, km: fmtKm(Math.max(10, Math.round(way.km / step) * step)), next: !!c.borders?.includes(e.a3) };
+}
+
+/** A guess that didn't count. In the Outline daily it also points the way. */
+function triedHtml(p, guess, m = null) {
+  if (isOutline(p)) {
+    const r = m || matchOutline(atlas, ruleFor(p), guess);
+    const way = r.status === 'wrong' && wayFrom(p, r.e);
+    if (way) return `<li class="with-way"><s>${esc(shown(r.e))}</s> ${WAY_SVG(way.bearing)} ${esc(way.km)}</li>`;
+  }
+  return `<li>${esc(guess)}</li>`;
+}
+
 function rejectGuess(p, guess, m) {
   const input = $('#guess');
   const feedback = $('#feedback');
@@ -2222,7 +2244,9 @@ function rejectGuess(p, guess, m) {
   persist();
   let msg;
   if (isOutline(p) && m.status === 'wrong') {
-    msg = t('Not {name}. Try again.', { name: shown(m.e) });
+    const way = wayFrom(p, m.e);
+    msg = way ? `${t(way.next ? 'Not {name}, but they share a border.' : 'Not {name}.', { name: shown(m.e) })} ${t(HEAD[way.dir], { km: way.km })}`
+      : t('Not {name}. Try again.', { name: shown(m.e) });
   } else if (isOutline(p)) {
     msg = t("“{guess}” isn't a country in the atlas. Check the spelling.", { guess });
   } else if (m.status === 'wrong') {
@@ -2241,7 +2265,7 @@ function rejectGuess(p, guess, m) {
   }
   feedback.textContent = msg;
   feedback.className = 'feedback bad';
-  $('#tried').insertAdjacentHTML('beforeend', `<li>${esc(guess)}</li>`);
+  $('#tried').insertAdjacentHTML('beforeend', triedHtml(p, guess, m));
   input.classList.remove('shake');
   void input.offsetWidth;
   input.classList.add('shake');
