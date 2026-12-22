@@ -7,7 +7,7 @@ import { asImage } from './share-image.js';
 import { TIER_BY_ID } from './tiers.js';
 
 const W = 1080;
-const SITE = 'fansist.github.io/geolinn';
+const SITE = 'geolinn.com';
 const LADDER = ['path', 'trod', 'scenic', 'remote', 'uncharted', 'gem'];
 
 /** Lines of `text` that fit `width` at the current font, breaking at spaces. */

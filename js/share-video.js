@@ -11,7 +11,7 @@ import { t, lang, isRtl } from './i18n.js';
 const W = 720;
 const H = 1280;
 const FPS = 30;
-const SITE = 'fansist.github.io/geolinn';
+const SITE = 'geolinn.com';
 const INTRO = 1.6;
 const STEP = 2.2;
 const OUTRO = 3.4;

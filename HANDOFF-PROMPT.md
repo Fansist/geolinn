@@ -6,7 +6,7 @@ Copy everything below the line into the other AI.
 
 You are continuing development of **Geolinn**, a free browser game: each round shows a geography or history prompt ("Name a river in Europe"), the player has 30 seconds to type an answer, and rarer correct answers score more. It is an original game; it only shares mechanics with Krillion, so never use Krillion's name, text, art or look.
 
-- Repository: https://github.com/fansist/geolinn (public). GitHub Pages serves the `main` branch at https://fansist.github.io/geolinn/.
+- Repository: https://github.com/fansist/geolinn (public). GitHub Pages serves the `main` branch at https://geolinn.com/.
 - Plain static site, no build step: `index.html`, `css/style.css`, ES modules in `js/`, data in `data/*.json`, build and test scripts in `tools/`, database SQL in `supabase/schema.sql`. Read `README.md` first: it explains rarity, the data build, the database and the credits.
 - Run locally: `python3 -m http.server 8000` in the repo, then open http://localhost:8000/. Tests: `node --max-old-space-size=4096 tools/test-core.mjs` must end with "all checks passed".
 

@@ -2,7 +2,7 @@
 
 **Take the road less travelled.** A daily geography and history game: name a place (or a person, a lost country or a historic site) that fits the prompt, and the fewer people who would think of it, the more points you score.
 
-Play at **https://fansist.github.io/geolinn/**
+Play at **https://geolinn.com/**
 
 ## How it plays
 
@@ -56,7 +56,7 @@ Play at **https://fansist.github.io/geolinn/**
 - **Public explorer profile:** in the passport, *Make my profile* publishes a page at `?p=CODE` with a nickname (checked like group nicknames), rank, distance, stamps, treasures, best streak, countries reached on a map and the three rarest finds. Nothing is public until a player makes it; *Update* republishes it and *Take it down* deletes it. Profiles not updated for a year are removed.
 - **A map behind the question:** when a question names a country, a US state (shown as a ring on the US), a country it borders or a continent, a faint map of it draws itself in behind the question. Questions whose map would give answers away (flags, outlines, map questions, lists of countries) have none. The Themed card carries the emblem of its weekday's topic.
 - **Picture of the day:** the History daily's results show a public-domain painting or photo of one of the day's answers: the summit's buried treasure if it has one, then another prompt's treasure, then a best-known answer. It is framed like a print and "develops" as it loads, with the artist, year and a link to its Wikimedia Commons page. `tools/build-pictures.mjs` looks up each History prompt's treasure and five best-known answers on Wikidata (image, P18) and keeps only files Wikimedia Commons marks public domain or CC0 (`data/pictures.json`, about 1,260 pictures); the image itself is loaded from Commons. Every History daily of the next year has one.
-- **Post kit (`?post`):** a page that isn't linked from the game. It draws a daily's question as an image to post on YouTube Community, Shorts or social media: pick the daily (main, History, Themed or Outlines), today or tomorrow, square (1080 × 1080) or tall (1080 × 1920) and which of the seven questions, then download the PNG and copy a ready-made caption with the link. Images are drawn in the browser (`js/post-image.js`) in the page's language, with flags and outlines for picture questions, the special week's emblem, a *Summit* badge on the seventh question and the rarity ladder. Open `fansist.github.io/geolinn/?post` (or `?post=history`, `?post=themed`, `?post=outlines` to open on that daily).
+- **Post kit (`?post`):** a page that isn't linked from the game. It draws a daily's question as an image to post on YouTube Community, Shorts or social media: pick the daily (main, History, Themed or Outlines), today or tomorrow, square (1080 × 1080) or tall (1080 × 1920) and which of the seven questions, then download the PNG and copy a ready-made caption with the link. Images are drawn in the browser (`js/post-image.js`) in the page's language, with flags and outlines for picture questions, the special week's emblem, a *Summit* badge on the seventh question and the rarity ladder. Open `geolinn.com/?post` (or `?post=history`, `?post=themed`, `?post=outlines` to open on that daily).
 - **Sync codes:** an optional code carries your passport, streaks and daily results between devices, with no account or email (see *Sync codes* below).
 - **Share image:** the results screen can share or download a square PNG with the expedition number, distance and the seven tier marks. It works offline and omits player names and guesses.
 - **Make a video:** the results screen records a 9:16 video of the run in the browser (`js/share-video.js`): the prompts, your answers and tiers, and below them the whole round as one walk through the same landscapes, with the same landings as in the game, ending on the total and the site address. It is drawn on a canvas and recorded with `MediaRecorder` in real time, as MP4 where the browser supports it (Safari, recent Chrome) and WebM otherwise, with no sound. Nothing is uploaded; the file is shared or downloaded from the device.
@@ -203,6 +203,10 @@ A player can carry their progress between devices (a phone and a school laptop, 
 - Leaderboards: every device on a code posts as the code's first device, so a code has one entry per day.
 - *Stop syncing on this device* keeps that device's progress. *Delete my data* deletes everything saved under the code; other devices then stop syncing and keep their own progress.
 - The database (`supabase/schema.sql`, "Sync codes") keeps only a SHA-256 hash of each code, in a private table with RLS on, reached only through `load_progress`, `save_progress` (with a version number so two devices can't overwrite each other) and `delete_progress`. At most 500 new codes an hour can be made. Anyone who has a code can read and change its progress, which the game explains to players.
+
+## Address
+
+The game is served by GitHub Pages from the `main` branch at **geolinn.com** (the `CNAME` file). The domain's DNS is at Namecheap: an ALIAS record for `@` and a CNAME record for `www`, both to `fansist.github.io`. The old address, `fansist.github.io/geolinn`, forwards to it. The address appears in `index.html` (link previews), in the three image makers (`SITE` in `js/post-image.js`, `js/share-image.js` and `js/share-video.js`) and in the database setting `site_url`, which the claim emails use; share links use whatever address the page is on. Progress is kept per address in the browser, so a new address starts empty until a sync code is typed in.
 
 ## Rebuilding the data
 
