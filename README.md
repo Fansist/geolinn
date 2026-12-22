@@ -90,7 +90,10 @@ Fame turns into an estimated share of players who would give each answer. No ans
 ## Project layout
 
 ```
-index.html, css/, js/        the static site (no build step, ES modules)
+index.html, css/, js/        the static site (ES modules; tools/build-shell.mjs writes the file list in index.html)
+sw.js                        the service worker: keeps the game on the device so it opens and plays offline
+manifest.webmanifest         name, icons and shortcuts for installing it as an app (icons: tools/make-icons.mjs)
+js/files.js                  the address of every data file, translation and flag, with its version
 og-image.png                 the picture shown when a link to the game is shared
 js/engine.js                 atlas, prompt rules, matching and scoring (shared with Node)
 js/text.js                   name normalisation, typo tolerance, seeded randomness
@@ -167,6 +170,20 @@ tools/test-core.mjs          matching, scoring and daily-rotation checks
 python3 -m http.server 8000   # then open http://localhost:8000
 node tools/test-core.mjs      # engine checks (add --show for score distributions)
 ```
+
+## Files, versions and offline play
+
+After changing any script, style, data file or translation, run:
+
+```
+node tools/build-shell.mjs
+```
+
+It writes a hash of every file's contents into `index.html` (an import map for the scripts, a list for the rest), and the hash goes in the file's address (`?v=`). A changed file gets a new address, so players never run scripts of two versions together, and files that didn't change aren't downloaded again. `tools/test-core.mjs` fails when it hasn't been run.
+
+`sw.js` asks for the page itself first, so everyone with a connection has the newest version. When a page has loaded everything it needs, it sends the worker the list of its files (`keepOffline()` in `js/app.js`); once all of them are kept, and their contents match their hashes, that version is the one that opens offline. Scores and answers given offline are sent later. Flags and small places are kept as they are met.
+
+`?play=daily`, `?play=hdaily`, `?play=tdaily`, `?play=odaily` and `?play=blitz` open that mode at once; the installed app's shortcuts use them.
 
 ## The answer database
 

@@ -6,6 +6,7 @@
 
 import { key, looseKey, editDistance, skeleton, hash } from './text.js';
 import { cityContinents, weightOf } from './engine.js';
+import { fileUrl } from './files.js';
 
 const KINDS = new Set(['city', 'island', 'lake', 'river', 'mountain', 'range', 'waterfall', 'desert', 'peninsula', 'bay', 'strait', 'sea', 'plateau']);
 // Prompts about capitals or hand-tagged cities: a small town can't be an answer.
@@ -104,11 +105,10 @@ export function matchPlaces(atlas, rule, guess, lines) {
 const shards = new Map(); // number -> Promise of its lines
 
 /** The lines of the file a guess would be in. */
-function linesFor(guess, lang, version, ms) {
+function linesFor(guess, lang, ms) {
   const n = shardOf(placeKey(guess, lang));
   if (!shards.has(n)) {
-    const url = new URL(`../data/more/${n}.json?v=${version}`, import.meta.url);
-    shards.set(n, fetch(url, { signal: AbortSignal.timeout?.(ms) }).then((res) => {
+    shards.set(n, fetch(fileUrl(`data/more/${n}.json`), { signal: AbortSignal.timeout?.(ms) }).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     }).catch((err) => {
@@ -120,15 +120,15 @@ function linesFor(guess, lang, version, ms) {
 }
 
 /** Look a guess up among the smaller places. Resolves to a match, or null (also when offline). */
-export async function lookUp(atlas, rule, guess, version, ms = 4000) {
+export async function lookUp(atlas, rule, guess, ms = 4000) {
   try {
-    return matchPlaces(atlas, rule, guess, await linesFor(guess, atlas.lang, version, ms));
+    return matchPlaces(atlas, rule, guess, await linesFor(guess, atlas.lang, ms));
   } catch {
     return null;
   }
 }
 
 /** Fetch a guess's file ahead, while the guess is still being typed. */
-export function warmUp(text, lang, version) {
-  if (placeKey(text, lang).length >= 4) linesFor(text, lang, version, 8000).catch(() => {});
+export function warmUp(text, lang) {
+  if (placeKey(text, lang).length >= 4) linesFor(text, lang, 8000).catch(() => {});
 }

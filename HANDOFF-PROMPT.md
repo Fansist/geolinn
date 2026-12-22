@@ -20,7 +20,7 @@ You are continuing development of **Geolinn**, a free browser game: each round s
 6. **No secrets or personal email addresses in the repository.** Report emails are sent by Supabase using a Resend key kept in Supabase Vault (`geolinn_resend_key`) and the to/from addresses kept in the private table `private.settings` (`report_to`, `report_from`). Reuse those; never write the addresses or the key into code, SQL files or commits. The Supabase URL and *publishable* key in `js/crowd.js` are public on purpose; never put a secret or service-role key in the client.
 7. **Database safety:** clients may only call `security definer` functions; tables stay locked with RLS (see `supabase/schema.sql`). Never delete existing data. In browser tests, stub every request to `**/rest/v1/**` so tests don't write to the live database.
 8. **Wikidata** queries use a generic User-Agent (`map-quiz-data-build/1.0 (static game data)`) and the existing cached, resumable fetch scripts. Keep the credits in `README.md` and the in-game help up to date (GeoNames, Natural Earth, world-countries, Wikidata, Cliopatria under CC BY 4.0, with changes stated).
-9. When any file in `data/` changes, bump `DATA_VERSION` in `js/app.js` (the last commit, 6d50369, changed data without bumping it, so bump it in your first data commit).
+9. After changing any script, style, data file or translation, run `node tools/build-shell.mjs` (it writes every file's version into `index.html`; the tests check it).
 10. Test on a narrow phone screen and a desktop, in light and dark mode, with no console errors. Commit in small steps with clear messages and push to `main` only when the tests pass.
 
 ## Rebuilding data

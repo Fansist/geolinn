@@ -16,6 +16,8 @@
 //
 // Text inside [translate="no"], inputs, scripts, styles and SVG is left alone.
 
+import { fileUrl } from './files.js';
+
 export const LANGS = [
   ['en', 'English'],
   ['es', 'Español'],
@@ -275,7 +277,7 @@ function form(m, template, one) {
 }
 
 /** Load the language and start translating the page. Call before drawing. */
-export async function initI18n(version = '') {
+export async function initI18n() {
   lang = pickLang();
   const root = document.documentElement;
   root.lang = lang;
@@ -288,7 +290,7 @@ export async function initI18n(version = '') {
     document.head.append(link);
   }
   try {
-    const get = (file) => fetch(`lang/${file}.json?v=${version}`).then((r) => (r.ok ? r.json() : {}));
+    const get = (file) => fetch(fileUrl(`lang/${file}.json`)).then((r) => (r.ok ? r.json() : {}));
     const [dict, prompts] = await Promise.all([get(lang), get(`${lang}-prompts`).catch(() => ({}))]);
     strings = new Map([...Object.entries(prompts || {}), ...Object.entries(dict.strings || {})]);
     patterns = compile(dict.patterns);

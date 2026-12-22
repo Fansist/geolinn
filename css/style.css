@@ -138,8 +138,8 @@ body::before {
   inset: 0;
   pointer-events: none;
   background: var(--contour);
-  -webkit-mask: url('contours.svg') center top / 760px;
-  mask: url('contours.svg') center top / 760px;
+  -webkit-mask: url('contours.svg?v=K5JLDj_K') center top / 760px;
+  mask: url('contours.svg?v=K5JLDj_K') center top / 760px;
   z-index: -1;
 }
 
@@ -4693,6 +4693,55 @@ dialog.dlg-all {
   .time-up .blitz-card {
     animation: none;
   }
+}
+
+/* ------------------------------------------- on the device, without a connection */
+
+.offline-note {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.app-art {
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-art .arrow {
+  stroke: var(--accent);
+}
+
+.install-body ol {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.install-body li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  font-weight: 600;
+}
+
+.install-body li svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* ------------------------------------------------------ streak freezes */

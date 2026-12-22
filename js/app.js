@@ -10,6 +10,7 @@ import { lookUp, moreApplies, warmUp } from './more.js';
 import { rowCount } from './columns.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash, editDistance } from './text.js';
+import { fileUrl, everyFile, build } from './files.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
@@ -32,7 +33,6 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '40';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -92,7 +92,7 @@ function themeEmblem(list) {
 function pictureHtml(p, small = false) {
   const flag = p?.show?.flag;
   const outline = p?.show?.outline;
-  if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="img/flags/${flag.toLowerCase()}.svg" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
+  if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="${fileUrl(`img/flags/${flag.toLowerCase()}.svg`)}" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
   if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline, small)}</figure>`;
   return '';
 }
@@ -277,7 +277,7 @@ let firstInLine = null; // Promise of an atlas part the player is waiting for
  */
 function fetchNames(file, background) {
   if (lang === 'en' || file === 'prompts') return Promise.resolve(null);
-  const url = new URL(`../lang/${lang}-names-${file}.json?v=${DATA_VERSION}`, import.meta.url);
+  const url = fileUrl(`lang/${lang}-names-${file}.json`);
   return fetch(url, background ? { priority: 'low' } : {})
     .then((res) => (res.ok ? res.json() : null))
     .catch(() => null);
@@ -285,7 +285,7 @@ function fetchNames(file, background) {
 
 function fetchData(file, background = false) {
   if (!fetching[file]) {
-    const url = new URL(`../data/${file}.json?v=${DATA_VERSION}`, import.meta.url);
+    const url = fileUrl(`data/${file}.json`);
     const json = fetch(url, background ? { priority: 'low' } : {}).then((res) => {
       if (!res.ok) throw new Error(`${file}.json: HTTP ${res.status}`);
       return res.json();
@@ -425,7 +425,86 @@ async function bringTheRest() {
   } finally {
     bringing = false;
   }
+  if (ANSWER_FILES.every((f) => atlasParts.has(f))) keepOffline();
 }
+
+// ------------------------------------------------ on the device, without a connection
+
+/** Whether the game was opened from its icon, as an app. */
+const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIphone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let askInstall = null; // the browser's own install question, once it offers one
+let keeping = false;
+
+function startWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  if (isApp()) navigator.storage?.persist?.().catch(() => {}); // the browser shouldn't clear an app's progress
+}
+
+/** Every answer is in: have the worker (sw.js) keep this version's files, so that the game opens and plays offline. */
+async function keepOffline() {
+  if (keeping || navigator.connection?.saveData || !('serviceWorker' in navigator)) return;
+  keeping = true;
+  const worker = (await navigator.serviceWorker.ready).active;
+  const fonts = performance.getEntriesByType('resource').map((r) => r.name).filter((url) => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url));
+  const day = dayNumber();
+  const flags = [day, day + 1].flatMap((d) => dailyIds(d)).map((id) => byId.get(id)?.show?.flag).filter(Boolean);
+  worker?.postMessage({
+    build: build(),
+    files: [...new Set([...everyFile(lang), ...flags.map((f) => fileUrl(`img/flags/${f.toLowerCase()}.svg`)), ...fonts,
+      ...['favicon.svg', 'manifest.webmanifest', 'img/icon-192.png'].map((f) => new URL(f, document.baseURI).href)])],
+  });
+}
+
+const APP_SVG = '<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="5" width="22" height="38" rx="4"/><path d="M21 38h6" /><path class="arrow" d="M24 13v14m-6-6 6 6 6-6"/></svg>';
+
+function installLineHtml() {
+  if (isApp() || !(askInstall || isIphone)) return '';
+  return rowHtml({ action: 'install', art: APP_SVG, title: 'Install Geolinn', line: 'Opens like an app, and plays offline' });
+}
+
+function fillInstall() {
+  const slot = $('#install-slot');
+  if (!slot) return;
+  slot.innerHTML = installLineHtml();
+  slot.hidden = !slot.innerHTML;
+}
+
+window.addEventListener('beforeinstallprompt', (ev) => {
+  ev.preventDefault(); // asked for from the home screen instead
+  askInstall = ev;
+  fillInstall();
+});
+window.addEventListener('appinstalled', () => {
+  askInstall = null;
+  fillInstall();
+});
+
+async function install() {
+  if (!askInstall) {
+    $('#dlg-install').showModal();
+    return;
+  }
+  const ask = askInstall;
+  askInstall = null;
+  ask.prompt();
+  await ask.userChoice.catch(() => {});
+  fillInstall();
+}
+
+const OFFLINE_NOTE = "You're offline. You can still play: your scores and answers are sent when you're back.";
+function showOffline() {
+  const note = $('#offline-note');
+  if (note) note.hidden = navigator.onLine;
+}
+window.addEventListener('offline', showOffline);
+window.addEventListener('online', () => {
+  showOffline();
+  flushScores();
+  if (savedCode()) syncNow();
+  bringTheRest();
+});
 
 // ------------------------------------------------- names in the player's language
 
@@ -570,7 +649,7 @@ async function ensureAtlas(list) {
 }
 
 async function loadData() {
-  const outlinesFile = fetch(new URL(`../data/outlines.json?v=${DATA_VERSION}`, import.meta.url))
+  const outlinesFile = fetch(fileUrl('data/outlines.json'))
     .then((res) => (res.ok ? res.json() : { codes: [] }))
     .catch(() => ({ codes: [] }));
   const [countries, states, promptList] = await Promise.all(CORE_FILES.map((f) => fetchData(f)));
@@ -1024,6 +1103,7 @@ function renderHome() {
         <p>Name a place that fits the prompt. The fewer people who would think of it, the more points you score.</p>
       </div>
 
+      <p class="offline-note" id="offline-note" ${navigator.onLine ? 'hidden' : ''}>${OFFLINE_NOTE}</p>
       ${challengeCardHtml()}
       ${dailyCardHtml()}
 
@@ -1058,6 +1138,7 @@ function renderHome() {
         ${groupsCardHtml()}
         ${rankLineHtml()}
         ${syncLineHtml()}
+        <div id="install-slot" ${installLineHtml() ? '' : 'hidden'}>${installLineHtml()}</div>
       </div>
 
       <p class="footer-note"><span>${fmt(atlasSize())} places, people and events · ${fmt(prompts.length)} prompts</span> <button class="btn-link" data-action="help">How scoring works</button></p>
@@ -1073,7 +1154,7 @@ function renderHome() {
 let otdFile = null;
 
 function loadOnThisDay() {
-  otdFile ||= fetch(new URL(`../data/onthisday.json?v=${DATA_VERSION}`, import.meta.url))
+  otdFile ||= fetch(fileUrl('data/onthisday.json'))
     .then((res) => (res.ok ? res.json() : null))
     .catch(() => null);
   return otdFile;
@@ -2183,7 +2264,7 @@ function judgeGuess(p, guess) {
   const k = key(guess);
   const sure = m.status === 'correct' && !(m.via === 'fuzzy' && (k.length <= 7 || editDistance(k, key(m.label || m.e.name), 2) > 1));
   if (sure || !moreApplies(p)) return last(m);
-  return lookUp(atlas, rule, guess, DATA_VERSION).then((found) => {
+  return lookUp(atlas, rule, guess).then((found) => {
     if (m.status === 'correct') return found?.status === 'correct' && found.via === 'exact' ? found : m;
     if (found?.status === 'correct') return found;
     return last(m.status === 'unknown' && found ? found : m);
@@ -2635,7 +2716,7 @@ async function drawPost() {
       ask: p.clue ? t(p.clue) : isOutline(p) ? t('Name it fast: quicker answers score more.') : t('The rarer your answer, the more it scores.'),
       common: isOutline(p) ? '' : t('Common'),
       rare: isOutline(p) ? '' : t('Rare'),
-      flag: p.show?.flag ? `img/flags/${p.show.flag.toLowerCase()}.svg` : '',
+      flag: p.show?.flag ? fileUrl(`img/flags/${p.show.flag.toLowerCase()}.svg`) : '',
       outline,
     });
     if (ticket !== postDrawn || !fig.isConnected) return URL.revokeObjectURL(url);
@@ -2706,7 +2787,7 @@ async function renderReview(link) {
   try {
     await answersFor(p);
     let m = matchGuess(atlas, ruleFor(p), c.guess);
-    if (m.status !== 'correct' && moreApplies(p)) m = (await lookUp(atlas, ruleFor(p), c.guess, DATA_VERSION)) || m;
+    if (m.status !== 'correct' && moreApplies(p)) m = (await lookUp(atlas, ruleFor(p), c.guess)) || m;
     const note = $('#review-now');
     if (m.status !== 'correct' || !note) return;
     note.textContent = `It counts now: the game reads it as ${m.e.name}. Nothing to do.`;
@@ -2957,8 +3038,8 @@ function rarerLine(result) {
   return `Rarer than <b>${Math.min(99, Math.floor(result.beaten * 100))}%</b> of answers.`;
 }
 
-const worldUrl = () => new URL(`../data/world.json?v=${DATA_VERSION}`, import.meta.url);
-const shapesUrl = () => new URL(`../data/shapes.json?v=${DATA_VERSION}`, import.meta.url);
+const worldUrl = () => fileUrl('data/world.json');
+const shapesUrl = () => fileUrl('data/shapes.json');
 
 /** The map and timeline under a result: your answer, the common ones, the treasure. */
 function fillWhere(result, p, listed, sm, tier) {
@@ -3382,7 +3463,7 @@ function renderSummary(fromPlay = false) {
 // History answers from Wikimedia Commons, loaded only for the History daily's results.
 let pictures = null;
 function loadPictures() {
-  pictures ||= fetch(new URL(`../data/pictures.json?v=${DATA_VERSION}`, import.meta.url))
+  pictures ||= fetch(fileUrl('data/pictures.json'))
     .then((res) => (res.ok ? res.json() : {}))
     .catch(() => ({}));
   return pictures;
@@ -4035,6 +4116,8 @@ function unlinkDevice() {
 
 document.addEventListener('visibilitychange', () => {
   if (savedCode()) syncNow();
+  // Left open since another day: the home screen starts again, with the newest version.
+  if (!document.hidden && !game && !blitz && dayNumber() !== bootDay && !document.querySelector('dialog[open]')) location.reload();
 });
 
 if (savedCode()) setBoardId(store.boardId);
@@ -4425,6 +4508,9 @@ document.addEventListener('click', (ev) => {
     case 'blitz':
       openBlitz().catch(loadFailed);
       break;
+    case 'install':
+      install();
+      break;
     case 'sound':
       toggleSound();
       break;
@@ -4453,6 +4539,7 @@ document.addEventListener('click', (ev) => {
       toggleTheme();
       break;
     case 'sync':
+      $('#dlg-install').close();
       openSync();
       break;
     case 'sync-make':
@@ -4497,7 +4584,7 @@ document.addEventListener('input', (ev) => {
   clearTimeout(warmTimer);
   const p = byId.get(game?.ids[game.idx]);
   if (!p || isOutline(p) || !moreApplies(p)) return;
-  warmTimer = setTimeout(() => warmUp(ev.target.value, lang, DATA_VERSION), 350);
+  warmTimer = setTimeout(() => warmUp(ev.target.value, lang), 350);
 });
 
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
@@ -4738,10 +4825,20 @@ $('#lang-list').addEventListener('click', (ev) => {
   else setLang(code);
 });
 
+const bootDay = dayNumber();
+
+/** A link that opens a daily or Blitz at once, from the app's icon or a video: ?play=hdaily. */
+function readPlayLink() {
+  const what = new URLSearchParams(location.search).get('play');
+  if (!what) return null;
+  history.replaceState(null, '', location.pathname + location.hash);
+  return DAILIES[what] || what === 'blitz' ? what : null;
+}
+
 (async function boot() {
   setSoundEnabled(store.sound !== false);
   syncSoundButton();
-  await initI18n(DATA_VERSION);
+  await initI18n();
   document.documentElement.classList.remove('i18n-wait'); // translated: show the page
   try {
     await loadData();
@@ -4751,6 +4848,7 @@ $('#lang-list').addEventListener('click', (ev) => {
     const profile = readProfileLink();
     const post = readPostLink();
     const friend = await readBlitzLink().catch(() => null);
+    const play = readPlayLink();
     $('#screen-loading')?.removeAttribute('aria-busy');
     if (review) renderReview(review);
     else if (post) renderPost(post);
@@ -4759,12 +4857,14 @@ $('#lang-list').addEventListener('click', (ev) => {
       renderHome();
       openGroups({ view: 'join', prefill: groupCode ? showGroupCode(groupCode) : '' });
     } else if (friend) await openBlitz(friend).catch(() => renderHome());
+    else if (play) await (play === 'blitz' ? openBlitz() : startDaily(play)).catch(() => renderHome());
     else if (isNewPlayer()) await startPractice().catch(() => renderHome());
     else {
       renderHome();
       noticeFreezes();
     }
     loadAhead();
+    startWorker();
     flushScores();
     if (savedCode()) syncNow();
   } catch (err) {

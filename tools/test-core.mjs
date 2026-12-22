@@ -19,6 +19,7 @@ import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
 import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
 import { columnsOf, rowsOf } from '../js/columns.js';
+import { buildShell, importsOf } from './build-shell.mjs';
 import { BLITZ_TOPICS, blitzPool, pickBlitz, rememberBlitz, keepBest, encodeBlitz, decodeBlitz } from '../js/blitz.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -1718,25 +1719,22 @@ if (hasHistory && hasEvents) {
   }
 }
 
-// The page asks at once for everything the first screen needs.
+// index.html names every file by its contents, and asks at once for what the first screen needs.
 {
-  console.log('first screen');
+  console.log('page and files');
   const at = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const html = at('index.html');
-  const need = new Set();
-  const queue = ['js/app.js'];
-  while (queue.length) {
-    const f = queue.shift();
-    if (need.has(f)) continue;
-    need.add(f);
-    for (const x of at(f).matchAll(/^(?:import|export)\s[^;]*?from\s+'(\.[^']+)'/gm)) queue.push(path.posix.join(path.posix.dirname(f), x[1]));
-  }
-  need.delete('js/app.js');
-  const listed = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual([...listed].sort(), [...need].sort(), "index.html's modulepreload list must name every script js/app.js imports, and no other");
-  const version = /const DATA_VERSION = '(\d+)'/.exec(at('js/app.js'))[1];
-  const asked = [...html.matchAll(/\.json\?v=(\d+)/g)].map((x) => x[1]);
-  assert.ok(asked.length >= 5 && asked.every((v) => v === version), `index.html asks for data version ${[...new Set(asked)]}, js/app.js for ${version}`);
+  const { html, css } = buildShell(root);
+  assert.equal(at('index.html'), html, 'index.html names other files than there are: run node tools/build-shell.mjs');
+  assert.equal(at('css/style.css'), css, 'css/style.css names another picture than there is: run node tools/build-shell.mjs');
+  assert.ok(importsOf(root).length > 15 && html.indexOf('type="importmap"') < html.indexOf('rel="modulepreload"'), 'the import map comes before the scripts');
+  // The worker reads a version the way the builder writes it.
+  assert.match(at('sw.js'), /digest\('SHA-256'/);
+  const files = [...html.matchAll(/(?:href|src)="((?:js|css|data)\/[^"]+)"/g)].map((x) => x[1]);
+  assert.ok(files.length > 25 && files.every((f) => /\?v=[\w-]{8}$/.test(f)), `without a version: ${files.filter((f) => !/\?v=/.test(f))}`);
+  // Every script that is fetched later is in the import map too.
+  for (const f of fs.readdirSync(path.join(root, 'js'))) if (f !== 'app.js') assert.ok(html.includes(`"./js/${f}":"./js/${f}?v=`), `${f} isn't in the import map`);
+  const manifest = JSON.parse(at('manifest.webmanifest'));
+  for (const icon of manifest.icons) assert.ok(fs.existsSync(path.join(root, icon.src)), icon.src);
 }
 
 // The atlas is the same whatever order its files arrive in, and a small pause between steps changes nothing.
