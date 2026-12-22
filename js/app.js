@@ -4,8 +4,9 @@ import {
   buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes, matchOutline, specialWeekFor, LAUNCH, withAccepted,
+  OUTLINE_FROM, outlineDailyCodes, matchOutline, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
 } from './engine.js';
+import { lookUp, moreApplies, warmUp } from './more.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
@@ -389,6 +390,29 @@ function answerName(r, p) {
   return r.shown && r.lang === lang ? r.shown : shownName(r.answer, kindsOf(p));
 }
 
+/** What to keep with a result about an answer the atlas doesn't list (a smaller place, or a name accepted by hand). */
+const keepPlace = (e) => (e.more || e.kind === 'typed'
+  ? { place: { kind: e.kind, ccs: e.ccs, admin1: e.admin1 || '', lat: e.lat ?? null, lon: e.lon ?? null, volcano: !!e.volcano } } : {});
+
+/** That answer again, from a saved result. */
+function placeOfResult(r) {
+  if (!r?.answer || !r.place) return null;
+  const { ccs = [], ...rest } = r.place;
+  return {
+    ...rest, name: r.answer, k: key(r.answer), ccs, cc: ccs[0], conts: [], tags: [], aliases: [], flags: 0, fame: 1, w: weightOf(1),
+    ...(r.shown && r.lang === lang ? { local: r.shown } : {}),
+  };
+}
+
+/** Answer groups with the player's own answer among them, also when the atlas doesn't list it. */
+function groupsWith(groups, r) {
+  const e = placeOfResult(r);
+  if (!e || groups.has(e.k)) return groups;
+  const out = new Map(groups).set(e.k, { name: e.name, w: e.w, e });
+  out.players = groups.players;
+  return out;
+}
+
 /** The kinds of answer a prompt takes, for shownName. */
 const kindsOf = (p) => p?.rule?.kinds || null;
 
@@ -504,6 +528,7 @@ function prefetchRest() {
 
 let game = null; // the game being played
 let roundDeadline = null; // monotonic clock, even between animation frames
+let heldAt = 0; // when the clock was stopped to look a guess up (0: it runs)
 let timer = null; // requestAnimationFrame handle
 let countdown = null; // setInterval handle on the summary screen
 let revealAt = 0;
@@ -1835,15 +1860,19 @@ function runCountdown(then, total = ROUND_SECONDS) {
 function startTimer(seconds, totalSeconds = ROUND_SECONDS) {
   stopTimer();
   const total = totalSeconds * 1000;
-  const end = performance.now() + seconds * 1000;
-  roundDeadline = end;
+  heldAt = 0;
+  roundDeadline = performance.now() + seconds * 1000;
   const route = $('#route');
   const fill = $('#route-fill');
   const pin = $('#route-pin');
   const secs = $('#secs');
   let lastWhole = null;
   const tick = () => {
-    const left = Math.max(0, end - performance.now());
+    if (heldAt) {
+      timer = requestAnimationFrame(tick);
+      return;
+    }
+    const left = Math.max(0, roundDeadline - performance.now());
     const frac = left / total;
     fill.style.transform = `scaleX(${frac})`;
     pin.style.left = `${frac * 100}%`;
@@ -1997,6 +2026,7 @@ function onGuess(raw) {
     endRound(null, 'time');
     return;
   }
+  if (heldAt) return; // still looking up the last one
   const p = byId.get(game.ids[game.idx]);
   const k = key(guess);
   if (game.guesses.some((g) => key(g) === k)) {
@@ -2011,7 +2041,45 @@ function onGuess(raw) {
     return;
   }
   if (m.status === 'empty') return;
+  if (isOutline(p) || m.status === 'excluded') rejectGuess(p, guess, m);
+  else if (moreApplies(p)) lookFurther(p, guess, m);
+  else settleGuess(p, guess, m);
+}
+
+/**
+ * The atlas doesn't take this guess: look for a smaller place of that name.
+ * The clock stops meanwhile, so a slow connection costs no time.
+ */
+async function lookFurther(p, guess, m) {
+  const at = game.idx;
+  const feedback = $('#feedback');
+  heldAt = performance.now();
+  const slow = setTimeout(() => {
+    feedback.textContent = t('Checking the smaller places…');
+    feedback.className = 'feedback';
+  }, 250);
+  const found = await lookUp(atlas, ruleFor(p), guess, DATA_VERSION);
+  clearTimeout(slow);
+  const waited = heldAt ? performance.now() - heldAt : 0;
+  heldAt = 0;
+  if (!liveRound || game?.idx !== at || !$('#guess')) return; // given up, or left, meanwhile
+  if (roundDeadline !== null) roundDeadline += waited;
+  if (found?.status === 'correct') endRound(found, 'answer', guess);
+  else settleGuess(p, guess, m.status === 'unknown' && found ? found : m);
+}
+
+/** Nothing of that name fits: one last look for a misspelt answer, then it's wrong. */
+function settleGuess(p, guess, m) {
+  const near = m.status === 'unknown' ? matchLoosely(atlas, ruleFor(p), guess) : null;
+  if (near) endRound(near, 'answer', guess);
+  else rejectGuess(p, guess, m);
+}
+
+function rejectGuess(p, guess, m) {
+  const input = $('#guess');
+  const feedback = $('#feedback');
   if ((m.status === 'wrong' || m.status === 'unknown') && !isOutline(p)) submitRejected(p, guess);
+  if (m.status === 'wrong') readAs.set(`${p.id}|${key(guess)}`, m.e);
   game.guesses.push(guess);
   persist();
   let msg;
@@ -2065,7 +2133,7 @@ function endRound(m, how, typed = '') {
       ...(lang === 'en' ? {} : { shown: shown(m.e), lang }),
       points: s.points * (isSummit() ? 2 : 1), tier: s.tier, beaten: s.beaten, share: s.share, guesses: game.guesses.length,
       ...(isSummit() ? { summit: true } : {}),
-      players: s.players, said: s.said,
+      players: s.players, said: s.said, ...keepPlace(m.e),
     };
     // Free roam's hot streak: from the third rare answer in a row, each one earns a bonus.
     if (game.mode === 'free' && hotOn()) {
@@ -2112,6 +2180,8 @@ function claimsHtml(result, p) {
 }
 const CLAIM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
 
+const readAs = new Map(); // "prompt|guess" -> what a refused guess was read as
+
 async function sendClaim(btn) {
   const r = game?.results.at(-1);
   const p = r && byId.get(r.id);
@@ -2119,7 +2189,10 @@ async function sendClaim(btn) {
   if (!p || !guess) return;
   btn.disabled = true;
   const m = matchGuess(atlas, ruleFor(p), guess);
-  const e = m.status === 'wrong' && m.e ? { ...m.e, desc: describe(atlas, m.e) } : null;
+  const read = m.status === 'wrong' ? m.e : readAs.get(`${p.id}|${key(guess)}`);
+  // A name the game has never heard of can be accepted just as it was typed.
+  const e = read ? { ...read, desc: describe(atlas, read) }
+    : { ...typedAnswer(key(guess), guess), desc: 'not in the atlas; if accepted, this name counts as typed' };
   let msg;
   try {
     const status = await claimAnswer(p, guess, e);
@@ -2398,9 +2471,11 @@ async function renderReview(link) {
     <h2>${esc(c.promptText || c.prompt)}</h2>
     <dl class="review-facts">
       <dt>The player typed</dt><dd>${esc(c.guess)}</dd>
-      <dt>The game read it as</dt><dd>${c.key ? `${esc(c.name)}${c.desc ? ` <small>(${esc(c.desc)})</small>` : ''}` : 'Nothing: it isn’t in the atlas, so it can’t be accepted here.'}</dd>
+      <dt>The game read it as</dt><dd>${c.kind === 'typed' ? 'Nothing: it isn’t in the atlas. If you accept it, this name counts just as it was typed.'
+      : c.key ? `${esc(c.name)}${c.desc ? ` <small>(${esc(c.desc)})</small>` : ''}` : 'Nothing: it wasn’t in the atlas when this was sent.'}</dd>
     </dl>
     ${status}
+    <p class="review-status ok" id="review-now" hidden></p>
     ${c.key ? `<div class="review-actions">
       <button class="btn btn-primary" data-review="accept">${c.status === 'accepted' ? 'Accepted' : 'Accept: it counts'}</button>
       <button class="btn btn-ghost" data-review="decline">${c.status === 'declined' ? 'Declined' : 'Decline'}</button>
@@ -2415,6 +2490,21 @@ async function renderReview(link) {
     }
     renderReview(link);
   }));
+  // The atlas may have learned it since: then there is nothing left to decide.
+  const p = byId.get(c.prompt);
+  if (!p || c.status !== 'pending') return;
+  try {
+    await Promise.all([...filesFor([p])].map((f) => fetchData(f)));
+    buildFrom(new Set([...atlasParts, ...filesFor([p])]));
+    let m = matchGuess(atlas, ruleFor(p), c.guess);
+    if (m.status !== 'correct' && moreApplies(p)) m = (await lookUp(atlas, ruleFor(p), c.guess, DATA_VERSION)) || m;
+    const note = $('#review-now');
+    if (m.status !== 'correct' || !note) return;
+    note.textContent = `It counts now: the game reads it as ${m.e.name}. Nothing to do.`;
+    note.hidden = false;
+  } catch {
+    /* the claim can still be decided without this */
+  }
 }
 
 // --------------------------------------------------------- outline daily
@@ -2668,7 +2758,8 @@ const worldUrl = () => new URL(`../data/world.json?v=${DATA_VERSION}`, import.me
 const shapesUrl = () => new URL(`../data/shapes.json?v=${DATA_VERSION}`, import.meta.url);
 
 /** The map and timeline under a result: your answer, the common ones, the treasure. */
-function fillWhere(result, p, groups, sm, tier) {
+function fillWhere(result, p, listed, sm, tier) {
+  const groups = groupsWith(listed, result);
   const ent = (name) => {
     if (!name) return null;
     const g = groups.get(key(name));
@@ -3418,7 +3509,7 @@ async function openAllAnswers(result) {
   await Promise.all([nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 2500 })]);
   if (seq !== allSeq || !dlg.open) return;
 
-  const groups = liveGroups(p);
+  const groups = groupsWith(liveGroups(p), result);
   const players = groups.players || 0;
   const rows = rateAnswers(atlas, ruleFor(p), groups);
   rows.forEach((r, i) => (r.i = i));
@@ -3461,7 +3552,7 @@ async function openAllAnswers(result) {
       <button type="button" class="tchip all" data-all-tier="" aria-pressed="true">All <small>· ${fmt(rows.length)}</small></button>${chips}
     </div>
     ${rows.length > 12 ? `<input type="search" class="all-search" id="all-search" placeholder="${p.cat === 'history' ? 'Find an answer…' : 'Find a place…'}" aria-label="${p.cat === 'history' ? 'Find an answer' : 'Find a place'} in the list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">` : ''}
-    <p class="all-report"><button type="button" class="btn-link" data-action="report-all">Spot a mistake in this list? Report it</button></p>
+    <p class="all-report">${moreApplies(p) ? `<span class="all-more">${esc(t('Smaller places that fit count too, even if they aren’t listed.'))}</span> ` : ''}<button type="button" class="btn-link" data-action="report-all">Spot a mistake in this list? Report it</button></p>
     <div class="all-cols" aria-hidden="true"><span>#</span><span>Answer</span><span>Players</span><span>Points</span></div>`;
   allPaint();
   $('#all-scroll').scrollTop = 0;
@@ -4143,6 +4234,17 @@ document.addEventListener('click', (ev) => {
 });
 
 // Audio may only start after a tap or key press.
+// While a guess is typed, fetch the file of smaller places it would be in, so
+// that looking it up takes no time if the atlas doesn't have it.
+let warmTimer = null;
+document.addEventListener('input', (ev) => {
+  if (ev.target.id !== 'guess' || !liveRound) return;
+  clearTimeout(warmTimer);
+  const p = byId.get(game?.ids[game.idx]);
+  if (!p || isOutline(p) || !moreApplies(p)) return;
+  warmTimer = setTimeout(() => warmUp(ev.target.value, lang, DATA_VERSION), 350);
+});
+
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
 document.addEventListener('keydown', (ev) => {
   unlockAudio();

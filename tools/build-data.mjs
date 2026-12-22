@@ -2,12 +2,14 @@
 // Builds Geolinn's atlas (data/*.json) from open datasets.
 //
 //   node tools/build-data.mjs --gnc <geonamescache data dir> \
-//        --wc <world-countries countries.json> --ne <Natural Earth geojson dir> [--out data]
+//        --wc <world-countries countries.json> --ne <Natural Earth geojson dir> \
+//        --nature <tools/fetch-nature.mjs downloads> [--out data]
 //
 // Sources (all openly licensed):
 //   GeoNames via the geonamescache package (CC BY 4.0): cities, countries
 //   world-countries by mledoze (ODbL): country names, borders, languages, currencies
 //   Natural Earth (public domain): rivers, lakes, mountains, islands, seas, country shapes
+//   Wikidata (CC0): how well known natural features are, and well-known ones Natural Earth lacks
 //   tools/us-states.mjs and tools/supplement.mjs: hand-curated facts and aliases
 
 import fs from 'node:fs';
@@ -16,6 +18,7 @@ import { key, looseKey } from '../js/text.js';
 import { usStates } from './us-states.mjs';
 import { supplement } from './supplement.mjs';
 import { foldCountries, foldCities, foldPhysical } from './fold-countries.mjs';
+import { loadNature, fameFrom } from './nature-places.mjs';
 
 // world-countries files some official languages under a dialect's name, and
 // keeps Russian for three countries where it lost official status in the 1990s.
@@ -481,6 +484,40 @@ for (const s of supplement()) {
     addFeature(s.type, s.name, { aliases: s.aliases, ccs: s.ccs, conts, fame: s.fame, elev: s.elev, volcano: s.volcano });
   }
 }
+// Wikidata (tools/fetch-nature.mjs) knows how many Wikipedias cover a feature:
+// that says how well known it is, except where the supplement does. The
+// well-known ones Natural Earth lacks join the atlas (Samos, Bora Bora, the
+// Eifel); the rest go to the lookup files (tools/build-gazetteer.mjs).
+const MIN_NEW_SITELINKS = 25;
+const curated = new Set(supplement().map((s) => findSame(s.type, s.name, s.ccs, [])).filter(Boolean));
+// What the atlas files a sea under may differ: "English Channel" is one of its straits.
+const WATERS = ['sea', 'ocean', 'bay', 'strait'];
+let added = 0;
+for (const p of loadNature(args.nature, { countries, borders: path.join(args.ne, 'ne_10m_admin_0_countries.geojson') })) {
+  for (const type of p.kinds) {
+    const same = (name) => findSame(type, name, p.ccs, p.conts);
+    const found = same(p.name) || (p.sl >= 10 && p.aliases.map(same).find(Boolean));
+    if (found) {
+      if (found.sl) continue; // a better-known namesake came first
+      Object.assign(found, { sl: p.sl, q: p.q, lat: p.lat, lon: p.lon });
+      if (!curated.has(found)) found.fame = fameFrom(p.sl);
+      found.aliases.push(p.name, ...p.aliases.slice(0, 5));
+      found.elev ||= p.elev;
+      found.volcano ||= p.volcano;
+      // Natural Earth's lines are simplified and miss short stretches of a river or shore.
+      if (!curated.has(found) && ['river', 'lake', 'range'].includes(type)) found.ccs = uniq([...found.ccs, ...p.ccs]);
+      continue;
+    }
+    if (p.sl < MIN_NEW_SITELINKS) continue;
+    if (WATERS.includes(type) && WATERS.some((w) => w !== type && findSame(w, p.name, p.ccs, p.conts))) continue;
+    addFeature(type, p.name, { aliases: p.aliases.slice(0, 6), ccs: p.ccs, conts: p.conts, fame: fameFrom(p.sl), elev: p.elev, volcano: p.volcano });
+    const f = same(p.name);
+    if (!f) continue; // a name in another script
+    Object.assign(f, { sl: p.sl, q: p.q, lat: p.lat, lon: p.lon });
+    added++;
+  }
+}
+console.log(`natural features added from Wikidata: ${added}`);
 console.timeEnd('physical');
 const physicalList = [...new Set([...physical.values()].flat())].filter((f) => !dropped.has(f));
 // An alias that is another, better-known feature's own name is a mislabel
@@ -500,7 +537,11 @@ const physicalRows = physicalList.map((f) => [
   f.fame,
   f.elev || 0,
   f.volcano ? 1 : 0,
+  ...(f.lat == null ? [] : [round(f.lat, 1), round(f.lon, 1)]),
 ]);
+
+// Which Wikidata item each row is, for its names in other languages (tools/fetch-names.mjs).
+fs.writeFileSync(path.join(args.nature, 'atlas-ids.json'), JSON.stringify(physicalList.map((f) => f.q || null)));
 
 // -------------------------------------------------------------------- cities
 console.time('cities');
@@ -534,6 +575,7 @@ const MANUAL_CITY_ALIASES = {
   'MM:Nay Pyi Taw': ['Naypyidaw', 'Naypyitaw', 'Nay Pyi Daw'],
   'GB:London': ['London Town'],
   'FR:Chamonix-Mont-Blanc': ['Chamonix'],
+  'US-WY:Jackson': ['Jackson Hole'],
 };
 const capitalNames = new Map(); // cc -> Set of capital keys
 for (const c of countries) capitalNames.set(c.a2, new Set(c.capital.map(key)));
@@ -589,7 +631,9 @@ for (const c of gnCities) {
     // Only proper-noun, Latin-script alternates: skips codes and lowercase transliterations.
     aliasSources.push(...alts.filter((a) => isLatin(a) && /^\p{Lu}/u.test(a) && !/^[A-Z]{2,4}$/.test(a) && !/\d/.test(a) && a.length >= 3).slice(0, 16));
   }
-  aliasSources.push(...(MANUAL_CITY_ALIASES[`${cc}:${c.name}`] || []));
+  aliasSources.push(...(MANUAL_CITY_ALIASES[`${cc}:${c.name}`] || []), ...(MANUAL_CITY_ALIASES[`${cc}-${c.admin1code}:${c.name}`] || []));
+  // Everyone calls Singapore's "Yishun New Town" just Yishun.
+  if (cc === 'SG' && / New Town$/.test(c.name)) aliasSources.push(c.name.replace(/ New Town$/, ''));
   if (cc === 'US' && c.admin1code === 'DC' && c.name === 'Washington') aliasSources.push('Washington DC', 'Washington D.C.', 'DC');
   let flags = 0;
   if (isCap) flags |= 1;
@@ -696,7 +740,7 @@ const write = (file, data) => {
 write('countries.json', foldCountries(countries));
 write('states.json', states);
 write('physical.json', {
-  fields: ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano'],
+  fields: ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano', 'lat', 'lon'],
   rows: foldPhysical({ rows: physicalRows }).rows,
 });
 write('cities.json', {

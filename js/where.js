@@ -147,9 +147,10 @@ const DATED = new Set(['war', 'battle', 'event', 'pastcountry']);
 const THIS_YEAR = new Date().getFullYear();
 
 /** Where an answer sits: a point, and the countries to shade, or null. */
+const POINTS = new Set(['city', 'island', 'lake', 'mountain', 'waterfall', 'bay', 'strait', 'peninsula']);
 export function placeOf(e) {
   if (!e || !world) return null;
-  if (e.kind === 'city' && e.lat != null) return { pt: project(e.lon, e.lat), shade: [], boxes: [] };
+  if (POINTS.has(e.kind) && e.lat != null) return { pt: project(e.lon, e.lat), shade: [], boxes: [] };
   if (e.kind === 'state') return world.states[e.code] ? { pt: world.states[e.code], shade: [], boxes: [] } : null;
   if (e.kind === 'country' || e.kind === 'territory') {
     const pt = world.centers[e.a2] || (e.lat != null ? project(e.lon, e.lat) : null);
@@ -158,7 +159,7 @@ export function placeOf(e) {
   }
   const ccs = (e.ccs || []).filter((c) => world.centers[c]);
   if (!ccs.length) return null;
-  return { pt: world.centers[ccs[0]], shade: ccs.filter((c) => world.countries[c]), boxes: ccs.map((c) => world.boxes[c]).filter(Boolean) };
+  return { pt: e.lat != null ? project(e.lon, e.lat) : world.centers[ccs[0]], shade: ccs.filter((c) => world.countries[c]), boxes: ccs.map((c) => world.boxes[c]).filter(Boolean) };
 }
 
 /** [start, end] years for things that have them, or null. */

@@ -52,6 +52,8 @@ export const EXTRA_SITES = {
   Cappadocia: 'whs',
   'Serengeti National Park': 'whs',
   'Everglades National Park': 'whs',
+  'Second Temple': 'ancient',
+  "Solomon's Temple": 'ancient',
 };
 // Short names the sites above, and others, go by.
 export const EXTRA_SITE_ALIASES = {
@@ -68,6 +70,8 @@ export const EXTRA_SITE_ALIASES = {
   'Ziggurat of Ur': ['Great Ziggurat of Ur'],
   'Banff National Park': ['Banff'],
   'Philae': ['Temple of Philae', 'Philae Temple'],
+  'Second Temple': ['Temple in Jerusalem', 'Temple of Jerusalem', 'Jerusalem Temple', "Herod's Temple", 'Temple of Herod'],
+  "Solomon's Temple": ['Temple of Solomon', 'First Temple', 'First Temple of Jerusalem'],
 };
 
 // Corrections to sites, by Wikidata label or "label@country": tags to add,
@@ -354,7 +358,18 @@ export const HISTORY_AUDIT = {
   },
 };
 
+// Sites added by hand to the checked-in data (and to every later build, unless
+// the download brings them): name, aliases, tags, ccs, conts, fame, desc.
+export const ADDED_SITES = [
+  ['Second Temple', EXTRA_SITE_ALIASES['Second Temple'].join('|'), 'ancient', 'IL', 'AS', 62, 'Jewish temple in Jerusalem, destroyed by the Romans in 70'],
+  ["Solomon's Temple", EXTRA_SITE_ALIASES["Solomon's Temple"].join('|'), 'ancient', 'IL', 'AS', 60, 'first temple in Jerusalem, destroyed by Babylon in 587 BC'],
+];
+
 export const EVENT_AUDIT = {
+  'Ottoman conquest of Adrianople': {
+    start: 1362, desc: 'conquest of Edirne by the Ottomans in the 1360s',
+    aliases: ['Siege of Adrianople', 'Battle of Adrianople', 'Fall of Adrianople', 'Conquest of Adrianople', 'Adrianople'],
+  },
   'Cold War': { kind: 'event', ccs: '', conts: '', start: 1947, dropTags: 'war' },
   'Arab Spring': { kind: 'event', dropTags: 'war civilwar' },
   'American Civil War': { ccs: 'US', conts: 'NA' },

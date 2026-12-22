@@ -832,6 +832,31 @@ lake|Poyang Lake|Poyang|CN|15||
 lake|Dongting Lake|Dongting|CN|12||
 lake|Lake Tai|Taihu;Tai Hu|CN|15||
 lake|Lake Tuz|Tuz Gölü|TR|15||
+island|Singapore|Pulau Ujong|SG|50||
+island|Maldives|The Maldives|MV|55||
+island|Mauritius||MU|42||
+island|Bahamas|The Bahamas|BS|50||
+island|Bahrain||BH|28||
+island|Samoa||WS|28||
+island|Dominica||DM|25||
+island|Seychelles||SC|38||
+island|Trinidad and Tobago||TT|32||
+island|Antigua and Barbuda||AG|24||
+island|Saint Kitts and Nevis|St Kitts and Nevis|KN|18||
+island|Saint Vincent and the Grenadines|St Vincent and the Grenadines|VC|16||
+island|São Tomé and Príncipe|Sao Tome and Principe|ST|16||
+island|Turks and Caicos Islands|Turks and Caicos|TC|24||
+island|British Virgin Islands||VG|22||
+island|United States Virgin Islands|US Virgin Islands;U.S. Virgin Islands|VI|24||
+island|Cayman Islands|Caymans|KY|30||
+island|French Polynesia||PF|26||
+island|American Samoa||AS|18||
+island|Northern Mariana Islands||MP|12||
+island|Cook Islands||CK|18||
+island|Pitcairn Islands|Pitcairn|PN|18||
+island|Saint Barthélemy|St Barts;Saint Barts;St Barths|BL|24||
+island|Saint Pierre and Miquelon|St Pierre and Miquelon|PM|12||
+island|Åland|Åland Islands;Aland|AX|18||
 desert|Antarctic Desert|Antarctica;Antarctic Polar Desert|AQ|20||
 `;
 

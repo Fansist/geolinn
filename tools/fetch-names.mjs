@@ -1,7 +1,7 @@
 // Downloads the names of the game's answers in its other languages, from Wikidata.
 //
 //   node tools/fetch-names.mjs --raw <history downloads> --ne <Natural Earth folder> \
-//     --gnc <geonamescache data folder> --out <cache folder>
+//     --gnc <geonamescache data folder> --nature <nature downloads> --out <cache folder>
 //
 // --raw is the folder tools/fetch-history.mjs filled (its qids-events.json is
 // written by tools/build-events.mjs). Every query's answer is kept in --out, so a
@@ -12,7 +12,9 @@
 //   countries      Natural Earth's WIKIDATAID, by ISO code
 //   US states      their ISO 3166-2 code (P300)
 //   cities         Natural Earth's WIKIDATAID, else the item with their GeoNames id (P1566)
-//   physical       Natural Earth's wikidataid, else the natural feature with that English name
+//   physical       the item tools/build-data.mjs matched the row to (atlas-ids.json in
+//                  --nature), else Natural Earth's wikidataid, else the natural
+//                  feature with that English name
 //   people, former countries, sites   the item with that English label in the downloads
 //   events         the item tools/build-events.mjs built the row from
 
@@ -26,9 +28,10 @@ const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.i
 const rawDir = arg('--raw');
 const neDir = arg('--ne');
 const gncDir = arg('--gnc');
+const natureDir = arg('--nature');
 const outDir = arg('--out');
-if (!rawDir || !neDir || !gncDir || !outDir) {
-  console.error('usage: node tools/fetch-names.mjs --raw <folder> --ne <folder> --gnc <folder> --out <folder>');
+if (!rawDir || !neDir || !gncDir || !natureDir || !outDir) {
+  console.error('usage: node tools/fetch-names.mjs --raw <folder> --ne <folder> --gnc <folder> --nature <folder> --out <folder>');
   process.exit(1);
 }
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -171,9 +174,12 @@ for (const c of data('countries')) {
     }
   }
   const search = [];
+  const matched = readJSON(path.join(natureDir, 'atlas-ids.json'));
+  if (matched.length !== rows.length) throw new Error('atlas-ids.json is out of date: run tools/build-data.mjs');
   rows.forEach((r, i) => {
     const hits = byName.get(`${group(r[2])}|${key(r[0])}`);
-    if (hits?.size === 1) ids.physical[i] = [...hits][0];
+    if (matched[i]) ids.physical[i] = matched[i];
+    else if (hits?.size === 1) ids.physical[i] = [...hits][0];
     else if (r[5] >= PHYSICAL_MIN_FAME) search.push(i);
   });
   // By English name or one of its other names ("Amazon River"), among bodies of
@@ -249,6 +255,7 @@ for (const c of data('countries')) {
     if (q) ids.pastcountries[i] = q;
   });
   const sites = index(['ancient-details-', 'heritage-details-', 'heritagex-details-', 'sitesx-details-'].flatMap(raw), (r) => r.s, () => null);
+  for (const r of raw('sites-extra-')) if (r.title && QID.test(r.s || '') && !sites.has(key(r.title))) sites.set(key(r.title), [{ q: r.s, y: null }]);
   history.sites.rows.forEach((r, i) => {
     const q = pick(sites, r[0], null);
     if (q) ids.sites[i] = q;

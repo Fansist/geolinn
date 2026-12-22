@@ -10,6 +10,8 @@ const GENERIC_WORDS = new Set([
   'river', 'rio', 'sea', 'desert', 'island', 'islands', 'isle', 'isles', 'range', 'gulf', 'bay',
   'strait', 'straits', 'channel', 'falls', 'waterfall', 'volcano', 'peninsula', 'ocean', 'of', 'plateau',
   'city', 'town', 'di', 'de', 'del', 'du', 'des', 'da',
+  // "Island" as it appears in English names: Ko Tao, Pulau Ubin, Isla Mujeres, Ilha Grande, Île d'Yeu.
+  'ko', 'koh', 'pulau', 'isla', 'ilha', 'ile',
 ]);
 
 // Hebrew final letters and the Greek final sigma, as the letter's usual form.
@@ -163,6 +165,7 @@ export function skeleton(k) {
     .replace(/μπ/g, 'β')
     .replace(/(borough|burgh|bourg|burg|berg|borg)$/, 'burg')
     .replace(/ph/g, 'f')
+    .replace(/cc(?=[eiy])/g, 'c')
     .replace(/ck/g, 'k')
     .replace(/q/g, 'k')
     .replace(/x/g, 'ks')
@@ -170,7 +173,7 @@ export function skeleton(k) {
     .replace(/c/g, 'k')
     .replace(/z/g, 's')
     .replace(/y/g, 'i')
-    .replace(/([bdgkprst])h/g, '$1')
+    .replace(/([bdgkprstw])h/g, '$1')
     .replace(/(.)\1+/g, '$1');
 }
 
@@ -221,6 +224,22 @@ export function surnameKeys(name) {
   if (first < last) out.push(words.slice(first, last + 1).join(''));
   return out;
 }
+
+/**
+ * The name a ruler goes by without a number or an epithet: "francis" for
+ * "Francis II, Holy Roman Emperor", "catherine" for "Catherine the Great".
+ */
+export function rulerKey(name) {
+  const bare = String(name ?? '').replace(/^(?:Emperor|Empress|King|Queen|Pope|Tsar|Sultan|Saint) (?=\p{Lu})/u, '');
+  const m = /^(\p{L}[\p{L}' -]*?)(?: (?:[IVX]+|the \p{Lu}[\p{L}-]*)(?=$|[\s,(])|, (?:King|Queen|Emperor|Empress|Holy Roman))/u.exec(bare);
+  return m ? key(m[1]) : '';
+}
+
+/** The first name in "Michelle Obama". */
+export const firstNameKey = (name) => key(String(name ?? '').split(' ')[0]);
+
+/** Consonants by sound, for guesses that only just miss: "femucino" and "fiumicino" are both "fmsn". */
+export const consonants = (sk) => sk.replace(/[aeiou]/g, '');
 
 // Words that say what kind of event something was rather than which one.
 const EVENT_WORDS = new Set([

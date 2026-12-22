@@ -1,6 +1,9 @@
 // Apply the same corrections to a fresh Wikidata build and a checked-in
 // snapshot. A snapshot update avoids introducing unrelated Wikidata changes.
-import { HISTORY_AUDIT, EVENT_AUDIT } from './history-extras.mjs';
+//   node tools/apply-history-audit.mjs    corrects data/history.json and data/events.json
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES } from './history-extras.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 
 // Each row's Wikidata item, kept through the corrections (not written to the data).
@@ -39,6 +42,8 @@ export function applyHistoryAudit(history) {
   corrected(history.states, HISTORY_AUDIT.states, (r) => r.start);
   corrected(history.sites, HISTORY_AUDIT.sites, (r) => r.ccs);
   history.sites.rows = history.sites.rows.filter((row) => row[2]);
+  const have = new Set(history.sites.rows.map((row) => row[0]));
+  history.sites.rows.push(...ADDED_SITES.filter((row) => !have.has(row[0])).map((row) => [...row]));
 }
 
 // Operations that were not fighting (plans, evacuations, covert, propaganda
@@ -82,4 +87,16 @@ export function applyEventAudit(events) {
     return r;
   });
   operationsThatWereNotBattles(events);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  for (const [file, apply] of [['history', applyHistoryAudit], ['events', applyEventAudit]]) {
+    const at = new URL(`../data/${file}.json`, import.meta.url);
+    const before = fs.readFileSync(at, 'utf8');
+    const data = JSON.parse(before);
+    apply(data);
+    const after = JSON.stringify(data);
+    if (after !== before) fs.writeFileSync(at, after);
+    console.log(`${file}.json: ${after === before ? 'nothing to correct' : 'corrected'}`);
+  }
 }

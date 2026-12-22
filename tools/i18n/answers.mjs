@@ -29,6 +29,7 @@ export const strings = [
   ['kind:whs', 'Patrimonio de la Humanidad', 'Patrimônio Mundial', 'patrimoine mondial', 'Welterbe', 'Warisan Dunia', 'объект Всемирного наследия', 'Μνημείο Παγκόσμιας Κληρονομιάς', 'विश्व धरोहर स्थल', 'אתר מורשת עולמית'],
   ['kind:battle', 'batalla', 'batalha', 'bataille', 'Schlacht', 'pertempuran', 'сражение', 'μάχη', 'लड़ाई', 'קרב'],
   ['kind:war', 'guerra', 'guerra', 'guerre', 'Krieg', 'perang', 'война', 'πόλεμος', 'युद्ध', 'מלחמה'],
+  ['kind:typed', 'aceptada tras la sugerencia de un jugador', 'aceita após sugestão de um jogador', 'acceptée après la demande d’un joueur', 'nach dem Hinweis eines Spielers anerkannt', 'diterima setelah usulan pemain', 'засчитано по заявке игрока', 'δεκτή μετά από αίτημα παίκτη', 'एक खिलाड़ी के दावे के बाद मान्य', 'התקבלה לאחר פנייה של שחקן'],
   ['kind:event', 'acontecimiento histórico', 'acontecimento histórico', 'événement historique', 'historisches Ereignis', 'peristiwa sejarah', 'историческое событие', 'ιστορικό γεγονός', 'ऐतिहासिक घटना', 'אירוע היסטורי'],
   ['USA', 'EE. UU.', 'EUA', 'États-Unis', 'USA', 'AS', 'США', 'ΗΠΑ', 'अमेरिका', 'ארה״ב'],
   ['{year} BC', '{year} a. C.', '{year} a.C.', '{year} av. J.-C.', '{year} v. Chr.', '{year} SM', '{year} до н. э.', '{year} π.Χ.', '{year} ई.पू.', '{year} לפנה״ס'],
