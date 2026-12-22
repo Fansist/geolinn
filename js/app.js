@@ -2820,6 +2820,7 @@ function renderReveal(result, p, groups) {
   const run = playJourney(stage, {
     startKm,
     tier,
+    times: result.summit ? 2 : 1,
     answer: answerName(result, p),
     seed: hash(result.id + (result.answer || '')),
     reduced: reducedMotion(),
@@ -2843,13 +2844,11 @@ function renderReveal(result, p, groups) {
     const body = $('#reveal-body');
     if (!body) return;
     body.hidden = false;
-    $('#sr-result').textContent = `${tier.name}. ${tier.points} points.`;
+    $('#sr-result').textContent = `${tier.name}. ${tier.points * (result.summit ? 2 : 1)} points.`;
     const legs = document.querySelector('.legs');
     if (legs) legs.innerHTML = legsHtml(false);
     const scoreEl = $('#hud-score');
     if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
-    // The summit's second half: the walk covered the tier, the bonus doubles it.
-    if (result.summit && result.points && kmEl) kmEl.textContent = fmtKm((startScore + result.points) * KM_PER_POINT);
     revealAt = performance.now();
     $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
   });

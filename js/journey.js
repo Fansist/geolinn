@@ -41,14 +41,16 @@ function curve(points) {
 
 /**
  * Run a journey on `stage`.
- * opts: { startKm, tier, answer, seed, reduced, onKm(km), onRegion(region) }
+ * opts: { startKm, tier, times, answer, seed, reduced, onKm(km), onRegion(region) }
+ * `times` is 2 on a daily's summit, where every sign is worth, and stands, twice as far.
  * Returns { done: Promise, skip() }.
  */
 export function playJourney(stage, opts) {
-  const { startKm, tier, answer, seed = 1, reduced = false, onKm = () => {}, onRegion = () => {} } = opts;
+  const { startKm, tier, times = 1, answer, seed = 1, reduced = false, onKm = () => {}, onRegion = () => {} } = opts;
   const lost = tier.id === 'lost';
   const gem = tier.id === 'gem';
-  const travel = tier.points * KM_PER_POINT;
+  const worth = (p) => p.points * times;
+  const travel = worth(tier) * KM_PER_POINT;
   const goal = SIGNPOSTS.findIndex((p) => p.id === tier.id); // -1 when lost
   const W = stage.clientWidth || 340;
   const H = stage.clientHeight || 360;
@@ -60,7 +62,7 @@ export function playJourney(stage, opts) {
   const SANS = cssVar('font-ui', 'system-ui, sans-serif');
   const SERIF = cssVar('font-display', 'Georgia, serif');
   const darkMedia = matchMedia('(prefers-color-scheme: dark)');
-  const flagText = fmtNum(tier.points);
+  const flagText = fmtNum(worth(tier));
   const startText = startKm ? fmtKm(startKm) : t('Trailhead');
   const isNight = () => (root.dataset.theme ? root.dataset.theme === 'dark' : darkMedia.matches);
 
@@ -73,7 +75,9 @@ export function playJourney(stage, opts) {
     <div class="j-banner" aria-hidden="true"></div>
     <div class="j-flash" aria-hidden="true"></div>
     <div class="j-result" aria-hidden="true"></div>
-    <div class="j-skip" aria-hidden="true">Tap to skip</div>`;
+    <div class="j-skip" aria-hidden="true">${esc(t('Tap to skip'))}</div>`;
+  // In some languages that label leaves no room for a fact beside it.
+  stage.classList.toggle('wide-skip', stage.querySelector('.j-skip').offsetWidth > 94);
   const canvas = stage.querySelector('.j-canvas');
   const tagEl = stage.querySelector('.j-tag');
   const odo = stage.querySelector('.odo');
@@ -99,18 +103,18 @@ export function playJourney(stage, opts) {
     }
     const width = clamp(w + 48, 98, 168);
     return {
-      i, tier: p, name, pts: t(`${p.points} pts`), size, width,
+      i, tier: p, name, pts: t(`${worth(p)} pts`), size, width,
       x: POST_AT[p.id] * u, gap: (width / 2 + (p.id === 'gem' ? 66 : 32)) * u,
       color: cssVar(p.color, '#7a7264'), passed: false, lit: 0, a: 0, va: 0, pop: 0,
     };
   });
   const endX = goal < 0 ? 0 : posts[goal].x - posts[goal].gap;
-  const marks = [[0, startKm], ...posts.map((p) => [p.x, startKm + p.tier.points * KM_PER_POINT])];
+  const marks = [[0, startKm], ...posts.map((p) => [p.x, startKm + worth(p.tier) * KM_PER_POINT])];
   const kmAt = curve(marks);
   const xAt = curve(marks.map(([a, b]) => [b, a]));
   // The counter reaches a sign's distance as the hiker passes it, and the last
   // one's where the hiker stops.
-  const counted = goal < 0 ? () => 0 : curve([[0, 0], ...posts.slice(0, goal).map((p) => [p.x, p.tier.points * KM_PER_POINT]), [endX, travel]]);
+  const counted = goal < 0 ? () => 0 : curve([[0, 0], ...posts.slice(0, goal).map((p) => [p.x, worth(p.tier) * KM_PER_POINT]), [endX, travel]]);
 
   // The shore, where the hiker hops into a boat. Keep it clear of the ends of
   // the walk, so nobody sets off or arrives in mid-air.
@@ -406,7 +410,7 @@ export function playJourney(stage, opts) {
       <div class="badge" data-tier="${tier.id}">${tierIcon(tier.id)}</div>
       <div class="r-text">
         <div class="r-name">${esc(tier.name)}</div>
-        <div class="r-pts">+${tier.points} pts · ${lost ? 'went nowhere' : `${fmtKm(travel)} travelled`}</div>
+        <div class="r-pts">+${worth(tier)} pts · ${lost ? 'went nowhere' : `${fmtKm(travel)} travelled`}</div>
         <div class="r-quip">${esc(quip)}</div>
       </div>`;
     card.dataset.tier = tier.id;

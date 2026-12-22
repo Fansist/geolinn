@@ -1861,6 +1861,11 @@ dialog::backdrop {
   pointer-events: none;
 }
 
+.wide-skip .j-fact {
+  inset-inline-end: 8px;
+  bottom: 34px;
+}
+
 .j-fact.show {
   opacity: 1;
   transform: none;
