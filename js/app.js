@@ -539,6 +539,8 @@ const OUTLINE_CARD_SVG = `
 const isDaily = (mode) => Object.hasOwn(DAILIES, mode);
 /** A daily's last question from SUMMIT_FROM: its hardest, and it counts double. */
 const isSummit = (g = game, idx = g?.idx) => !!g && isDaily(g.mode) && g.mode !== 'odaily' && g.day >= SUMMIT_FROM && idx === g.ids.length - 1;
+/** What top answers all the way are worth. Treasures come on top of that. */
+const fullScore = (mode, day, n) => n * 100 + (isSummit({ mode, day, ids: { length: n } }, n - 1) ? 100 : 0);
 const dailyNum = (g = game) => DAILIES[g.mode].num(g.day);
 
 function dailyIds(day, mode = 'daily') {
@@ -800,7 +802,7 @@ function dailyCardHtml(mode) {
   if (done) {
     const total = sum(saved.results.map((r) => r.points));
     body = `
-      <div class="done-score">${total}<small> / ${saved.ids.length * 100}</small></div>
+      <div class="done-score">${total}<small> / ${fullScore(mode, day, saved.ids.length)}</small></div>
       <div class="squares" aria-label="Your tiers">${saved.results.map((r) => tierIcon(tierOfResult(r).id, 'tinted')).join('')}</div>
       <div class="daily-actions">
         <button class="btn ${btn}" data-action="${mode}">See your results</button>
@@ -2897,40 +2899,52 @@ function shareText() {
   return `${title}${theme}: ${t(`${total} pts`)}, ${fmtKm(km)}\n${t('Route: {route}', { route })}${found}\n${t('Reached {place}', { place: t(regionAt(km).name) })}\n${siteUrl()}`;
 }
 
-const MAX_KM = 7000;
+const EDGE_KM = 7000;
 
+/**
+ * The day's walk along a bar that ends at the edge of the world. Treasures and
+ * the summit can take a walk past the edge: the bar then runs on to fit it,
+ * with a mark where the edge was.
+ */
 function routeMapHtml(results) {
-  const total = sum(results.map((r) => r.points));
-  const bands = REGIONS.slice(0, -1).map((r, i) => {
-    const next = REGIONS[i + 1];
-    return `<span style="left:${(r.km / MAX_KM) * 100}%;width:${((next.km - r.km) / MAX_KM) * 100}%;background:${r.ground}"></span>`;
-  }).join('');
+  const total = sum(results.map((r) => r.points)) * KM_PER_POINT;
+  const past = total > EDGE_KM;
+  const end = past ? Math.max(EDGE_KM + 500, total * 1.03) : EDGE_KM;
+  const at = (km) => (km / end) * 100;
+  const bands = REGIONS.filter((r) => r.km < end).map((r, i, list) =>
+    `<span style="left:${at(r.km)}%;width:${at((list[i + 1]?.km ?? end) - r.km)}%;background:${r.ground}"></span>`).join('');
   let acc = 0;
   const stops = results.map((r, i) => {
     acc += r.points * KM_PER_POINT;
-    return `<i class="stop" data-tier="${tierOfResult(r).id}" style="left:${(acc / MAX_KM) * 100}%;--d:${i}"></i>`;
+    return `<i class="stop" data-tier="${tierOfResult(r).id}" style="left:${at(acc)}%;--d:${i}"></i>`;
   }).join('');
-  const pct = Math.min(100, ((total * KM_PER_POINT) / MAX_KM) * 100);
+  const edge = `<span><span>Edge of the world</span> · ${fmtKm(EDGE_KM)}</span>`;
   return `
-    <div class="route-map" style="--p:${pct.toFixed(2)}%">
+    <div class="route-map" style="--p:${at(total).toFixed(2)}%">
       <div class="bands" aria-hidden="true">${bands}</div>
+      ${past ? `<i class="edge" style="left:${at(EDGE_KM)}%" aria-hidden="true"></i>` : ''}
       <div class="walked"></div>
       ${stops}
-      <div class="you"><span>You · ${fmtKm(total * KM_PER_POINT)}</span></div>
+      <div class="you"><span>You · ${fmtKm(total)}</span></div>
     </div>
-    <div class="route-ends"><span>Trailhead</span><span><span>Edge of the world</span> · ${fmtKm(MAX_KM)}</span></div>`;
+    <div class="route-ends"><span>Trailhead</span>${past ? `<span class="edge-at" style="--e:${at(EDGE_KM).toFixed(2)}">${edge}</span>` : edge}</div>`;
 }
 
 function logChartHtml(results) {
+  // Treasures (150) and the summit (up to 300) are drawn to scale too.
+  const best = Math.max(100, ...results.map((r) => r.points));
+  const step = best > 200 ? 100 : best > 100 ? 50 : 25;
+  const top = Math.ceil(best / step) * step;
   const cols = results.map((r, i) => {
     const t = tierOfResult(r);
     return `
-      <button type="button" class="lol" data-tier="${t.id}" data-action="answers" data-i="${i}" style="--h:${Math.max(2, Math.min(100, r.points))}%;--d:${i}" aria-label="Prompt ${i + 1}: ${esc(t.name)}, ${r.points} points. See every answer.">
+      <button type="button" class="lol" data-tier="${t.id}" data-action="answers" data-i="${i}" style="--h:${Math.max(2, (r.points / top) * 100)}%;--d:${i}" aria-label="Prompt ${i + 1}: ${esc(t.name)}, ${r.points} points. See every answer.">
         <span class="stem"><span class="head" title="${esc(t.name)}">${tierIcon(t.id, 'tinted')}</span></span>
         <span class="n">${i + 1}</span>
       </button>`;
   }).join('');
-  const grid = [100, 75, 50, 25].map((v) => `<span style="bottom:${v}%"><b>${v}</b></span>`).join('');
+  const grid = Array.from({ length: top / step }, (_, i) => top - i * step)
+    .map((v) => `<span style="bottom:${(v / top) * 100}%"><b>${v}</b></span>`).join('');
   return `<div class="lolli"><div class="grid" aria-hidden="true">${grid}</div>${cols}</div>`;
 }
 
@@ -2943,7 +2957,7 @@ function renderSummary(fromPlay = false) {
   journey = null;
   const total = sum(game.results.map((r) => r.points));
   const km = total * KM_PER_POINT;
-  const max = game.ids.length * 100;
+  const max = fullScore(game.mode, game.day, game.ids.length);
   const rank = rankFor(total);
   const rows = game.results.map((r, i) => {
     const p = byId.get(r.id);
