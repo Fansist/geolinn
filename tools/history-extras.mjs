@@ -367,7 +367,18 @@ export const ADDED_SITES = [
   ["Solomon's Temple", EXTRA_SITE_ALIASES["Solomon's Temple"].join('|'), 'ancient', 'IL', 'AS', 60, 'first temple in Jerusalem, destroyed by Babylon in 587 BC'],
 ];
 
+// `drop` takes a row out; the tag `never` keeps it known by name but never an answer.
 export const EVENT_AUDIT = {
+  'Battle of the Maureaco Fields': {
+    name: 'Battle of the Catalaunian Plains',
+    aliases: ['Catalaunian Plains', 'Catalaunian Fields', 'Battle of the Catalaunian Fields', 'Battle of Châlons', 'Battle of Chalons', 'Châlons'],
+  },
+  'Battle of Kasserine Passe': { name: 'Battle of Kasserine Pass', aliases: ['Kasserine Pass', 'Kasserine'], dropAliases: ['Kasserine Passe', 'Battle of Kasserine Passe'] },
+  'Battle of Vouille': { name: 'Battle of Vouillé', aliases: ['Vouillé'] },
+  'Siege of Odesa 1941': { name: 'Siege of Odesa', aliases: ['Odesa', 'Odessa', 'Siege of Odessa', 'Battle of Odessa', 'Battle of Odesa'], dropAliases: ['Odesa 1941'] },
+  'Revolutionary Armed Forces of Colombia': { drop: true },
+  'World War III': { tags: 'never' },
+  'Anfal campaign': { exclude: true },
   'Ottoman conquest of Adrianople': {
     start: 1362, desc: 'conquest of Edirne by the Ottomans in the 1360s',
     aliases: ['Siege of Adrianople', 'Battle of Adrianople', 'Fall of Adrianople', 'Conquest of Adrianople', 'Adrianople'],

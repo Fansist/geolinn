@@ -3,8 +3,8 @@
 // game and the Node build/test scripts.
 
 import {
-  key, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
-  rulerKey, firstNameKey, consonants, rng, hash, shuffle,
+  key, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
+  rulerKey, numberedKeys, firstNameKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 import { columnsOf } from './columns.js';
@@ -506,7 +506,8 @@ export function compileRule(rule) {
   if (w.contains) spell.push((n) => letters(n).includes(w.contains));
   if (w.lacks) spell.push((n) => !letters(n).includes(w.lacks));
   if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
-  const entityOk = (e) => kinds.has(e.kind) && tests.every((t) => t(e));
+  // Tagged "never": known by name, but no question's answer (World War III hasn't happened).
+  const entityOk = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && tests.every((t) => t(e));
   const spellOk = (label) => spell.every((t) => t(label));
   // Spelling prompts ask about the English name, in every language: a name in
   // the player's language ("Alemania", "Кения") is judged by the English name.
@@ -621,6 +622,7 @@ function nearestNames(atlas, k, sk, max) {
 }
 
 /** Every name of every answer to a rule, ready for typo matching. Cached per rule. */
+const KNOWN_AS_TYPED = 60;
 const answerKeyCache = new WeakMap();
 const answerKeys = (atlas, rule) => answerKeyCache.get(rule) || finish(answerKeySteps(atlas, rule));
 export function* answerKeySteps(atlas, rule) {
@@ -648,7 +650,11 @@ export function* answerKeySteps(atlas, rule) {
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);
       // Names in the player's language, judged on spelling by the English name.
       for (const label of e.localNames || []) {
-        if (rule.test(e, label)) put(key(label), e, label, label === e.local);
+        if (!rule.test(e, label)) continue;
+        put(key(label), e, label, label === e.local);
+        // The place alone, whatever form the name puts it in: "Азенкур" for
+        // «Битва при Азенкуре», "Сталинград" for «Сталинградская битва».
+        if (e.kind === 'battle') for (const place of battlePlaceKeys(label, atlas.lang)) put(place, e, label, label === e.local);
       }
       if (e.kind === 'person' && e.localNames && rule.test(e, e.local)) {
         for (const s of e.localNames.flatMap(surnameKeys)) put(s, e, s, true);
@@ -694,6 +700,7 @@ function shortNames(atlas, rule) {
     for (const e of atlas.byKind.get('person') || []) {
       if (!rule.test(e)) continue;
       put(rulerKey(e.name), e);
+      for (const x of numberedKeys(e.name)) put(x, e);
       if (e.tags.some((t) => FIRST_NAME_TAGS.has(t)) && FIRST_NAME_TAGS.has(rule.tag)) put(firstNameKey(e.name), e);
     }
   }
@@ -727,6 +734,7 @@ function matchOnce(atlas, rule, guess) {
   const k = key(guess);
   if (!k) return { status: 'empty' };
   const lk = looseKey(guess, atlas.lang);
+  const local = atlas.lang && atlas.lang !== 'en';
   const hits = [];
   const add = (list, via) => { if (list) for (const h of list) hits.push({ ...h, via }); };
   add(atlas.index.get(k), 'exact');
@@ -745,6 +753,13 @@ function matchOnce(atlas, rule, guess) {
     const twins = hits.flatMap((h) => (atlas.index.get(h.e.k) || []).filter((x) => x.e !== h.e && x.e.k === h.e.k && rule.test(x.e, x.label)))
       .map((x) => ({ ...x, via: 'loose' }));
     if (twins.length) return { status: 'correct', ...pickBest(twins) };
+    // A battle's name in another language may bend the place's, or be formed
+    // differently: "Фермопилы" and «битва при Фермопилах». English has it plain.
+    if (local && rule.kinds.includes('battle')) {
+      const fought = hits.flatMap((h) => [h.e.k, looseKey(h.e.name)]).flatMap((n) => atlas.index.get(n) || [])
+        .filter((x) => x.e.kind === 'battle' && rule.test(x.e, x.label)).map((x) => ({ ...x, via: 'loose' }));
+      if (fought.length) return { status: 'correct', ...pickBest(fought) };
+    }
     wrong = { status: 'wrong', ...pickBest(hits) };
   }
   if (rule.typed?.has(k)) return { status: 'correct', e: typedAnswer(k, guess), label: guess, via: 'exact' };
@@ -765,7 +780,6 @@ function matchOnce(atlas, rule, guess) {
   // spelling prompt the guess itself must still be spelled to fit.
   // In another language the typed letters needn't be the English name's, so
   // whether the guess fits a spelling prompt is judged on what it turns out to be.
-  const local = atlas.lang && atlas.lang !== 'en';
   const spelled = local || rule.guessOk(guess);
   // "New Heaven" doesn't end in "-haven", but it is one letter from an answer that does.
   const slip = !spelled && !wrong;
@@ -780,7 +794,8 @@ function matchOnce(atlas, rule, guess) {
       const near = allow >= 1 && nearest(ans, k, sk, 1, true);
       if (near) {
         const rival = Math.max(-1, ...hits.filter((h) => rule.kinds.includes(h.e.kind)).map((h) => h.e.fame));
-        const cands = near.idx.filter((i) => ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i])
+        // A well-known one of the same kind was meant as typed: World War I isn't a slip on World War II.
+        const cands = near.idx.filter((i) => ans.keys[i][0] === k[0] && (rival < KNOWN_AS_TYPED || ans.keys[i] === k)).flatMap((i) => ans.hits[i])
           .filter((h) => h.e.fame > rival);
         if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
       }

@@ -1,7 +1,10 @@
 // Apply the same corrections to a fresh Wikidata build and a checked-in
 // snapshot. A snapshot update avoids introducing unrelated Wikidata changes.
-//   node tools/apply-history-audit.mjs    corrects data/history.json and data/events.json
+//   node tools/apply-history-audit.mjs [--raw path/to/raw-history]
+// corrects data/history.json and data/events.json. With --raw, the list of each
+// event's Wikidata item (qids-events.json) stays in step when a row goes.
 import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES } from './history-extras.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
@@ -64,11 +67,14 @@ function operationsThatWereNotBattles(events) {
 }
 
 export function applyEventAudit(events) {
+  const dropped = new Set(Object.entries(EVENT_AUDIT).filter(([, fix]) => fix.drop).map(([name]) => name));
+  events.rows = events.rows.filter((row) => !dropped.has(row[0]));
   // Atrocities filed as military operations: left out like the rest, by name.
   const leftOut = new Set(Object.entries(EVENT_AUDIT).filter(([, fix]) => fix.exclude).map(([name]) => name));
   if (leftOut.size) {
+    const aliases = events.rows.filter((row) => leftOut.has(row[0])).flatMap((row) => row[1].split('|').filter(Boolean));
     events.rows = events.rows.filter((row) => !leftOut.has(row[0]));
-    events.excluded = [...new Set([...(events.excluded || []), ...leftOut])].sort();
+    events.excluded = [...new Set([...(events.excluded || []), ...leftOut, ...aliases])].sort();
   }
   const phases = /^Cold War \(\d{4}–\d{4}\)$/;
   corrected(events, EVENT_AUDIT, (r) => r.start, (r) => {
@@ -90,11 +96,21 @@ export function applyEventAudit(events) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const raw = process.argv.includes('--raw') ? process.argv[process.argv.indexOf('--raw') + 1] : null;
+  const items = raw && path.join(raw, 'qids-events.json');
   for (const [file, apply] of [['history', applyHistoryAudit], ['events', applyEventAudit]]) {
     const at = new URL(`../data/${file}.json`, import.meta.url);
     const before = fs.readFileSync(at, 'utf8');
     const data = JSON.parse(before);
+    const rows = data.rows?.length;
+    if (file === 'events' && items) {
+      const qids = JSON.parse(fs.readFileSync(items, 'utf8'));
+      if (qids.length !== rows) throw new Error(`${items} has ${qids.length} items for ${rows} events`);
+      data.rows.forEach((row, i) => { row.q = qids[i]; });
+    }
     apply(data);
+    if (file === 'events' && items) fs.writeFileSync(items, JSON.stringify(data.rows.map((row) => row.q || null)));
+    else if (file === 'events' && data.rows.length !== rows) console.warn('events were left out: run again on the old events.json with --raw, then rebuild the local names');
     const after = JSON.stringify(data);
     if (after !== before) fs.writeFileSync(at, after);
     console.log(`${file}.json: ${after === before ? 'nothing to correct' : 'corrected'}`);

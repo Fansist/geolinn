@@ -268,7 +268,7 @@ for (const c of data('countries')) {
   const file = path.join(rawDir, 'qids-events.json');
   const qids = fs.existsSync(file) ? readJSON(file) : [];
   const rows = data('events').rows;
-  if (qids.length !== rows.length) console.warn(`qids-events.json has ${qids.length} rows, events.json ${rows.length}: run tools/build-events.mjs first`);
+  if (qids.length !== rows.length) throw new Error(`qids-events.json has ${qids.length} rows, events.json ${rows.length}: run tools/build-events.mjs, or tools/apply-history-audit.mjs with --raw`);
   else qids.forEach((q, i) => QID.test(q || '') && (ids.events[i] = q));
 }
 

@@ -79,6 +79,20 @@ const LOCAL_HISTORY = {
   hi: 'युद्ध लड़ाई संग्राम घेराबंदी का की के सम्राट राजा रानी राष्ट्रपति',
   he: 'קרב מצור מלחמת מלחמה הקיסר קיסר המלך מלך המלכה מלכה הנשיא נשיא',
 };
+// What battles are called besides, dropped only to find the place in a battle's
+// name: "Аламейн" for «Второе сражение при Эль-Аламейне», "Lépante" for the
+// "bataille navale de Lépante". Too common in other names to drop there.
+const LOCAL_BATTLE = {
+  es: 'naval batallas operacion campana ofensiva toma captura conquista invasion ataque caida desembarco en y primera segunda tercera cuarta quinta sexta',
+  pt: 'naval batalhas operacao campanha ofensiva tomada captura conquista invasao ataque queda desembarque em no na primeira segunda terceira quarta quinta sexta',
+  fr: 'navale batailles operation campagne offensive prise capture conquete invasion attaque chute debarquement en sur au aux premiere seconde deuxieme troisieme quatrieme cinquieme',
+  de: 'seeschlacht gefecht seegefecht unternehmen operation feldzug offensive eroberung einnahme invasion angriff fall landung auf in den dem vor vom zur erste zweite dritte vierte funfte',
+  id: 'operasi kampanye serangan penaklukan invasi kejatuhan pendaratan laut di ke pertama kedua ketiga keempat',
+  ru: 'морское бои бой операция поход кампания наступление оборона взятие штурм захват вторжение падение высадка десант блокада на у в во реке первая вторая третья первое второе третье',
+  el: 'ναυμαχια επιχειρηση εκστρατεια επιθεση αλωση κατακτηση καταληψη εισβολη πτωση αποβαση το στο στη στην στον πρωτη δευτερη τριτη',
+  hi: 'ऑपरेशन अभियान आक्रमण कब्जा हमला पतन पर में नौसैनिक पहली दूसरी तीसरी पहला दूसरा तीसरा प्रथम द्वितीय तृतीय',
+  he: 'הקרב הקרבות קרבות המצור מבצע המערכה מערכת כיבוש הכיבוש פלישת הפלישה מתקפת המתקפה נפילת נחיתה הנחיתה על של ליד הראשון הראשונה השני השנייה השלישי השלישית',
+};
 const localGeneric = {};
 /** The generic words of a language, normalized like names. */
 function genericWords(lang) {
@@ -98,6 +112,26 @@ export function looseKey(input, lang = null) {
   const generic = genericWords(lang);
   const words = normalize(input).split(' ').filter((w) => w && !generic.has(w));
   return words.join('');
+}
+
+const battleWords = {};
+// Russian names a battle by an adjective: Полтавская битва, Бородинское сражение.
+const RU_ADJECTIVE = /ск(?:ая|ое|ии|ие)$/;
+
+/** Keys of the place alone in a battle's name in another language. */
+export function battlePlaceKeys(label, lang) {
+  if (!LOCAL_BATTLE[lang]) return [];
+  battleWords[lang] ||= new Set(LOCAL_BATTLE[lang].split(' ').map((w) => normalize(w)).filter(Boolean));
+  const generic = genericWords(lang);
+  const place = normalize(label).split(' ').filter((w) => w && !generic.has(w) && !battleWords[lang].has(w)).join('');
+  if (place.length < 3) return [];
+  if (lang === 'ru' && RU_ADJECTIVE.test(place)) {
+    const stem = place.replace(RU_ADJECTIVE, '');
+    return [place, ...['', 'а', 'о', 'ск', 'ия'].map((end) => stem + end)];
+  }
+  // And German by a compound: Skagerrakschlacht, Marneschlacht.
+  if (lang === 'de' && /..schlacht$/.test(place)) return [place, place.slice(0, -8)];
+  return [place];
 }
 
 /** A name's key and its key without generic words, in one go. The second is '' when it adds nothing. */
@@ -249,6 +283,15 @@ export function rulerKey(name) {
   const bare = String(name ?? '').replace(/^(?:Emperor|Empress|King|Queen|Pope|Tsar|Sultan|Saint) (?=\p{Lu})/u, '');
   const m = /^(\p{L}[\p{L}' -]*?)(?: (?:[IVX]+|the \p{Lu}[\p{L}-]*)(?=$|[\s,(])|, (?:King|Queen|Emperor|Empress|Holy Roman))/u.exec(bare);
   return m ? key(m[1]) : '';
+}
+
+const ROMAN = { I: 1, V: 5, X: 10 };
+/** A ruler's name and number alone, as "charlesv" and "charles5", for "Charles V, Holy Roman Emperor". */
+export function numberedKeys(name) {
+  const m = /^(?:(?:Emperor|Empress|King|Queen|Pope|Tsar|Sultan|Saint) )?(\p{L}[\p{L}' -]*?) ([IVX]+)(?=$|[\s,(])/u.exec(String(name ?? ''));
+  if (!m) return [];
+  const n = [...m[2]].reduce((sum, c, i, all) => sum + (ROMAN[c] < (ROMAN[all[i + 1]] || 0) ? -ROMAN[c] : ROMAN[c]), 0);
+  return [key(`${m[1]} ${m[2]}`), key(`${m[1]} ${n}`)];
 }
 
 /** The first name in "Michelle Obama". */

@@ -904,6 +904,10 @@ if (hasHistory && hasEvents) {
   checkIn(ru, 'ru', 'us-state-any', 'Техас', 'correct', 'Texas');
   checkIn(ru, 'ru', 'h-bt-ww2', 'Сталинградская битва', 'correct', 'Battle of Stalingrad');
   checkIn(ru, 'ru', 'h-empire-any', 'Римская империя', 'correct', 'Roman Empire');
+  // A battle by its place alone, whatever form its name puts the place in.
+  for (const [guess, name] of [['Азенкур', 'Agincourt'], ['Ватерлоо', 'Waterloo'], ['Полтава', 'Poltava'], ['Бородино', 'Borodino'], ['Курск', 'Kursk'], ['Сталинград', 'Stalingrad'],
+    ['Фермопилы', 'Thermopylae'], ['Трафальгар', 'Trafalgar'], ['Канны', 'Cannae']]) checkIn(ru, 'ru', 'h-bt-any', guess, 'correct', `Battle of ${name}`);
+  checkIn(ru, 'ru', 'h-bt-any', 'Лондон', 'wrong');
   // Spelling prompts ask about the English name, in every language.
   checkIn(ru, 'ru', 'c-start-g', 'Германия', 'correct', 'Germany');
   checkIn(ru, 'ru', 'c-start-a', 'Германия', 'wrong');
@@ -917,6 +921,7 @@ if (hasHistory && hasEvents) {
   checkIn(es, 'es', 'ci-in-FR', 'Marsella', 'correct', 'Marseille');
   checkIn(es, 'es', 'us-state-any', 'Nueva York', 'correct', 'New York');
   checkIn(es, 'es', 'c-start-g', 'Alemania', 'correct', 'Germany');
+  checkIn(es, 'es', 'h-bt-any', 'Termópilas', 'correct', 'Battle of Thermopylae');
   checkIn(es, 'es', 'c-start-a', 'Alemania', 'wrong');
   assert.equal(es.countryBy2.get('DE').local, 'Alemania');
 
@@ -932,6 +937,10 @@ if (hasHistory && hasEvents) {
   const de = atlasIn('de');
   checkIn(de, 'de', 'c-cont-EU', 'Oesterreich', 'correct', 'Austria');
   checkIn(de, 'de', 'n-river-any', 'Donau', 'correct', 'Danube');
+  checkIn(de, 'de', 'h-bt-any', 'Skagerrak', 'correct', 'Battle of Jutland');
+  checkIn(de, 'de', 'h-bt-any', 'Lepanto', 'correct', 'Battle of Lepanto');
+
+  checkIn(he, 'he', 'h-bt-any', 'תרמופילאי', 'correct', 'Battle of Thermopylae');
 
   // France's overseas neighbours are accepted under their local names too.
   for (const code of ['de', 'el', 'es', 'fr', 'he', 'hi', 'id', 'pt', 'ru']) {
@@ -945,6 +954,8 @@ if (hasHistory && hasEvents) {
 
   // Cases from the December 2026 translation test.
   const el = atlasIn('el');
+  checkIn(el, 'el', 'h-bt-any', 'Θερμοπύλες', 'correct', 'Battle of Thermopylae');
+  checkIn(el, 'el', 'h-bt-any', 'Σαλαμίνα', 'correct', 'Battle of Salamis');
   checkIn(el, 'el', 'c-cont-SA', 'Εκουαδόρ', 'correct', 'Ecuador');
   checkIn(he, 'he', 'c-cont-NA', 'ארה"ב', 'correct', 'United States');
   checkIn(he, 'he', 'c-cont-NA', 'ארה״ב', 'correct', 'United States');
@@ -1258,7 +1269,15 @@ if (hasHistory && hasEvents) {
   check('h-bt-byzantineottoman', 'Seige Of Adrianople', 'correct', 'Ottoman conquest of Adrianople');
   check('h-bt-in-GR', 'Termópilas', 'correct', 'Battle of Thermopylae');
   check('h-p-hre', 'Francis', 'correct', 'Francis II, Holy Roman Emperor');
+  check('h-p-hre', 'Charles V', 'correct', 'Charles V, Holy Roman Emperor');
+  check('h-p-hre', 'Charles 5', 'correct', 'Charles V, Holy Roman Emperor');
   check('h-p-usfirstlady', 'Hilary', 'correct', 'Hillary Clinton');
+  // A well-known name isn't a slip on a better-known one, and some things aren't answers at all.
+  check('h-war-any', 'World War III', 'wrong', 'World War III');
+  check('h-war-any', 'World War 3', 'wrong', 'World War III');
+  check('h-war-1800s', 'World War I', 'wrong', 'World War I');
+  check('h-bt-any', 'Catalaunian Plains', 'correct', 'Battle of the Catalaunian Plains');
+  check('h-bt-any', 'Anfal', 'excluded');
   // Correcting never reaches for something that doesn't answer the prompt.
   check('c-end-ia', 'Papua New Guinia', 'unknown');
   check('n-river-in-CD', 'Kinshasha', 'unknown');
@@ -1294,6 +1313,7 @@ if (hasHistory && hasEvents) {
   };
   look('n-island-AS', 'Ko Lanta', 'correct', 'Ko Lanta', 'island');
   look('n-island-AS', 'Lanta', 'correct', 'Ko Lanta');
+  look('n-lake-NA', 'Shaver Lake', 'correct', 'Shaver Lake', 'lake');
   look('us-river', 'San Dieguito', 'correct', 'San Dieguito River', 'river');
   look('ci-in-CA', 'Longlac', 'correct', 'Longlac', 'city');
   look('ci-in-IT', 'Paluzza', 'correct', 'Paluzza');
