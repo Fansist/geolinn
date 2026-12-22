@@ -217,6 +217,21 @@ button {
   padding: max(12px, env(safe-area-inset-top)) 16px 4px;
 }
 
+/* Six buttons and the name have to fit the narrowest phones: a bar that is too
+   wide makes the whole page slide sideways. */
+@media (max-width: 420px) {
+  .topbar { padding-inline: clamp(8px, 3.4vw, 14px) 6px; }
+  .brand { gap: 7px; padding-inline-end: 0; }
+  .topbar .brand-mark { width: 30px; height: 30px; }
+  .topbar .brand-name { font-size: clamp(1.12rem, 5.6vw, 1.5rem); }
+  .top-actions { gap: 0; }
+  .top-actions .icon-btn { width: clamp(36px, 10.3vw, 42px); }
+}
+
+@media (max-width: 345px) {
+  .topbar .brand-name { display: none; }
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -758,14 +773,14 @@ main {
 }
 
 .leg + .leg {
-  margin-left: 14px;
+  margin-inline-start: 14px;
   position: relative;
 }
 
 .leg + .leg::before {
   content: '';
   position: absolute;
-  right: 100%;
+  inset-inline-end: 100%;
   top: 50%;
   width: 14px;
   border-top: 2px dotted var(--line);
@@ -1607,7 +1622,7 @@ dialog::backdrop {
   }
 
   .leg + .leg {
-    margin-left: 9px;
+    margin-inline-start: 9px;
   }
 
   .leg + .leg::before {
@@ -1694,6 +1709,13 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shadow);
+}
+
+/* On narrow phones the place name takes what the rest leaves, and never pushes
+   the points off the screen. */
+@media (max-width: 380px) {
+  .hud { grid-template-columns: minmax(0, 1fr) auto max-content; gap: 8px; padding-inline: 11px; }
+  .hud .hud-km span, .hud .hud-score span { letter-spacing: 0.03em; }
 }
 
 .hud b {
