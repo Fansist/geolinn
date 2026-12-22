@@ -4227,6 +4227,8 @@ function openHelp() {
     legend.innerHTML = order.map((id) => TIERS.find((t) => t.id === id)).map((t) => `
       <li data-tier="${t.id}"><span class="sw">${tierIcon(t.id, 'tinted')}</span><span><b>${t.name}</b> <span class="range">${t.points} pts · ${fmtKm(t.points * KM_PER_POINT)}</span><br><span class="note">${t.note}</span></span></li>`).join('');
   }
+  // Lines about something that starts on a later day wait for it.
+  for (const el of $('#dlg-help').querySelectorAll('[data-from]')) el.hidden = dayNumber() < Number(el.dataset.from);
   $('#dlg-help').showModal();
 }
 

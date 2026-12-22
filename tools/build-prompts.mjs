@@ -284,7 +284,7 @@ add('countries', 'c-island-regions', 'c-island-caribbean', 'Name an island count
 }
 
 // ---------------------------------------------------------------- cities
-const CITY_HINT = 'Towns of 5,000+ people count';
+const CITY_HINT = 'Small towns count too';
 add('cities', 'ci-any', 'ci-any', 'Name a city', { kinds: CITY }, { hint: `Anywhere in the world. ${CITY_HINT}` });
 for (const ct of CONT_LIST) add('cities', 'ci-continent', `ci-cont-${ct}`, `Name a city in ${CONTINENTS[ct]}`, { kinds: CITY, where: { continent: ct } }, { hint: CITY_HINT });
 const cityCount = new Map();
@@ -345,12 +345,12 @@ for (const [f, text, hint] of FLAGS) add('us', 'us-state-geo', `us-flag-${f}`, t
 add('us', 'us-state-geo', 'us-no-coast', 'Name a state with no ocean coastline', { kinds: S, where: { noFlags: 'PAG' } }, { hint: "Great Lakes shores don't count" });
 for (const r of ['Northeast', 'Midwest', 'South', 'West']) add('us', 'us-region', `us-region-${r}`, `Name a state in the ${r}`, { kinds: S, where: { region: r } }, { hint: 'US Census Bureau regions' });
 add('us', 'us-capital', 'us-capital', 'Name a US state capital', { kinds: CITY, where: { stateCapital: true } });
-add('us', 'us-city', 'us-city-any', 'Name a US city', USC, { hint: 'Towns of 1,000+ people count' });
-for (const s of raw.states) add('us', 'us-city-state', `us-city-${s.code}`, `Name a city in ${s.name}`, { kinds: CITY, where: { country: 'US', state: s.code } }, { hint: 'Towns of 1,000+ people count', min: 30 });
-for (const l of LETTERS) add('us', 'us-city-start', `us-city-start-${l}`, `Name a US city starting with ${U(l)}`, { kinds: CITY, where: { country: 'US', start: l } }, { hint: 'Towns of 1,000+ people count', min: 60 });
+add('us', 'us-city', 'us-city-any', 'Name a US city', USC, { hint: CITY_HINT });
+for (const s of raw.states) add('us', 'us-city-state', `us-city-${s.code}`, `Name a city in ${s.name}`, { kinds: CITY, where: { country: 'US', state: s.code } }, { hint: CITY_HINT, min: 30 });
+for (const l of LETTERS) add('us', 'us-city-start', `us-city-start-${l}`, `Name a US city starting with ${U(l)}`, { kinds: CITY, where: { country: 'US', start: l } }, { hint: CITY_HINT, min: 60 });
 add('us', 'us-city', 'us-city-100k', 'Name a US city with over 100,000 people', { kinds: CITY, where: { country: 'US', minPop: 100000 } }, { hint: 'City proper' });
 for (const e of ['ville', 'ton', 'burg', 'field', 'wood', 'port', 'dale', 'land', 'view', 'ford', 'city']) {
-  add('us', 'us-city-end', `us-city-end-${e}`, `Name a US city ending in "-${e}"`, { kinds: CITY, where: { country: 'US', end: e } }, { hint: 'Towns of 1,000+ people count', min: 20 });
+  add('us', 'us-city-end', `us-city-end-${e}`, `Name a US city ending in "-${e}"`, { kinds: CITY, where: { country: 'US', end: e } }, { hint: CITY_HINT, min: 20 });
 }
 add('us', 'us-city', 'us-city-saint', 'Name a US city starting with San, Santa or Saint', { kinds: CITY, where: { country: 'US', firstWord: ['san', 'santa', 'saint', 'sainte'] } });
 add('us', 'us-nature', 'us-river', 'Name a river in the United States', { kinds: ['river'], where: { country: 'US' } });
@@ -949,6 +949,8 @@ const final = [
     // A released treasure stays put while it is still a valid answer.
     out.oldGem = out.rule.gem;
     delete out.rule.gem;
+    // The small print under a question follows its definition: it changes no answer.
+    if (defined.has(b.id)) out.hint = defined.get(b.id).hint || undefined;
     // A prompt no daily has used yet follows its definition as it is now.
     const unreleased = b.since > lastOut && !released.has(b.id) && defined.has(b.id);
     if ((REWORDED.has(b.id) || unreleased) && (b.text !== defined.get(b.id)?.text || JSON.stringify(b.rule.kinds) !== JSON.stringify(defined.get(b.id)?.rule.kinds) || JSON.stringify(b.rule.where) !== JSON.stringify(defined.get(b.id)?.rule.where))) {

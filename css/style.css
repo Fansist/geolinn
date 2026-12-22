@@ -1378,7 +1378,8 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 14px 6px 22px;
+  padding: 16px 14px 6px;
+  padding-inline-start: 22px;
   position: sticky;
   top: 0;
   background: var(--card);
@@ -1408,15 +1409,6 @@ dialog::backdrop {
 .dlg-body .small {
   font-size: 0.88rem;
   color: var(--ink-soft);
-}
-
-.steps {
-  padding-left: 22px;
-  margin: 8px 0 0;
-}
-
-.steps li {
-  margin-bottom: 6px;
 }
 
 .tier-legend {
@@ -4035,15 +4027,6 @@ dialog.dlg-all {
     width: 38px;
     height: 38px;
   }
-}
-
-.small-list {
-  margin: 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 6px;
-  font-size: 0.9rem;
-  color: var(--ink-soft);
 }
 
 /* ------------------------------------------------------------- account */
@@ -7360,4 +7343,134 @@ button.row:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .past .tm-c.hit { animation: none; }
+}
+
+/* --------------------------------------------------------- how to play */
+
+.sprite {
+  position: absolute;
+}
+
+.how {
+  counter-reset: how;
+  display: grid;
+  gap: 14px;
+  margin: 16px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.how li {
+  counter-increment: how;
+  position: relative;
+  min-height: 30px;
+  padding-inline-start: 43px;
+}
+
+.how li::before {
+  content: counter(how);
+  position: absolute;
+  top: -1px;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--sea-tint);
+  color: var(--sea-deep);
+  font: 600 1.02rem/1 var(--font-display);
+}
+
+.how li[data-from] {
+  color: var(--ink);
+}
+
+.folds {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.fold {
+  border-bottom: 1px solid var(--line);
+}
+
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 52px;
+  padding: 8px 2px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--sea);
+}
+
+.sprite symbol,
+.fold summary svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fold summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -5px 6px 0;
+  margin-inline-start: auto;
+  border: 2px solid var(--ink-faint);
+  border-top: 0;
+  border-left: 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s var(--ease);
+}
+
+.fold[open] summary::after {
+  transform: translateY(4px) rotate(225deg);
+}
+
+.fold-body {
+  padding: 2px 0 16px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.fold-body ul {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fold-body p:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fold[open] .fold-body {
+    animation: fold-in 0.28s var(--ease);
+  }
+
+  @keyframes fold-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
 }
