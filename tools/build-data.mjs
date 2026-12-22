@@ -19,6 +19,7 @@ import { usStates } from './us-states.mjs';
 import { supplement } from './supplement.mjs';
 import { foldCountries, foldCities, foldPhysical } from './fold-countries.mjs';
 import { loadNature, fameFrom } from './nature-places.mjs';
+import { packTable, threeDigits } from '../js/columns.js';
 
 // world-countries files some official languages under a dialect's name, and
 // keeps Russian for three countries where it lost official status in the 1990s.
@@ -744,15 +745,17 @@ const write = (file, data) => {
 };
 write('countries.json', foldCountries(countries));
 write('states.json', states);
-write('physical.json', {
-  fields: ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano', 'lat', 'lon'],
-  rows: foldPhysical({ rows: physicalRows }).rows,
-});
-write('cities.json', {
-  fields: ['name', 'aliases', 'country', 'admin1', 'population', 'lat', 'lon', 'fame', 'flags'],
-  flags: { 1: 'national capital', 2: 'regional capital', 4: 'US state capital' },
-  rows: foldCities({ rows: cityRows }).rows,
-});
+// These two are stored by column (js/columns.js). `flags`: 1 for a national
+// capital, 2 for a regional one, 4 for a US state's.
+write('physical.json', packTable(
+  ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano', 'lat', 'lon'],
+  foldPhysical({ rows: physicalRows }).rows,
+));
+for (const r of cityRows) r[4] = threeDigits(r[4]);
+write('cities.json', packTable(
+  ['name', 'aliases', 'country', 'admin1', 'population', 'lat', 'lon', 'fame', 'flags'],
+  foldCities({ rows: cityRows }).rows,
+));
 const typeCounts = {};
 for (const r of physicalRows) typeCounts[r[2]] = (typeCounts[r[2]] || 0) + 1;
 console.log('physical:', typeCounts);

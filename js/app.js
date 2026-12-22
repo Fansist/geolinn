@@ -1,16 +1,16 @@
 // Geolinn: the browser game. Screens: home, play (prompt + reveal), summary.
 
 import {
-  buildAtlas, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
+  startAtlas, atlasPart, groupSteps, answerKeySteps, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
   OUTLINE_FROM, outlineDailyCodes, matchOutline, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
 } from './engine.js';
 import { lookUp, moreApplies, warmUp } from './more.js';
+import { rowCount } from './columns.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash } from './text.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
-import { playJourney, confetti } from './journey.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
 import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId,
@@ -22,22 +22,17 @@ import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
 import { loadWorld, worldReady, loadShapes, shapesReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
-import { makePostImage } from './post-image.js';
-import { tapMap } from './tapmap.js';
 import { project } from './geo.js';
 import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, newBadges, passportHtml, recordPerf } from './passport.js';
-import { makeShareImage, shareResultFile } from './share-image.js';
-import { videoType, videoSeconds, recordRunVideo } from './share-video.js';
 import { initI18n, LANGS, lang, setLang, locale, fmtNum, ltr, t, isRtl } from './i18n.js';
 
 const tr = t; // for functions where `t` names something else
 import { encodeChallenge, decodeChallenge } from './challenge.js';
 import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
-import { factFor } from './facts.js';
 
 const STORE_KEY = 'geolinn:v1';
-const DATA_VERSION = '35';
+const DATA_VERSION = '36';
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -256,15 +251,21 @@ function liveGroups(p) {
 
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 
-// The small core (countries, US states, nature, the prompts) loads first, so the
-// home screen is up at once. Cities, history and events follow in the
-// background, and a round builds the atlas from just the files its prompts need.
-const CORE_FILES = ['countries', 'states', 'physical', 'prompts'];
-const EXTRA_FILES = ['events', 'history', 'cities']; // smallest first
-const FILE_OF_KIND = { city: 'cities', person: 'history', pastcountry: 'history', site: 'history', battle: 'events', war: 'events', event: 'events' };
-const raw = {}; // file -> parsed JSON
-const fetching = {}; // file -> Promise
-let atlasParts = new Set(); // extra files in the current atlas
+// The first screen needs only the countries, the US states and the prompts. The
+// other answers come in the background, one file at a time, and join the atlas
+// while the game runs. A question shows at once; if its answers aren't all in
+// when a guess is made, the clock stops until they are.
+const CORE_FILES = ['countries', 'states', 'prompts'];
+const ANSWER_FILES = ['physical', 'events', 'history', 'cities']; // smallest first
+const FILE_OF_KIND = {
+  country: null, territory: null, state: null, city: 'cities', person: 'history', pastcountry: 'history', site: 'history',
+  battle: 'events', war: 'events', event: 'events',
+};
+const fileOfKind = (k) => (k in FILE_OF_KIND ? FILE_OF_KIND[k] : 'physical');
+const fetching = {}; // file -> Promise of its data and its names in the player's language
+const adding = {}; // file -> Promise of its answers being in the atlas
+const atlasParts = new Set(); // the files in the atlas
+let firstInLine = null; // Promise of an atlas part the player is waiting for
 
 /**
  * The names of a data file's answers in the player's language (lang/<code>-names-<file>.json).
@@ -275,19 +276,18 @@ function fetchNames(file, background) {
   const url = new URL(`../lang/${lang}-names-${file}.json?v=${DATA_VERSION}`, import.meta.url);
   return fetch(url, background ? { priority: 'low' } : {})
     .then((res) => (res.ok ? res.json() : null))
-    .catch(() => null)
-    .then((json) => (raw[`names-${file}`] = json));
+    .catch(() => null);
 }
 
 function fetchData(file, background = false) {
   if (!fetching[file]) {
     const url = new URL(`../data/${file}.json?v=${DATA_VERSION}`, import.meta.url);
-    const data = fetch(url, background ? { priority: 'low' } : {}).then((res) => {
+    const json = fetch(url, background ? { priority: 'low' } : {}).then((res) => {
       if (!res.ok) throw new Error(`${file}.json: HTTP ${res.status}`);
       return res.json();
     });
-    fetching[file] = Promise.all([data, fetchNames(file, background)])
-      .then(([json]) => (raw[file] = json))
+    fetching[file] = Promise.all([json, fetchNames(file, background)])
+      .then(([data, names]) => ({ data, names: names && namesFor(file, data, names) }))
       .catch((err) => {
         delete fetching[file];
         throw err;
@@ -296,80 +296,167 @@ function fetchData(file, background = false) {
   return fetching[file];
 }
 
-/** The extra data files a set of prompts needs. */
+/** The local names that fit a data file, by group. */
+function namesFor(file, data, names) {
+  return namesThatFit(names, Array.isArray(data) ? { [file]: data.length }
+    : data.columns ? { [file]: rowCount(data) }
+      : file === 'history' ? { people: data.people.rows.length, pastcountries: data.states.rows.length, sites: data.sites.rows.length }
+        : { [file]: data.rows.length });
+}
+
+/** The files a set of prompts' answers are in. */
 function filesFor(list) {
   const need = new Set();
   for (const p of list) {
-    if (!p) continue;
-    // History prompts lean on history tags of countries and cities too.
-    if (p.cat === 'history' || p.base === 'history') need.add('history');
-    for (const k of p.rule.kinds) if (FILE_OF_KIND[k]) need.add(FILE_OF_KIND[k]);
+    if (!p || isOutline(p)) continue;
+    const { tag, anyTag } = p.rule.where || {};
+    for (const k of p.rule.kinds) {
+      const own = fileOfKind(k);
+      if (own) need.add(own);
+      // What history made of today's countries and cities ("was part of the
+      // Soviet Union", "hosted the Olympics") is in the history file.
+      if ((tag || anyTag) && (k === 'country' || k === 'city')) need.add('history');
+      // Natural places tell another place from a slip: Bali isn't a misspelt Mali.
+      if ((own === null || own === 'cities') && !isMapPrompt(p)) need.add('physical');
+    }
   }
   return need;
 }
+/** Whether every answer to a prompt is in the atlas yet. */
+const answersIn = (p) => [...filesFor([p])].every((f) => atlasParts.has(f));
 
-/** The local names that fit the data files in use, by group. */
-function localNames(parts) {
-  if (lang === 'en') return null;
-  const fit = (file, counts) => namesThatFit(raw[`names-${file}`], counts);
-  const h = raw.history;
-  return {
-    ...fit('countries', { countries: raw.countries.length }),
-    ...fit('states', { states: raw.states.length }),
-    ...fit('physical', { physical: raw.physical.rows.length }),
-    ...(parts.has('cities') ? fit('cities', { cities: raw.cities.rows.length }) : {}),
-    ...(parts.has('history') ? fit('history', { people: h.people.rows.length, pastcountries: h.states.rows.length, sites: h.sites.rows.length }) : {}),
-    ...(parts.has('events') ? fit('events', { events: raw.events.rows.length }) : {}),
-  };
+/** Let the page breathe: draw a frame, take a tap or a key. */
+const breathe = (() => {
+  if (globalThis.scheduler?.yield) return () => scheduler.yield();
+  const { port1, port2 } = new MessageChannel();
+  const waiting = [];
+  port1.onmessage = () => waiting.shift()?.();
+  return () => new Promise((go) => {
+    waiting.push(go);
+    port2.postMessage(0);
+  });
+})();
+
+/** Do a long job (a generator) in slices of a few milliseconds, so that typing and animation stay smooth. */
+async function inSlices(steps, background = false) {
+  const slice = () => performance.now() + (hold ? 30 : 8); // longer ones while the player waits
+  let until = slice();
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() < until) continue;
+    await breathe();
+    // What the player is waiting for goes first.
+    while (background && firstInLine) await firstInLine;
+    until = slice();
+  }
 }
 
-function buildFrom(parts) {
-  atlas = buildAtlas({
-    countries: raw.countries, states: raw.states, physical: raw.physical,
-    cities: parts.has('cities') ? raw.cities : null,
-    history: parts.has('history') ? raw.history : null,
-    events: parts.has('events') ? raw.events : null,
-    names: localNames(parts),
-    lang,
+/** Fetch a file and add its answers to the atlas, once. */
+function addFile(file, background = false) {
+  adding[file] ||= (async () => {
+    const { data, names } = await fetchData(file, background);
+    delete fetching[file]; // once in the atlas, the file itself isn't needed
+    const added = new Promise((ready, fail) => {
+      const steps = atlasPart(atlas, file, data, { names, ready: () => {
+        partAdded(file);
+        ready();
+      } });
+      inSlices(steps, background).catch(fail);
+    });
+    if (!background) {
+      const first = added.catch(() => {}).then(() => {
+        if (firstInLine === first) firstInLine = null;
+      });
+      firstInLine = first;
+    }
+    await added;
+  })().catch((err) => {
+    delete adding[file];
+    throw err;
   });
-  atlasParts = parts;
-  ruleCache.clear();
-  groupCache = { id: null, groups: null };
-  shownByName = null;
+  return adding[file];
+}
+
+/** Whatever was worked out before a file's answers were in is out of date. */
+function partAdded(file) {
+  atlasParts.add(file);
+  const touched = (rule) => rule.kinds.some((k) => fileOfKind(k) === file) || (file === 'history' && rule.tag);
+  for (const [sig, rule] of ruleCache) if (touched(rule)) ruleCache.delete(sig);
+  if (groupCache.rule && touched(groupCache.rule)) groupCache = { id: null, groups: null };
+  for (const kind of shownByName.keys()) if (fileOfKind(kind) === file) shownByName.delete(kind);
+}
+
+/** Resolves once every answer to a prompt is in the atlas. */
+const answersFor = (p) => Promise.all([...filesFor([p])].map((f) => addFile(f)));
+
+/** Work out all of a prompt's answers while the player thinks, so that judging a guess and the reveal take no time. */
+async function prepareAnswers(p) {
+  await answersFor(p);
+  const rule = ruleFor(p);
+  if (groupCache.rule !== rule) {
+    const groups = await inSlices(groupSteps(atlas, rule));
+    groupCache = { id: p.id, rule, groups };
+  }
+  await inSlices(answerKeySteps(atlas, rule));
+}
+
+/** The files worth having next: this question's, the rest of the game's, today's daily's, then all others. */
+function filesToCome() {
+  const play = game ? game.ids.slice(game.idx) : [];
+  // On a connection that saves data, only what is being played.
+  const daily = navigator.connection?.saveData ? null : dailyIds(dayNumber());
+  const files = [...play, ...(daily || [])].flatMap((id) => [...filesFor([byId.get(id)])]);
+  return [...new Set([...files, ...(daily ? ANSWER_FILES : [])])].filter((f) => !atlasParts.has(f));
+}
+
+let bringing = false;
+/** Bring in the other files, one at a time. One that fails is asked for again when a question needs it. */
+async function bringTheRest() {
+  if (bringing) return;
+  bringing = true;
+  const failed = new Set();
+  try {
+    for (let f; (f = filesToCome().find((x) => !failed.has(x)));) await addFile(f, true).catch(() => failed.add(f));
+  } finally {
+    bringing = false;
+  }
 }
 
 // ------------------------------------------------- names in the player's language
 
 // Answers are stored, counted and shared under their English names, so players of
 // every language add to the same counts. Only what the screen shows changes.
-let shownByName = null; // kind -> Map(key of English name -> entity with a local name)
+const shownByName = new Map(); // kind -> Map(key of English name -> entity with a local name)
 
 /** An answer's name in the player's language. */
 function shown(e) {
   return e ? cap(e.local) || e.name : '';
 }
 
+function bestByName(kind) {
+  let m = shownByName.get(kind);
+  if (!m) {
+    m = new Map();
+    // The best-known place of that name, named or not: "Toledo" is Toledo in
+    // Spain, not the Philippine town whose German name is "Toledo City".
+    for (const e of atlas.byKind.get(kind) || []) {
+      const k = e.k ?? key(e.name);
+      const was = m.get(k);
+      if (!was || e.fame > was.fame) m.set(k, e);
+    }
+    shownByName.set(kind, m);
+  }
+  return m;
+}
+
 /** The local name for a stored English answer name, among the given kinds of answer. */
 function shownName(name, kinds = null) {
   if (lang === 'en' || !name || !atlas) return name;
-  if (!shownByName) {
-    shownByName = new Map();
-    for (const [kind, list] of atlas.byKind) {
-      const m = new Map();
-      // The best-known place of that name, named or not: "Toledo" is Toledo in
-      // Spain, not the Philippine town whose German name is "Toledo City".
-      for (const e of list) {
-        const k = e.k ?? key(e.name);
-        const was = m.get(k);
-        if (!was || e.fame > was.fame) m.set(k, e);
-      }
-      shownByName.set(kind, m);
-    }
-  }
   const k = key(name);
   let best = null;
-  for (const kind of kinds || shownByName.keys()) {
-    const e = shownByName.get(kind)?.get(k);
+  for (const kind of kinds || atlas.byKind.keys()) {
+    const e = bestByName(kind).get(k);
     if (e && (!best || e.fame > best.fame)) best = e;
   }
   return cap(best?.local) || name;
@@ -462,38 +549,34 @@ function loadingHtml(text) {
     </section>`;
 }
 
-/** Make sure the atlas holds everything these prompts need (ids or prompts). */
+/** Whether the maps a question draws are loaded: the world to tap on, or a country's outline. */
+const mapsIn = (p) => !(isMapPrompt(p) && !(worldReady() && tapMap)) && !(p?.show?.outline && !(worldReady() && shapesReady()));
+const mapsFor = (p) => Promise.all([
+  (isMapPrompt(p) || p?.show?.outline) && loadWorld(worldUrl()),
+  isMapPrompt(p) && tapModule().then((m) => (tapMap = m.tapMap)),
+  p?.show?.outline && loadShapes(shapesUrl()),
+].map((job) => Promise.resolve(job).catch(() => {})));
+
+/** Make sure the atlas holds every answer to these prompts (ids or prompts), behind a loading screen. */
 async function ensureAtlas(list) {
-  const prompts = list.map((x) => (typeof x === 'string' ? byId.get(x) : x));
-  // Map questions are answered on the world map, and outlines come from it: have it ready.
-  const outlines = prompts.some((p) => p?.show?.outline);
-  if (((outlines || prompts.some(isMapPrompt)) && !worldReady()) || (outlines && !shapesReady())) {
-    app.innerHTML = loadingHtml('Unfolding the map…');
-    await Promise.all([loadWorld(worldUrl()).catch(() => {}), outlines && loadShapes(shapesUrl()).catch(() => {})]);
-  }
-  const need = filesFor(prompts);
-  if ([...need].every((f) => atlasParts.has(f))) return;
-  const missing = [...need].filter((f) => !raw[f]);
-  app.innerHTML = loadingHtml(missing.length ? 'Unfolding the map…' : 'Plotting the route…');
-  await Promise.all([...need].map((f) => fetchData(f)));
-  app.innerHTML = loadingHtml('Plotting the route…');
-  await nextFrame();
-  buildFrom(new Set([...atlasParts, ...need]));
+  const prompts = list.map((x) => (typeof x === 'string' ? byId.get(x) : x)).filter(Boolean);
+  if (prompts.every((p) => mapsIn(p) && answersIn(p))) return;
+  app.innerHTML = loadingHtml('Unfolding the map…');
+  await Promise.all([...prompts.map(mapsFor), ...prompts.map(answersFor)]);
 }
 
 async function loadData() {
   const outlinesFile = fetch(new URL(`../data/outlines.json?v=${DATA_VERSION}`, import.meta.url))
     .then((res) => (res.ok ? res.json() : { codes: [] }))
     .catch(() => ({ codes: [] }));
-  const [countries, states, physical, promptList] = await Promise.all(CORE_FILES.map((f) => fetchData(f)));
-  void states; void physical;
-  prompts = promptList;
+  const [countries, states, promptList] = await Promise.all(CORE_FILES.map((f) => fetchData(f)));
+  prompts = promptList.data;
   byId = new Map(prompts.map((p) => [p.id, p]));
   // The Outline daily's questions: one per country, kept out of the prompt list
   // (they have one answer each, so no rarity and no Free roam).
   const { codes = [], clues: outlineClues = {} } = await outlinesFile;
   outlineCodes = codes;
-  const a3Of = new Map(countries.map((c) => [c.a2, c.a3]));
+  const a3Of = new Map(countries.data.map((c) => [c.a2, c.a3]));
   for (const a2 of outlineCodes) {
     if (!a3Of.has(a2)) continue;
     byId.set(`o-${a2}`, { id: `o-${a2}`, cat: 'outline', family: 'outline', text: 'Name this country', hint: '', n: 1,
@@ -501,34 +584,44 @@ async function loadData() {
   }
   // A small island nation's outline always says that it's one: few people know them by shape.
   for (const p of byId.values()) if (p.show?.outline && outlineClues[p.show.outline]) p.clue = outlineClues[p.show.outline];
-  buildFrom(new Set());
+  atlas = startAtlas({ countries: countries.data, states: states.data, names: { ...countries.names, ...states.names }, lang });
 }
 let outlineCodes = [];
 
-/** Fetch the rest in the background, one file at a time, once the page is up. */
-function prefetchRest() {
-  // What today's daily needs comes first, so the likeliest next tap is ready.
-  const first = [...filesFor(dailyIds(dayNumber()).map((id) => byId.get(id)))];
-  const order = [...new Set([...EXTRA_FILES.filter((f) => first.includes(f)), ...EXTRA_FILES])];
-  const go = async () => {
-    for (const f of order) {
-      try {
-        await fetchData(f, true);
-      } catch {
-        /* fetched again when a round needs it */
-      }
-    }
-    loadWorld(worldUrl()).catch(() => {});
+// Parts of the game that no first screen needs, fetched once that is up.
+const later = (load) => {
+  let module = null;
+  return () => (module ||= load().catch((err) => {
+    module = null;
+    throw err;
+  }));
+};
+const walkModule = later(() => import('./journey.js'));
+const factsModule = later(() => import('./facts.js'));
+const tapModule = later(() => import('./tapmap.js'));
+const shareModule = later(() => import('./share-image.js'));
+const videoModule = later(() => import('./share-video.js'));
+const postModule = later(() => import('./post-image.js'));
+let walk = null; // js/journey.js, once it's here
+let tapMap = null;
+const confetti = (...args) => walkModule().then((m) => m.confetti(...args), () => {});
+
+/** With the first screen up: the walk, then the answers. */
+function loadAhead() {
+  const go = () => {
+    walkModule().then((m) => (walk = m), () => {});
+    factsModule().catch(() => {});
+    bringTheRest().finally(() => loadWorld(worldUrl()).catch(() => {}));
   };
-  if ('requestIdleCallback' in window) requestIdleCallback(() => go(), { timeout: 2500 });
-  else setTimeout(go, 1200);
+  if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1500 });
+  else setTimeout(go, 400);
 }
 
 // ----------------------------------------------------------------- games
 
 let game = null; // the game being played
 let roundDeadline = null; // monotonic clock, even between animation frames
-let heldAt = 0; // when the clock was stopped to look a guess up (0: it runs)
+let hold = null; // { since } while the clock is stopped to look a guess up
 let timer = null; // requestAnimationFrame handle
 let countdown = null; // setInterval handle on the summary screen
 let revealAt = 0;
@@ -578,7 +671,6 @@ async function startDaily(mode = 'daily', challenge = null) {
   const day = dayNumber();
   const ids = dailyIds(day, mode);
   if (!ids.length) return;
-  await ensureAtlas(ids);
   let saved = store[mode][day];
   if (!saved || !saved.ids?.every((id) => byId.has(id))) {
     saved = { ids, idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
@@ -591,10 +683,27 @@ async function startDaily(mode = 'daily', challenge = null) {
     saved.vs = challenge;
     save();
   }
-  backfillGame(mode, day);
   game = { mode, day, ...saved, state: saved, challenge: saved.vs || null };
-  if (game.idx >= game.ids.length) renderSummary();
-  else renderPlay();
+  if (game.idx < game.ids.length) {
+    await openRound();
+    return;
+  }
+  // Results from before a change of language show their names in the new one.
+  if (lang !== 'en' && saved.results.some((r) => r.answer && r.lang !== lang)) await ensureAtlas(ids);
+  backfillGame(mode, day);
+  renderSummary();
+}
+
+/** Show the current question. One that draws a map waits for it first. */
+async function openRound(keepScroll = false) {
+  const g = game;
+  const p = byId.get(g.ids[g.idx]);
+  if (!mapsIn(p)) {
+    app.innerHTML = loadingHtml('Unfolding the map…');
+    await mapsFor(p);
+    if (game !== g) return; // the player went somewhere else meanwhile
+  }
+  renderPlay(keepScroll);
 }
 
 // ------------------------------------------------------------- challenges
@@ -624,9 +733,8 @@ async function startChallenge() {
   if (!c) return renderHome();
   const mode = challengeDaily(c);
   if (mode) return startDaily(mode, c);
-  await ensureAtlas(c.ids);
   game = { mode: 'challenge', ids: [...c.ids], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS, challenge: c };
-  renderPlay();
+  await openRound();
 }
 
 const friendName = (c) => c.name || 'Your friend';
@@ -739,9 +847,8 @@ function freeState() {
 async function startFree(cats) {
   const picks = freeRoamPick(prompts, cats, PROMPTS_PER_GAME, freeState());
   save();
-  await ensureAtlas(picks);
   game = { mode: 'free', cats, ids: picks.map((p) => p.id), idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
-  renderPlay();
+  await openRound();
 }
 
 // A new player's first prompt: one easy question that teaches the scoring as it's played.
@@ -768,9 +875,8 @@ function markPracticed() {
 async function startPractice() {
   if (!byId.has(PRACTICE_ID)) return renderHome();
   markPracticed();
-  await ensureAtlas([PRACTICE_ID]);
   game = { mode: 'practice', ids: [PRACTICE_ID], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
-  renderPlay();
+  await openRound();
 }
 
 /** Copy the live game fields back into the stored daily record. */
@@ -1000,9 +1106,8 @@ async function fillOnThisDay() {
 async function startOnThisDay() {
   const pick = otdPick(await loadOnThisDay());
   if (!pick || store.otd?.[dayNumber()]) return renderHome();
-  await ensureAtlas([pick.prompt]);
   game = { mode: 'otd', otd: pick, ids: [pick.prompt], idx: 0, results: [], guesses: [], timeLeft: ROUND_SECONDS };
-  renderPlay();
+  await openRound();
 }
 
 /** Remember today's bonus answer, keeping a month of them. */
@@ -1601,15 +1706,8 @@ function renderBlitzSoon() {
     </section>`;
 }
 
-/** Everything in the atlas once loaded, counted from the files without building it. */
-function atlasSize() {
-  const rows = (f) => raw[f]?.rows?.length || 0;
-  const h = raw.history;
-  const known = (raw.countries?.length || 0) + (raw.states?.length || 0) + rows('physical') + rows('cities') + rows('events')
-    + (h ? h.people.rows.length + h.states.rows.length + h.sites.rows.length : 0);
-  // Before the rest has loaded, the count from the last full build.
-  return Math.max(known, 135000);
-}
+/** How many answers the atlas has; until they're all in, the count from the last full build. */
+const atlasSize = () => Math.max(atlas ? atlas.parts.reduce((n, p) => n + p.entities.length, 0) : 0, 140000);
 
 /** Streak, freezes held and frozen days for one daily, worked out from the days played. */
 function streakOf(mode = 'daily') {
@@ -1744,8 +1842,9 @@ function renderPlay(keepScroll = false) {
   stopTimer();
   dropMap();
   journey = null;
+  hold = null;
   const p = byId.get(game.ids[game.idx]);
-  const onMap = isMapPrompt(p) && worldReady();
+  const onMap = isMapPrompt(p) && mapsIn(p);
   // A map question's clock starts 10 seconds higher (once, even if the page is reloaded).
   if (onMap && !game.extended && game.timeLeft >= ROUND_SECONDS - 0.01) {
     game.timeLeft = roundTotal(p);
@@ -1829,10 +1928,9 @@ function renderPlay(keepScroll = false) {
   else startTimer(game.timeLeft, total);
   // Fetch other players' answers for this and the coming prompts (kept for a minute).
   loadCounts(game.ids.slice(game.idx));
-  // Work out every valid answer while the player thinks, so the reveal is instant.
-  setTimeout(() => {
-    if (game && byId.get(game.ids[game.idx]) === p) groupsFor(p);
-  }, 120);
+  if (!isOutline(p)) prepareAnswers(p).catch(() => {}); // asked for again when a guess is made
+  bringTheRest();
+  if (game.ids.some((id) => byId.get(id)?.show?.outline)) loadShapes(shapesUrl()).catch(() => {});
 }
 
 function runCountdown(then, total = ROUND_SECONDS) {
@@ -1862,15 +1960,15 @@ function runCountdown(then, total = ROUND_SECONDS) {
 function startTimer(seconds, totalSeconds = ROUND_SECONDS) {
   stopTimer();
   const total = totalSeconds * 1000;
-  heldAt = 0;
   roundDeadline = performance.now() + seconds * 1000;
+  if (hold) hold.since = performance.now(); // a guess made during the 3-2-1 is still being looked up
   const route = $('#route');
   const fill = $('#route-fill');
   const pin = $('#route-pin');
   const secs = $('#secs');
   let lastWhole = null;
   const tick = () => {
-    if (heldAt) {
+    if (hold) {
       timer = requestAnimationFrame(tick);
       return;
     }
@@ -1981,12 +2079,16 @@ function mapPicked(a2) {
 
 function onMapDig() {
   const a2 = tapCtl?.picked;
-  if (!a2 || !liveRound) return;
-  if (roundDeadline !== null && performance.now() >= roundDeadline) {
+  if (!a2 || !liveRound || (hold && !hold.stuck)) return;
+  if (!hold && roundDeadline !== null && performance.now() >= roundDeadline) {
     endRound(null, 'time');
     return;
   }
   const p = byId.get(game.ids[game.idx]);
+  if (!answersIn(p)) {
+    judgeLater(p, onMapDig);
+    return;
+  }
   const e = atlas.countryBy2.get(a2);
   if (!e || game.guesses.some((g) => key(g) === key(e.name))) return;
   if (ruleFor(p).test(e)) {
@@ -2024,17 +2126,21 @@ function onGuess(raw) {
   const input = $('#guess');
   const feedback = $('#feedback');
   if (!guess || !liveRound) return;
-  if (roundDeadline !== null && performance.now() >= roundDeadline) {
+  if (hold && !hold.stuck) return; // still looking up the last one
+  if (!hold && roundDeadline !== null && performance.now() >= roundDeadline) {
     endRound(null, 'time');
     return;
   }
-  if (heldAt) return; // still looking up the last one
   const p = byId.get(game.ids[game.idx]);
   const k = key(guess);
   if (game.guesses.some((g) => key(g) === k)) {
     feedback.textContent = 'You already tried that one.';
     feedback.className = 'feedback bad';
     input.select();
+    return;
+  }
+  if (!answersIn(p)) {
+    judgeLater(p, () => onGuess(guess));
     return;
   }
   const m = (isOutline(p) ? matchOutline : matchGuess)(atlas, ruleFor(p), guess);
@@ -2051,24 +2157,57 @@ function onGuess(raw) {
 }
 
 /**
+ * Stop the clock while something is looked up, so a slow connection costs no
+ * time. Returns a function that starts it again and says whether the round is
+ * still on: the player may have given up, or left.
+ */
+function holdClock() {
+  const mine = { since: hold?.since ?? performance.now() };
+  hold = mine;
+  return () => {
+    if (hold !== mine) return false;
+    hold = null;
+    if (!liveRound) return false;
+    if (roundDeadline !== null) roundDeadline += performance.now() - mine.since;
+    return true;
+  };
+}
+
+/** A guess came before all of this question's answers were in: wait for them, with the clock stopped, then judge it. */
+async function judgeLater(p, judge) {
+  const feedback = $('#feedback');
+  const release = holdClock();
+  const mine = hold;
+  feedback.className = 'feedback';
+  feedback.textContent = t('The answers are still loading. The clock waits for them.');
+  try {
+    await answersFor(p);
+  } catch {
+    if (hold !== mine || !feedback.isConnected) return;
+    feedback.className = 'feedback bad';
+    feedback.textContent = t("Couldn't load the answers. Check your connection and try again. The clock waits.");
+    mine.stuck = true; // the next try may go ahead
+    return;
+  }
+  if (!release() || !feedback.isConnected) return;
+  feedback.textContent = '';
+  judge();
+}
+
+/**
  * The atlas doesn't take this guess, or only with a short name corrected: look
- * for a smaller place of that name. The clock stops meanwhile, so a slow
- * connection costs no time.
+ * for a smaller place of that name, with the clock stopped.
  */
 async function lookFurther(p, guess, m) {
-  const at = game.idx;
   const feedback = $('#feedback');
-  heldAt = performance.now();
+  const release = holdClock();
   const slow = setTimeout(() => {
     feedback.textContent = t('Checking the smaller places…');
     feedback.className = 'feedback';
   }, 250);
   const found = await lookUp(atlas, ruleFor(p), guess, DATA_VERSION);
   clearTimeout(slow);
-  const waited = heldAt ? performance.now() - heldAt : 0;
-  heldAt = 0;
-  if (!liveRound || game?.idx !== at || !$('#guess')) return; // given up, or left, meanwhile
-  if (roundDeadline !== null) roundDeadline += waited;
+  if (!release() || !feedback.isConnected) return;
   if (m.status === 'correct') endRound(found?.status === 'correct' && found.via === 'exact' ? found : m, 'answer', guess);
   else if (found?.status === 'correct') endRound(found, 'answer', guess);
   else settleGuess(p, guess, m.status === 'unknown' && found ? found : m);
@@ -2120,6 +2259,7 @@ function rejectGuess(p, guess, m) {
 function endRound(m, how, typed = '') {
   if (!liveRound) return;
   liveRound = false;
+  hold = null;
   const leftMs = roundDeadline != null ? Math.max(0, roundDeadline - performance.now()) : game.timeLeft * 1000;
   stopTimer();
   dropMap();
@@ -2128,6 +2268,19 @@ function endRound(m, how, typed = '') {
     endOutlineRound(p, m, how, typed, leftMs);
     return;
   }
+  if (answersIn(p)) {
+    settleRound(p, m, how, typed);
+    return;
+  }
+  // Time ran out, or the player gave up, before the answers had all come in.
+  const g = game;
+  $('#round').innerHTML = loadingHtml('Unfolding the map…');
+  answersFor(p).then(() => {
+    if (game === g) settleRound(p, m, how, typed);
+  }, loadFailed);
+}
+
+function settleRound(p, m, how, typed) {
   const rule = ruleFor(p);
   // Scored against everyone who answered before you; then your answer joins the count.
   const groups = liveGroups(p);
@@ -2420,6 +2573,7 @@ async function drawPost() {
   const theme = st.mode === 'tdaily' && !week ? ` · ${t(themeDailyLabel(day))}` : '';
   const outline = p.show?.outline ? outlineShape(p.show.outline) : null;
   try {
+    const { makePostImage } = await postModule();
     const { blob, url } = await makePostImage({
       tall: st.tall,
       rtl: isRtl(),
@@ -2500,8 +2654,7 @@ async function renderReview(link) {
   const p = byId.get(c.prompt);
   if (!p || c.status !== 'pending') return;
   try {
-    await Promise.all([...filesFor([p])].map((f) => fetchData(f)));
-    buildFrom(new Set([...atlasParts, ...filesFor([p])]));
+    await answersFor(p);
     let m = matchGuess(atlas, ruleFor(p), c.guess);
     if (m.status !== 'correct' && moreApplies(p)) m = (await lookUp(atlas, ruleFor(p), c.guess, DATA_VERSION)) || m;
     const note = $('#review-now');
@@ -2681,20 +2834,12 @@ function backfillGame(mode, day) {
   return true;
 }
 
-/** Backfill every saved daily whose data is already downloaded. */
+/** Backfill every saved daily whose answers are already in the atlas. */
 function backfillAll() {
   const pending = [];
   for (const mode of Object.keys(DAILIES)) {
     for (const day of Object.keys(store[mode])) if (!store.passport.done[`${mode}:${day}`]) pending.push([mode, Number(day)]);
   }
-  if (!pending.length) return;
-  const need = new Set();
-  for (const [mode, day] of pending) {
-    for (const f of filesFor((store[mode][day]?.results || []).map((r) => byId.get(r.id)))) need.add(f);
-  }
-  const ready = [...need].filter((f) => raw[f] && !atlasParts.has(f));
-  // Rebuilding the atlas mid-round would pull the rug out from under the game.
-  if (ready.length && !liveRound) buildFrom(new Set([...atlasParts, ...ready]));
   for (const [mode, day] of pending) backfillGame(mode, day);
 }
 
@@ -2811,7 +2956,7 @@ function showFact(result, groups) {
   const el = $('#fact');
   const e = result.answer ? groups.get(key(result.answer))?.e : null;
   if (!el || !e) return;
-  factFor(e, factContext()).then((f) => {
+  factsModule().then((m) => m.factFor(e, factContext())).catch(() => null).then((f) => {
     if (!f || !el.isConnected) return;
     el.innerHTML = `${BOOK_SVG}<span>${esc(f.text)}${f.url
       ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}</span>`;
@@ -2914,7 +3059,19 @@ function renderReveal(result, p, groups) {
   setTimeout(() => stage.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }), 60);
   const region = $('#hud-region');
   const kmEl = $('#hud-km');
-  const run = playJourney(stage, {
+  const showBody = () => {
+    const body = $('#reveal-body');
+    if (!body) return;
+    body.hidden = false;
+    $('#sr-result').textContent = `${tier.name}. ${tier.points * (result.summit ? 2 : 1)} points.`;
+    const legs = document.querySelector('.legs');
+    if (legs) legs.innerHTML = legsHtml(false);
+    const scoreEl = $('#hud-score');
+    if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
+    revealAt = performance.now();
+    $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
+  };
+  const walkOptions = {
     startKm,
     tier,
     times: result.summit ? 2 : 1,
@@ -2932,22 +3089,29 @@ function renderReveal(result, p, groups) {
         region.classList.add('pop');
       }
     },
-  });
-  journey = run;
-  stage.addEventListener('click', () => run.skip());
-  run.done.then(() => {
-    if (journey !== run) return;
+  };
+  const setOff = (m) => {
+    const run = m.playJourney(stage, walkOptions);
+    journey = run;
+    stage.addEventListener('click', () => run.skip());
+    run.done.then(() => {
+      if (journey !== run) return;
+      journey = null;
+      showBody();
+    });
+  };
+  if (walk) {
+    setOff(walk);
+    return;
+  }
+  // The walk hasn't arrived yet. Without it, the result is simply shown.
+  const waiting = { skip() {} };
+  journey = waiting;
+  walkModule().then((m) => journey === waiting && setOff(m), () => {
+    if (journey !== waiting) return;
     journey = null;
-    const body = $('#reveal-body');
-    if (!body) return;
-    body.hidden = false;
-    $('#sr-result').textContent = `${tier.name}. ${tier.points * (result.summit ? 2 : 1)} points.`;
-    const legs = document.querySelector('.legs');
-    if (legs) legs.innerHTML = legsHtml(false);
-    const scoreEl = $('#hud-score');
-    if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
-    revealAt = performance.now();
-    $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
+    stage.hidden = true;
+    showBody();
   });
 }
 
@@ -2973,7 +3137,7 @@ function next() {
   }
   if (performance.now() - revealAt < 250) return; // a held Enter key shouldn't skip the reveal
   if (game.idx >= game.ids.length) renderSummary(true);
-  else renderPlay(true);
+  else openRound(true);
   window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
@@ -3189,13 +3353,14 @@ const commonsImage = (file, width) => `https://commons.wikimedia.org/wiki/Specia
 
 async function showPicture(ids) {
   const card = $('.picture-card');
-  const pics = await loadPictures();
-  if (!card?.isConnected) return;
   let pick = null;
+  let pics;
   try {
-    pick = pictureFor(pics, ids);
+    pics = await loadPictures();
+    await Promise.all(ids.map((id) => byId.get(id)).filter(Boolean).map(answersFor));
+    pick = card?.isConnected && pictureFor(pics, ids);
   } catch {
-    /* the atlas isn't ready: no picture */
+    /* the answers aren't in: no picture */
   }
   if (!pick) return;
   const [file, artist, year, licence] = pics[pick.k];
@@ -3250,12 +3415,13 @@ function prepareShareImage(km) {
   const { mode, day } = shareRoundLabel();
   const tiers = game.results.map(tierOfResult);
   // Draw before the click so browsers can share the file on the user gesture.
-  makeShareImage({ mode, day, distance: fmtKm(km), tiers }).then((file) => {
+  shareModule().then(async ({ makeShareImage, shareResultFile }) => {
+    const file = await makeShareImage({ mode, day, distance: fmtKm(km), tiers });
     button.disabled = false;
     button.addEventListener('click', async () => {
       if (await shareResultFile(file)) toast('Result image downloaded');
     });
-  }, () => {
+  }).catch(() => {
     button.disabled = false;
     button.addEventListener('click', () => toast("Couldn't create the result image"));
   });
@@ -3301,9 +3467,17 @@ function clearRunVideo() {
   player.load();
 }
 
-function openRunVideo() {
+async function openRunVideo() {
   if (!game?.results?.length) return;
-  if (!videoType()) {
+  let video;
+  try {
+    video = await videoModule();
+  } catch {
+    toast("Couldn't load the video maker. Check your connection and try again.");
+    return;
+  }
+  if (!game?.results?.length) return;
+  if (!video.videoType()) {
     toast("This browser can't record video. Try Chrome, Edge or Safari.");
     return;
   }
@@ -3323,10 +3497,10 @@ function openRunVideo() {
   bar.style.width = '0%';
   $('#vid-progress').hidden = false;
   const run = runVideoInfo();
-  const seconds = Math.round(videoSeconds(run.steps.length));
+  const seconds = Math.round(video.videoSeconds(run.steps.length));
   note.textContent = `Recording your ${seconds}-second video. Keep this tab open.`;
   if (!$('#dlg-video').open) $('#dlg-video').showModal();
-  recordRunVideo(canvas, run, {
+  video.recordRunVideo(canvas, run, {
     signal: stop.signal,
     onProgress: (f) => {
       bar.style.width = `${Math.round(f * 100)}%`;
@@ -3357,7 +3531,7 @@ function openRunVideo() {
 $('#dlg-video').addEventListener('close', clearRunVideo);
 $('#vid-again').addEventListener('click', openRunVideo);
 $('#vid-share').addEventListener('click', async () => {
-  if (runVideo?.file && await shareResultFile(runVideo.file)) toast('Video downloaded');
+  if (runVideo?.file && await (await shareModule()).shareResultFile(runVideo.file)) toast('Video downloaded');
 });
 
 // ---------------------------------------------------------- every answer
@@ -3524,7 +3698,12 @@ async function openAllAnswers(result) {
   $('#all-tools').innerHTML = '';
   $('#all-list').innerHTML = '<li class="all-empty all-loading">Charting every answer…</li>';
   if (!dlg.open) dlg.showModal();
-  await Promise.all([nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 2500 })]);
+  try {
+    await Promise.all([answersFor(p), nextFrame(), loadCounts([p.id], { maxAge: 15000, timeout: 2500 })]);
+  } catch {
+    if (seq === allSeq) $('#all-list').innerHTML = `<li class="all-empty">${esc(t("Couldn't load the answers. Check your connection and try again."))}</li>`;
+    return;
+  }
   if (seq !== allSeq || !dlg.open) return;
 
   const groups = groupsWith(liveGroups(p), result);
@@ -4525,7 +4704,7 @@ $('#lang-list').addEventListener('click', (ev) => {
       renderHome();
       noticeFreezes();
     }
-    prefetchRest();
+    loadAhead();
     flushScores();
     if (savedCode()) syncNow();
   } catch (err) {

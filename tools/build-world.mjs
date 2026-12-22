@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { project, WIDTH, HEIGHT } from '../js/geo.js';
 import { foldWorld } from './fold-countries.mjs';
+import { rowsOf } from '../js/columns.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const ne = process.argv[process.argv.indexOf('--ne') + 1];
@@ -117,7 +118,7 @@ for (const f of src.features) {
 }
 // US states have no outlines here: they're placed at their capital.
 const states = {};
-const cities = JSON.parse(fs.readFileSync(path.join(root, 'data/cities.json'), 'utf8')).rows;
+const cities = rowsOf(JSON.parse(fs.readFileSync(path.join(root, 'data/cities.json'), 'utf8')));
 for (const st of JSON.parse(fs.readFileSync(path.join(root, 'data/states.json'), 'utf8'))) {
   const c = cities.find((r) => r[2] === 'US' && r[3] === st.code && r[0] === st.capital);
   if (c) states[st.code] = project(c[6], c[5]).map((v) => Math.round(v * 10) / 10);

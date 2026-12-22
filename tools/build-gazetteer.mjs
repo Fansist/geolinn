@@ -12,6 +12,7 @@ import { SHARDS, placeKey, shardOf } from '../js/more.js';
 import { FOLD } from './fold-countries.mjs';
 import { MORE_PLACES } from './more-places.mjs';
 import { loadNature, fameFrom } from './nature-places.mjs';
+import { rowsOf } from '../js/columns.js';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const gnc = arg('--gnc');
@@ -32,7 +33,7 @@ const countries = data('countries.json');
 const rows = []; // { name, aliases, kinds, ccs, admin1, conts, size, lat, lon, volcano, fame }
 
 // ----------------------------------------------------------------- towns
-const cities = data('cities.json').rows;
+const cities = rowsOf(data('cities.json'));
 const haveCity = new Set();
 for (const [name, al, cc, admin1] of cities) for (const n of [name, ...(al ? al.split('|') : [])]) haveCity.add(`${cc}:${cc === 'US' ? admin1 : ''}:${key(n)}`);
 // Another name that is really a famous place's (Funkstown, Maryland, was once called Jerusalem).
@@ -61,7 +62,7 @@ const contsOf = new Map(countries.map((c) => [c.a2, c.continents]));
 const havePlace = new Map(); // kind:name without generic words -> list of country lists
 const known = (kind, name, ccs) => (havePlace.get(`${kind}:${placeKey(name)}`) || [])
   .some((have) => !have.length || !ccs.length || have.some((cc) => ccs.includes(cc)));
-for (const [name, al, kind, ccs] of data('physical.json').rows) {
+for (const [name, al, kind, ccs] of rowsOf(data('physical.json'))) {
   for (const n of [name, ...(al ? al.split('|') : [])]) {
     const k = `${kind}:${placeKey(n)}`;
     if (!havePlace.has(k)) havePlace.set(k, []);

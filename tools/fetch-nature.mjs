@@ -50,7 +50,9 @@ function sparql(query, seconds = 58) {
       if (code !== 0) return resolve(null);
       const text = Buffer.concat(chunks).toString('utf8');
       if (/java\.|TimeoutException/.test(text.slice(-4000))) return resolve(null);
-      resolve(text.split('\n').slice(1).filter(Boolean).map((l) => l.split('\t')));
+      const [head, ...lines] = text.split('\n').filter(Boolean).map((l) => l.split('\t'));
+      // An answer cut off half way ends in a line that is too short.
+      resolve(!head || lines.some((l) => l.length !== head.length) ? null : lines);
     });
   });
 }

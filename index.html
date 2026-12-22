@@ -9,31 +9,6 @@
       location.replace('https://' + location.host + location.pathname + location.search + location.hash);
     }
   </script>
-  <title>Geolinn: the geography and history game where rare answers win</title>
-  <meta name="description" content="A daily geography and history game. Seven prompts, thirty seconds each. Name a place, a person or a battle that fits: the fewer people who would think of it, the more points you score.">
-  <meta name="theme-color" content="#f3ead6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14191b" media="(prefers-color-scheme: dark)">
-  <meta property="og:site_name" content="Geolinn">
-  <meta property="og:title" content="Geolinn: take the road less travelled">
-  <meta property="og:description" content="A daily geography and history game. Seven prompts, thirty seconds each: the rarer your answer, the more points you score.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://geolinn.com/">
-  <link rel="canonical" href="https://geolinn.com/">
-  <!-- Link previews need an absolute address. Redraw with tools/make-og-image.mjs. -->
-  <meta property="og:image" content="https://geolinn.com/og-image.png">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Geolinn: take the road less travelled. A daily geography and history game where rarer answers score more.">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Geolinn: take the road less travelled">
-  <meta name="twitter:description" content="A daily geography and history game. Seven prompts, thirty seconds each: the rarer your answer, the more points you score.">
-  <meta name="twitter:image" content="https://geolinn.com/og-image.png">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
-  <link rel="stylesheet" href="css/style.css">
   <script>
     // Apply the saved theme before first paint.
     try {
@@ -58,9 +33,65 @@
         if (code === 'he') root.dir = 'rtl';
         root.classList.add('i18n-wait');
         setTimeout(() => root.classList.remove('i18n-wait'), 4000);
+        for (const f of ['', '-prompts', '-names-countries', '-names-states']) {
+          const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: `lang/${code}${f}.json?v=36` });
+          document.head.append(link);
+        }
       }
     } catch {}
   </script>
+  <title>Geolinn: the geography and history game where rare answers win</title>
+  <meta name="description" content="A daily geography and history game. Seven prompts, thirty seconds each. Name a place, a person or a battle that fits: the fewer people who would think of it, the more points you score.">
+  <meta name="theme-color" content="#f3ead6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14191b" media="(prefers-color-scheme: dark)">
+  <meta property="og:site_name" content="Geolinn">
+  <meta property="og:title" content="Geolinn: take the road less travelled">
+  <meta property="og:description" content="A daily geography and history game. Seven prompts, thirty seconds each: the rarer your answer, the more points you score.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://geolinn.com/">
+  <link rel="canonical" href="https://geolinn.com/">
+  <!-- Link previews need an absolute address. Redraw with tools/make-og-image.mjs. -->
+  <meta property="og:image" content="https://geolinn.com/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Geolinn: take the road less travelled. A daily geography and history game where rarer answers score more.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Geolinn: take the road less travelled">
+  <meta name="twitter:description" content="A daily geography and history game. Seven prompts, thirty seconds each: the rarer your answer, the more points you score.">
+  <meta name="twitter:image" content="https://geolinn.com/og-image.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- The web fonts don't hold the page up: until they arrive it shows in the device's own. -->
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" media="print" onload="this.media='all'">
+  <!-- What the first screen needs, asked for at once instead of one after the other.
+       tools/test-core.mjs checks this list against js/app.js. -->
+  <link rel="modulepreload" href="js/engine.js">
+  <link rel="modulepreload" href="js/more.js">
+  <link rel="modulepreload" href="js/columns.js">
+  <link rel="modulepreload" href="js/specials.js">
+  <link rel="modulepreload" href="js/text.js">
+  <link rel="modulepreload" href="js/tiers.js">
+  <link rel="modulepreload" href="js/art.js">
+  <link rel="modulepreload" href="js/sound.js">
+  <link rel="modulepreload" href="js/crowd.js">
+  <link rel="modulepreload" href="js/nickname.js">
+  <link rel="modulepreload" href="js/sync.js">
+  <link rel="modulepreload" href="js/sync-merge.js">
+  <link rel="modulepreload" href="js/names.js">
+  <link rel="modulepreload" href="js/local-names.js">
+  <link rel="modulepreload" href="js/where.js">
+  <link rel="modulepreload" href="js/geo.js">
+  <link rel="modulepreload" href="js/passport.js">
+  <link rel="modulepreload" href="js/i18n.js">
+  <link rel="modulepreload" href="js/challenge.js">
+  <link rel="modulepreload" href="js/streaks.js">
+  <link rel="modulepreload" href="js/ranks.js">
+  <link rel="preload" as="fetch" crossorigin href="data/countries.json?v=36">
+  <link rel="preload" as="fetch" crossorigin href="data/states.json?v=36">
+  <link rel="preload" as="fetch" crossorigin href="data/prompts.json?v=36">
+  <link rel="preload" as="fetch" crossorigin href="data/outlines.json?v=36">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>

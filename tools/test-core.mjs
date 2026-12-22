@@ -6,7 +6,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
+import { buildAtlas, startAtlas, atlasPart, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -17,6 +17,7 @@ import { REGIONS } from '../js/tiers.js';
 import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
 import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
+import { columnsOf, rowsOf } from '../js/columns.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -843,8 +844,8 @@ if (hasHistory && hasEvents) {
   const groupsOf = {
     countries: { countries: data.countries.map((c) => c.name) },
     states: { states: data.states.map((x) => x.name) },
-    physical: { physical: data.physical.rows.map((r) => r[0]) },
-    cities: { cities: data.cities.rows.map((r) => r[0]) },
+    physical: { physical: columnsOf(data.physical).name },
+    cities: { cities: columnsOf(data.cities).name },
     history: h ? { people: h.people.rows.map((r) => r[0]), pastcountries: h.states.rows.map((r) => r[0]), sites: h.sites.rows.map((r) => r[0]) } : null,
     events: data.events ? { events: data.events.rows.map((r) => r[0]) } : null,
   };
@@ -1637,6 +1638,53 @@ if (hasHistory && hasEvents) {
   assert.ok(compileRule(border.rule).test(atlas.countryBy2.get('GE')), 'Georgia borders Armenia');
   assert.ok(!compileRule(border.rule).test(atlas.countryBy2.get('RU')), 'Russia does not border Armenia');
   console.log(`map prompts: ${maps.length}, one in each daily from day ${MAP_FROM}`);
+}
+
+// The page asks at once for everything the first screen needs.
+{
+  console.log('first screen');
+  const at = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const html = at('index.html');
+  const need = new Set();
+  const queue = ['js/app.js'];
+  while (queue.length) {
+    const f = queue.shift();
+    if (need.has(f)) continue;
+    need.add(f);
+    for (const x of at(f).matchAll(/^(?:import|export)\s[^;]*?from\s+'(\.[^']+)'/gm)) queue.push(path.posix.join(path.posix.dirname(f), x[1]));
+  }
+  need.delete('js/app.js');
+  const listed = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual([...listed].sort(), [...need].sort(), "index.html's modulepreload list must name every script js/app.js imports, and no other");
+  const version = /const DATA_VERSION = '(\d+)'/.exec(at('js/app.js'))[1];
+  const asked = [...html.matchAll(/\.json\?v=(\d+)/g)].map((x) => x[1]);
+  assert.ok(asked.length >= 5 && asked.every((v) => v === version), `index.html asks for data version ${[...new Set(asked)]}, js/app.js for ${version}`);
+}
+
+// The atlas is the same whatever order its files arrive in, and a small pause between steps changes nothing.
+{
+  console.log('atlas part by part');
+  const all = Object.fromEntries(['countries', 'states', 'cities', 'physical', 'history', 'events'].map((f) => [f, read(`${f}.json`)]));
+  const other = startAtlas(all);
+  for (const file of ['events', 'history', 'physical', 'cities']) {
+    let steps = 0;
+    for (const _ of atlasPart(other, file, all[file])) steps++;
+    assert.ok(steps > 50, `${file} is built in only ${steps} steps`);
+  }
+  assert.equal(other.entities.length, atlas.entities.length);
+  for (const id of ['h-oly-any', 'h-part-ussr', 'ci-million', 'n-river-EU', 'h-p-uspres', 'h-bt-any']) {
+    const rule = compileRule(byId.get(id).rule);
+    const one = [...answerGroups(atlas, rule)].map(([k, g]) => `${k} ${g.w} ${g.e.name}`);
+    const two = [...answerGroups(other, rule)].map(([k, g]) => `${k} ${g.w} ${g.e.name}`);
+    assert.deepEqual(two, one, `${id}: other answers when the files arrive in another order`);
+  }
+  const who = (a, g) => (a.index.get(key(g)) || []).map((h) => `${h.e.kind} ${h.e.name}`).join();
+  for (const g of ['Victoria', 'Georgia', 'Paris', 'Waterloo', 'Alexandria']) assert.equal(who(other, g), who(atlas, g), g);
+  // Stored by column, the two long tables still say the same.
+  const cities = rowsOf(all.cities);
+  assert.equal(columnsOf(all.cities).n, cities.length);
+  const london = cities.find((r) => r[0] === 'London' && r[2] === 'GB');
+  assert.deepEqual([london[4], london[5], london[6]], [8960000, 51.51, -0.13]);
 }
 
 // Timing of a heavy prompt.

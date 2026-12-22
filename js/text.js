@@ -17,6 +17,17 @@ const GENERIC_WORDS = new Set([
 // Hebrew final letters and the Greek final sigma, as the letter's usual form.
 const FINAL_MAP = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ', 'ς': 'σ' };
 
+const PLAIN = /^[a-z0-9]+(?: [a-z0-9]+)*$/;
+const SHORTENED = /(?:^| )(?:ste?|mt|ft|[ns])(?: |$)|^the /;
+const spellOut = (s) => s
+  .replace(/\bst\b/g, 'saint')
+  .replace(/\bste\b/g, 'sainte')
+  .replace(/\bmt\b/g, 'mount')
+  .replace(/\bft\b/g, 'fort')
+  .replace(/\bn\b/g, 'north')
+  .replace(/\bs\b/g, 'south')
+  .replace(/^the\s+/, '');
+
 /**
  * Lowercase, strip accents and punctuation, expand common abbreviations.
  * Latin, Greek, Cyrillic, Hebrew and Devanagari letters are kept: names can be
@@ -25,6 +36,8 @@ const FINAL_MAP = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ', 
  */
 export function normalize(input) {
   let s = String(input ?? '').toLowerCase();
+  // Most names are plain words, with nothing to clean up.
+  if (PLAIN.test(s)) return SHORTENED.test(s) ? spellOut(s) : s;
   s = s.replace(/[ßæœøłđðþıħ]/g, (c) => CHAR_MAP[c]);
   s = s.normalize('NFD').replace(/[̀-ͯ]/g, '');
   s = s.replace(/[\u0591-\u05c7\u05f3\u05f4\u093c\u200c\u200d]/g, '').replace(/\u0901/g, '\u0902');
@@ -32,15 +45,7 @@ export function normalize(input) {
   s = s.replace(/&/g, ' and ');
   s = s.replace(/['’‘`ʻʼ´.]/g, '');
   s = s.replace(/[^a-z0-9\u0370-\u03ff\u0400-\u04ff\u05d0-\u05ea\u0900-\u0963\u0966-\u097f]+/g, ' ').trim();
-  s = s
-    .replace(/\bst\b/g, 'saint')
-    .replace(/\bste\b/g, 'sainte')
-    .replace(/\bmt\b/g, 'mount')
-    .replace(/\bft\b/g, 'fort')
-    .replace(/\bn\b/g, 'north')
-    .replace(/\bs\b/g, 'south');
-  s = s.replace(/^the\s+/, '');
-  return s;
+  return spellOut(s);
 }
 
 /** Key used for exact matching: normalized with spaces removed. */
@@ -93,6 +98,17 @@ export function looseKey(input, lang = null) {
   const generic = genericWords(lang);
   const words = normalize(input).split(' ').filter((w) => w && !generic.has(w));
   return words.join('');
+}
+
+/** A name's key and its key without generic words, in one go. The second is '' when it adds nothing. */
+export function bothKeys(input, lang = null) {
+  const s = normalize(input);
+  const k = s.replace(/ /g, '');
+  if (k.length === s.length) return [k, ''];
+  const generic = genericWords(lang);
+  let lk = '';
+  for (const w of s.split(' ')) if (!generic.has(w)) lk += w;
+  return [k, lk === k ? '' : lk];
 }
 
 /** Whether a name is written (at least partly) in Latin letters. */

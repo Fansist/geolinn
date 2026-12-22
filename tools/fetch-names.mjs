@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { key } from '../js/text.js';
+import { rowsOf, threeDigits } from '../js/columns.js';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -118,10 +119,10 @@ for (const c of data('countries')) {
 
 // Cities: find each one's GeoNames record by country, population and place.
 {
-  const cities = data('cities').rows;
+  const cities = rowsOf(data('cities'));
   const gn = Object.values(readJSON(path.join(gncDir, 'cities500.json')));
   const byPlace = new Map();
-  for (const c of gn) byPlace.set(`${c.countrycode}|${c.population || 0}|${(+c.latitude).toFixed(2)}|${(+c.longitude).toFixed(2)}`, c.geonameid);
+  for (const c of gn) byPlace.set(`${c.countrycode}|${threeDigits(c.population)}|${(+c.latitude).toFixed(2)}|${(+c.longitude).toFixed(2)}`, c.geonameid);
   const byName = new Map();
   for (const c of gn) {
     const k = `${c.countrycode}|${key(c.name)}`;
@@ -150,7 +151,7 @@ for (const c of data('countries')) {
 
 // Physical features.
 {
-  const rows = data('physical').rows;
+  const rows = rowsOf(data('physical'));
   const files = [
     ['river', ['ne_10m_rivers_europe', 'ne_10m_rivers_north_america']],
     ['lake', ['ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america']],

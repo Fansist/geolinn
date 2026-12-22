@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { key, normalize } from '../js/text.js';
 import { namesCheck } from '../js/local-names.js';
+import { rowsOf } from '../js/columns.js';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const SCRIPT = {
@@ -64,8 +65,8 @@ const split = (al) => (al ? al.split('|') : []);
 const FILES = {
   countries: { countries: countries.map((c) => [c.a3, c.name, c.aliases, 'country', c.a2]) },
   states: { states: states.map((s) => [s.code, s.name, s.aliases, 'state']) },
-  physical: { physical: data('physical').rows.map((r, i) => [i, r[0], split(r[1]), 'physical']) },
-  cities: { cities: data('cities').rows.map((r, i) => [i, r[0], split(r[1]), 'city']) },
+  physical: { physical: rowsOf(data('physical')).map((r, i) => [i, r[0], split(r[1]), 'physical']) },
+  cities: { cities: rowsOf(data('cities')).map((r, i) => [i, r[0], split(r[1]), 'city']) },
   history: {
     people: history.people.rows.map((r, i) => [i, r[0], split(r[1]), 'person']),
     pastcountries: history.states.rows.map((r, i) => [i, r[0], split(r[1]), 'history']),

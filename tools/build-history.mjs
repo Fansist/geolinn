@@ -15,6 +15,7 @@ import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, CLIO_STATES } from './history-extras.mjs';
+import { rowsOf } from '../js/columns.js';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -29,7 +30,7 @@ const readRaw = (prefix) => fs.readdirSync(rawDir).filter((f) => f.startsWith(pr
 const readData = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
 
 const countries = readData('countries.json');
-const cities = readData('cities.json');
+const cities = { rows: rowsOf(readData('cities.json')) };
 const countryBy2 = new Map(countries.map((c) => [c.a2, c]));
 const countryBy3 = new Map(countries.map((c) => [c.a3, c]));
 const countryConts = new Map(countries.map((c) => [c.a2, c.continents]));

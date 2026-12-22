@@ -5,6 +5,7 @@
 // applies them to the checked-in data files. Running it twice changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
+import { packTable, rowsOf } from '../js/columns.js';
 
 // By two-letter and three-letter code.
 export const FOLD = { PS: 'IL' };
@@ -27,7 +28,7 @@ export function foldCountries(countries) {
   return out;
 }
 
-// cities.json rows: [name, aliases, country, admin1, population, lat, lon, fame, flags]
+// cities.json, as rows: [name, aliases, country, admin1, population, lat, lon, fame, flags]
 export function foldCities(cities) {
   for (const r of cities.rows) {
     if (!FOLD[r[2]]) continue;
@@ -37,7 +38,7 @@ export function foldCities(cities) {
   return cities;
 }
 
-// physical.json rows: [name, aliases, type, countries, ...]
+// physical.json, as rows: [name, aliases, type, countries, ...]
 export function foldPhysical(physical) {
   for (const r of physical.rows) r[3] = foldList(r[3]);
   return physical;
@@ -99,8 +100,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${file}: ${after === before ? 'unchanged' : 'updated'}`);
   };
   edit('countries.json', foldCountries);
-  edit('cities.json', foldCities);
-  edit('physical.json', foldPhysical);
+  const byRow = (fn) => (table) => packTable(table.fields, fn({ rows: rowsOf(table) }).rows);
+  edit('cities.json', byRow(foldCities));
+  edit('physical.json', byRow(foldPhysical));
   edit('history.json', foldHistory);
   edit('events.json', foldEvents);
   edit('world.json', foldWorld);
