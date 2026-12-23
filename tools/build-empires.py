@@ -473,8 +473,10 @@ def outline(geo, reach, size=1000, tol=2.2):
     g = shapely.transform(MultiPolygon(picked), lambda a: np.column_stack([(a[:, 0] - frame[0]) * k, (a[:, 1] - frame[1]) * k]))
     ps = sorted(parts_of(shapely.simplify(shapely.union_all(parts_of(clean(g))), tol)), key=lambda p: -p.area)
     ps = [Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area > 60]) for p in ps if p.area > min(16, ps[0].area * 0.02)]
+    # The middle of the parts drawn.
+    x, y = unlaea(lon0, lat0, *MultiPolygon(picked).centroid.coords[0])
     # Where it sits: the map is centred on lon0, lat0; one unit is 1/k km.
-    return [round((frame[2] - frame[0]) * k), round((frame[3] - frame[1]) * k), path_of(MultiPolygon(ps), 0), round(lon0, 3), round(lat0, 3), round(1 / k, 4), round(frame[0], 1), round(frame[1], 1)]
+    return (x, y), [round((frame[2] - frame[0]) * k), round((frame[3] - frame[1]) * k), path_of(MultiPolygon(ps), 0), round(lon0, 3), round(lat0, 3), round(1 / k, 4), round(frame[0], 1), round(frame[1], 1)]
 
 
 # ---------------------------------------------------------------- where a map question opens (js/geo.js, VIEWS)
@@ -514,6 +516,10 @@ def one_year(y):
         if ids and area >= MIN_TAP:
             found.append((st['name'], (y, ids, view_for(shapely.union_all([shapes[i]['g'] for i in ids])), round(area, 1))))
     return y, len(shapes), len(txt), found
+
+
+# The middle of states that lay all over the world, or had far-off islands, and have no outline.
+HOME = {'British Empire': (-1.5, 52.8), 'Portuguese Empire': (-8, 39.6), 'New Netherland': (-74, 41.9)}
 
 
 def main():
@@ -579,15 +585,16 @@ def main():
             if len(pack) == PER_FILE:
                 packs.append(pack)
                 pack = {}
-            pack[st['name']] = outline(geo, st['reach'])
+            mid, pack[st['name']] = outline(geo, st['reach'])
             file = len(packs)
         if file is None and not t:
             print('  left out:', st['name'])
             continue
-        # Its middle, for "Head 900 km east", its years and its continents.
-        ps = parts_of(clean(geo))
-        w = [p.area * math.cos(p.centroid.y * RAD) for p in ps]
-        mid = [sum(a * c for a, c in zip(w, cs)) / sum(w) for cs in ([p.centroid.x for p in ps], [p.centroid.y for p in ps])]
+        # Its middle, for "Head 900 km east": of the outline drawn, without far-off colonies.
+        if file is None:
+            ps = parts_of(clean(geo))
+            w = [p.area * math.cos(p.centroid.y * RAD) for p in ps]
+            mid = HOME.get(st['name']) or [sum(a * c for a, c in zip(w, cs)) / sum(w) for cs in ([p.centroid.x for p in ps], [p.centroid.y for p in ps])]
         r = dict(n=st['name'], c=[round(v, 1) for v in mid], s=[st['row'][C['start']], st['row'][C['end']]], k=st['row'][C['conts']] or '')
         if st['name'] in ISLANDS:
             r['i'] = 1

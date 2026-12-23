@@ -1944,6 +1944,19 @@ if (hasHistory && hasEvents) {
   console.log(`lost empires rounds: ${rounds.size}, a state comes back after ${gap} days or more`);
 }
 
+// "Head 900 km east" counts from the middle of what is drawn, not of an empire's far-off colonies.
+{
+  const { empireRounds, wayToEmpire } = await import('../js/empires.js');
+  const { states } = read('empires.json');
+  const way = (from, to) => wayToEmpire(atlas, states, empireRounds(states).find((p) => p.empire.n === to), from);
+  const past = (name) => ({ kind: 'pastcountry', name });
+  const [france, ethiopia] = ['FR', 'ET'].map((c) => atlas.countryBy2.get(c));
+  for (const [from, to, most] of [[france, 'German Empire', 1000], [ethiopia, 'Italian East Africa', 500], [france, 'British Empire', 900], [past('Spanish Empire'), 'Inca Empire', 1800], [past('Portuguese Empire'), 'German Empire', 2600]]) {
+    const { km } = way(from, to);
+    assert.ok(km < most, `${from.name} to ${to}: ${Math.round(km)} km`);
+  }
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);
