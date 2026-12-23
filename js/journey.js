@@ -1249,14 +1249,15 @@ export function playJourney(stage, opts) {
         night = isNight();
         build();
       }
-      render();
-      // A slow device gets fewer pixels rather than fewer frames.
+      // A slow device gets fewer pixels rather than fewer frames. This comes
+      // before drawing, because a new size empties the picture.
       slow = slow * 0.92 + (gap > (dpr > 1.5 ? 27 : 42) ? 0.08 : 0);
       if (slow > 0.6 && dpr > 1) {
         dpr = dpr > 1.5 ? 1.5 : 1;
         slow = 0;
         build();
       }
+      render();
     })) {
       watcher?.disconnect();
       canvas.remove();
