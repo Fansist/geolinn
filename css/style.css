@@ -1493,8 +1493,10 @@ dialog::backdrop {
 
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: max(24px, env(safe-area-inset-bottom));
+  inset: auto auto max(24px, env(safe-area-inset-bottom)) 50%;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   transform: translate(-50%, 20px);
   opacity: 0;
   background: var(--ink);

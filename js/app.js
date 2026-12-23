@@ -152,10 +152,27 @@ function shareLine(share) {
 }
 
 let toastTimer = null;
+// As a popover, a message shows on top of an open window instead of behind it.
+// Screen readers skip the page behind a window, so the window gets a copy.
 function toast(msg) {
   const el = $('#toast');
   el.textContent = msg;
+  if (el.showPopover) {
+    if (el.matches(':popover-open')) el.hidePopover(); // back on top of windows opened since
+    el.showPopover();
+    void el.offsetWidth; // so it still fades in
+  }
   el.classList.add('show');
+  for (const win of document.querySelectorAll('dialog[open]')) {
+    let copy = win.querySelector(':scope > .toast-copy');
+    if (!copy) {
+      copy = document.createElement('p');
+      copy.className = 'toast-copy sr-only';
+      copy.setAttribute('role', 'status');
+      win.append(copy);
+    }
+    setTimeout(() => { copy.textContent = msg; }, 100); // a new live region needs a moment
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
