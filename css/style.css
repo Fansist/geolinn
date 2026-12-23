@@ -7130,6 +7130,8 @@ button.row:hover {
 .rows .row + .row,
 .rows > * + #groups-card,
 .rows > #groups-card + .row,
+.rows > #groups-card + #name-slot > .row,
+.rows > #name-slot + .row,
 #groups-card .row-more {
   border-top: 1px solid var(--line-soft);
 }
