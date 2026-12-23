@@ -5281,8 +5281,9 @@ dialog.dlg-all {
 
 .pp-holder {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 4px 10px;
   margin: 0 0 10px;
 }
 

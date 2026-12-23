@@ -1503,12 +1503,12 @@ grant execute on function public.submit_score(text, int, uuid, int, text) to ano
 commit;
 
 -- ---------------------------------------------------------------------------
--- Usernames. A player picks one name, once, and it is used everywhere: daily
+-- Usernames. A player picks one name, and it is used everywhere: daily
 -- leaderboards, friend groups, challenge links and the public profile. It
 -- belongs to the player's leaderboard id (the device id, or the sync code's
 -- board id), so a sync code's devices share it. No two are alike, whatever the
--- capitals, accents, spaces or look-alike letters. It can't be changed; the
--- maintainer can take one down:
+-- capitals, accents, spaces or look-alike letters. Players can change theirs,
+-- which frees the old one; the maintainer can take one down:
 --   select private.remove_username('the name');
 -- Scores and groups keep the made-up name or nickname they were saved with, and
 -- show the username when they are read.
@@ -1637,11 +1637,12 @@ $$;
 revoke all on function public.my_username(uuid) from public;
 grant execute on function public.my_username(uuid) to anon, authenticated;
 
--- Pick a username, for good. Returns { name }, { name, already } if this player
--- has one, { free } when only checking (p_check), or { error }.
+-- Pick a username, or with p_change swap it for another, which frees the old
+-- one. Returns { name }, { name, already } if this player has one and didn't
+-- ask to change it, or { error }.
 -- p_from: another id of the same player (their device, before it joined a sync
 -- code) whose username moves to p_member.
-create or replace function public.claim_username(p_member uuid, p_name text, p_check boolean default false, p_from uuid default null)
+create or replace function public.claim_username(p_member uuid, p_name text, p_change boolean default false, p_from uuid default null)
 returns json
 language plpgsql
 security definer
@@ -1657,14 +1658,14 @@ begin
     return json_build_object('error', 'invalid');
   end if;
   select name into v_mine from private.usernames where member = p_member;
-  if v_mine is not null then
+  if v_mine is not null and not coalesce(p_change, false) then
     return json_build_object('name', v_mine, 'already', true);
   end if;
   if not coalesce(private.valid_username(p_name), false) then
     return json_build_object('error', 'name_invalid');
   end if;
   v_key := private.name_key(p_name);
-  if p_from is not null and not p_check then
+  if p_from is not null and v_mine is null then
     update private.usernames set member = p_member
     where name_key = v_key and member = p_from
     returning name into v_mine;
@@ -1673,11 +1674,16 @@ begin
     end if;
   end if;
   if v_key = any (array['official','support','staff','mod','mods','owner','system','you','me','anonymous','deleted','explorer','player','null','undefined'])
-     or exists (select 1 from private.usernames where name_key = v_key) then
+     or exists (select 1 from private.usernames where name_key = v_key and member is distinct from p_member) then
     return json_build_object('error', 'name_taken');
   end if;
-  if p_check then
-    return json_build_object('free', true);
+  if v_mine is not null then
+    begin
+      update private.usernames set name_key = v_key, name = p_name where member = p_member;
+    exception when unique_violation then
+      return json_build_object('error', 'name_taken'); -- someone else took it a moment ago
+    end;
+    return json_build_object('name', p_name);
   end if;
   insert into private.username_hours as h (hour, n) values (v_hour, 1)
   on conflict (hour) do update set n = h.n + 1

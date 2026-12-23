@@ -248,11 +248,11 @@ export const memberId = () => boardId();
 /** This player's username: { name }, null if they haven't picked one. */
 export const myUsername = () => call('my_username', { p_member: boardId() }, 6000);
 /**
- * Pick a username, for good; with `check`, only ask whether it's free. `from` is
- * this player's id before they joined a sync code, whose username moves along.
- * Resolves to { name }, { name, already } if they have one, { free } or { error }.
+ * Pick a username, or with `change` swap it for another. `from` is this
+ * player's id before they joined a sync code, whose username moves along.
+ * Resolves to { name }, { name, already } if they have one, or { error }.
  */
-export const claimUsername = (name, { check = false, from = null } = {}) => call('claim_username', { p_member: boardId(), p_name: name, p_check: check, p_from: from }, 8000);
+export const claimUsername = (name, { change = false, from = null } = {}) => call('claim_username', { p_member: boardId(), p_name: name, p_change: change, p_from: from }, 8000);
 /** Let go of this player's username. */
 export const forgetUsername = () => call('forget_username', { p_member: boardId() }, 8000);
 
