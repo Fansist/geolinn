@@ -2042,7 +2042,7 @@ let blitz = null; // js/blitz.js's open screen, if that's where the player is
 
 /** Everything the Blitz screens need from the game around them. */
 const blitzCtx = {
-  app, esc, fmt, shown, confetti,
+  app, esc, fmt, shown, confetti, playerName,
   stopwatch: STOPWATCH_SVG,
   icon: catIcon,
   tierIcon: (id) => tierIcon(id, 'tinted'),

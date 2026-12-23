@@ -5,6 +5,7 @@
 
 import { SIGNPOSTS, TIER_BY_ID } from './tiers.js';
 import { key } from './text.js';
+import { nameProblem } from './nickname.js';
 import { t } from './i18n.js';
 import { sfx } from './sound.js';
 
@@ -40,12 +41,16 @@ export function keepBest(best, topic, points, answers, day) {
   return true;
 }
 
-/** A challenge to a friend, as it goes in the link: the question, the score and how many answers it took. */
-export const encodeBlitz = ({ id, points, answers }) => `${id}~${points}~${answers}`;
+/** A challenge to a friend, as it goes in the link: the question, the score, how many answers it took and who sent it. */
+export const encodeBlitz = ({ id, points, answers, name }) => `${id}~${points}~${answers}${name ? `~${encodeURIComponent(name)}` : ''}`;
 
+/** `text` is what the address had after b=, percent-decoded. A name that isn't allowed is left out. */
 export function decodeBlitz(text, isPrompt) {
-  const m = /^([\w.-]{1,60})~(\d{1,6})~(\d{1,3})$/.exec(text || '');
-  return m && isPrompt(m[1]) ? { id: m[1], points: Number(m[2]), answers: Number(m[3]) } : null;
+  const m = /^([\w.-]{1,60})~(\d{1,6})~(\d{1,3})(?:~([^~]{1,60}))?$/.exec(text || '');
+  if (!m || !isPrompt(m[1])) return null;
+  const c = { id: m[1], points: Number(m[2]), answers: Number(m[3]) };
+  if (m[4] && !nameProblem(m[4], 24)) c.name = m[4];
+  return c;
 }
 
 // ----------------------------------------------------------------- screens
@@ -84,7 +89,7 @@ export function openBlitz(ctx, friend = null) {
         ${friend ? `
         <article class="card challenge-card">
           <span class="eyebrow">Challenge</span>
-          <h2>${esc(t('Your friend scored {n} points in Blitz', { n: fmt(friend.points) }))}</h2>
+          <h2>${esc(friend.name ? t('{name} scored {n} points in Blitz', { name: friend.name, n: fmt(friend.points) }) : t('Your friend scored {n} points in Blitz', { n: fmt(friend.points) }))}</h2>
           <p class="meta">You get the same prompt and the same sixty seconds. Can you beat them?</p>
           <button class="btn btn-accent" data-bz="friend">Start the clock</button>
         </article>` : ''}
@@ -340,6 +345,7 @@ export function openBlitz(ctx, friend = null) {
     const gem = ctx.gem(p);
     const topic = t(ctx.label(p.cat));
     const versus = r.against ? points - r.against.points : null;
+    const rival = r.against?.name;
     app.innerHTML = `
       <section class="screen blitz-screen blitz-end">
         <article class="card blitz-result">
@@ -349,7 +355,7 @@ export function openBlitz(ctx, friend = null) {
           </div>
           <p class="blitz-score"><b id="bz-score">${fmt(points)}</b> <span>points</span></p>
           <p class="blitz-line">${finds.length ? `${fmt(finds.length)} answer${finds.length === 1 ? '' : 's'}` : 'No answers this time. Here are some you could have typed.'}</p>
-          ${versus === null ? '' : `<p class="blitz-versus">${esc(versus > 0 ? t('You beat your friend by {n} points.', { n: fmt(versus) }) : versus < 0 ? t('Your friend is still {n} points ahead.', { n: fmt(-versus) }) : t('A tie with your friend.'))}</p>`}
+          ${versus === null ? '' : `<p class="blitz-versus">${esc(versus > 0 ? t(rival ? 'You beat {name} by {n} points.' : 'You beat your friend by {n} points.', { name: rival, n: fmt(versus) }) : versus < 0 ? t(rival ? '{name} is still {n} points ahead.' : 'Your friend is still {n} points ahead.', { name: rival, n: fmt(-versus) }) : t(rival ? 'A tie with {name}.' : 'A tie with your friend.', { name: rival }))}</p>`}
           <p class="blitz-best${record ? ' new' : ''}">${esc(record ? t('New high score in {topic}', { topic }) : t('Your best in {topic}: {n} points', { topic, n: fmt(before) }))}</p>
           ${tiers.length ? `<ul class="blitz-tiers">${tiers.map(([tier, n]) => `<li data-tier="${tier.id}" title="${esc(tier.name)}">${ctx.tierIcon(tier.id)}<span class="sr-only">${esc(tier.name)}: </span><b>${fmt(n)}</b></li>`).join('')}</ul>` : ''}
           <div class="summary-actions">
@@ -399,7 +405,7 @@ export function openBlitz(ctx, friend = null) {
     const points = fmt(last.points);
     ctx.share(
       t('I scored {n} points in 60 seconds of Geolinn Blitz. Same prompt: can you beat me?', { n: points }),
-      `b=${encodeBlitz({ id: last.p.id, points: last.points, answers: last.finds.length })}`,
+      `b=${encodeBlitz({ id: last.p.id, points: last.points, answers: last.finds.length, name: ctx.playerName() })}`,
     );
   }
 

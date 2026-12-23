@@ -1914,7 +1914,10 @@ if (hasHistory && hasEvents) {
   assert.deepEqual(best, { cities: [310, 5, 9] });
   const link = { id: 'c-cont-AF', points: 640, answers: 17 };
   assert.deepEqual(decodeBlitz(encodeBlitz(link), (id) => id === 'c-cont-AF'), link);
-  for (const bad of ['', 'c-cont-AF', 'c-cont-AF~x~1', 'nope~5~1', 'c-cont-AF~5~1~2', '<b>~1~1']) assert.equal(decodeBlitz(bad, (id) => id === 'c-cont-AF'), null, bad);
+  const fromLink = (c) => decodeBlitz(new URLSearchParams(`b=${encodeBlitz(c)}`).get('b'), (id) => id === 'c-cont-AF');
+  for (const name of ['Map Max', 'נועה', 'Wandering Trailblazer 95', "O'Neil"]) assert.deepEqual(fromLink({ ...link, name }), { ...link, name });
+  for (const name of ['fuckface', '<b>x</b>', 'x'.repeat(40)]) assert.deepEqual(fromLink({ ...link, name }), link, `${name} is left out`);
+  for (const bad of ['', 'c-cont-AF', 'c-cont-AF~x~1', 'nope~5~1', 'c-cont-AF~5~1~a~b', '<b>~1~1']) assert.equal(decodeBlitz(bad, (id) => id === 'c-cont-AF'), null, bad);
   // Two devices: the better score of each topic, whichever way round.
   const a = mergeProgress({ blitz: { cities: [310, 5, 9], us: [100, 4, 2] } }, null, '00000000-aaaa').state;
   const b = mergeProgress({ blitz: { cities: [290, 12, 10], history: [50, 1, 3] } }, a, '00000000-bbbb').state;
