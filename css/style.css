@@ -3348,6 +3348,13 @@ dialog.dlg-all {
   margin: 4px 0 12px;
 }
 
+/* A long label takes a second line instead of running off a narrow phone. */
+.report-actions .btn {
+  max-width: 100%;
+  padding-block: 8px;
+  white-space: normal;
+}
+
 .report-privacy {
   margin: 0;
 }
@@ -5243,7 +5250,8 @@ dialog.dlg-all {
 
 /* ---------------------------------------------------------- friend groups */
 
-.friends-art {
+.friends-art,
+.name-art {
   width: 44px;
   height: 44px;
   fill: none;
@@ -5253,8 +5261,34 @@ dialog.dlg-all {
   stroke-linejoin: round;
 }
 
-.friends-art .pal {
+.friends-art .pal,
+.name-art .clip {
   stroke: var(--accent);
+}
+
+/* ------------------------------------------------------------- username */
+
+.name-plate {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gold) 12%, var(--card));
+  font: 700 clamp(1.5rem, 7vw, 2rem) / 1.15 var(--font-display);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pp-holder {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.pp-holder b {
+  font: 700 1.35rem / 1.2 var(--font-display);
+  overflow-wrap: anywhere;
 }
 
 .group-title {
@@ -7518,4 +7552,20 @@ button.row:hover {
       transform: translateY(-6px);
     }
   }
+}
+
+/* A note under a field, and the play button under a group's scores, which
+   takes a second line on a narrow phone when its label is long. */
+#groups-body .report-field + p {
+  margin-top: 10px;
+}
+
+.group-list + .board-note {
+  margin-top: 12px;
+}
+
+.board-note .btn {
+  max-width: 100%;
+  padding-block: 8px;
+  white-space: normal;
 }

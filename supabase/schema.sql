@@ -1501,3 +1501,526 @@ revoke all on function public.submit_score(text, int, uuid, int, text) from publ
 grant execute on function public.submit_score(text, int, uuid, int, text) to anon, authenticated;
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Usernames. A player picks one name, once, and it is used everywhere: daily
+-- leaderboards, friend groups, challenge links and the public profile. It
+-- belongs to the player's leaderboard id (the device id, or the sync code's
+-- board id), so a sync code's devices share it. No two are alike, whatever the
+-- capitals, accents, spaces or look-alike letters. It can't be changed; the
+-- maintainer can take one down:
+--   select private.remove_username('the name');
+-- Scores and groups keep the made-up name or nickname they were saved with, and
+-- show the username when they are read.
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+
+-- The same rules as js/nickname.js, whose regular expressions are copied here
+-- (tools/test-core.mjs checks they match). Now with rude words in all the
+-- game's languages, because usernames are public.
+create or replace function private.valid_label(p text, p_max int)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  part_re constant text := 'f+u+c+k+|f+v+c+k+|f+c+u+k+|p+h+u+c+k+|(?<!o)s+h+i+t+(?![ta])|s+h+i+t+a+s+s+|(?<!s)c+u+n+t+|b+i+t+c+h+|b+i+a+t+c+h+|n+i+g+g+|f+a+g+g+o+t+|f+a+g+o+t+|w+h+o+r+e+|s+l+u+t+|p+o+r+n+|p+e+n+i+s+|v+a+g+i+n+a+|d+i+l+d+o+|j+i+z+z+|(?<!s)w+a+n+k+|t+w+a+t+(?![te])|r+e+t+a+r+d+|h+i+t+l+e+r+|p+u+s+s+y+|a+s+s+h+o+l+e+|a+r+s+e+h+o+l+e+|d+i+c+k+h+e+a+d+|b+a+s+t+a+r+d+|b+o+l+l+o+c+k+|c+o+c+k+s+u+c+k+|b+l+o+w+j+o+b+|h+a+n+d+j+o+b+|b+o+o+b+|s+e+x+y+|k+k+k+|t+r+a+n+n+y+|(?<!r)i+n+c+e+s+t+|p+e+d+o+p+h+i+l+|p+a+e+d+o+p+h+i+l+|m+o+l+e+s+t+|k+i+l+l+y+o+u+r+s+e+l+f+|c+u+m+s+h+o+t+|j+e+r+k+o+f+f+|m+a+s+t+u+r+b+a+t+|o+r+g+a+s+m+|e+j+a+c+u+l+a+t+|t+e+s+t+i+c+l+e+|s+c+r+o+t+u+m+|x+x+x+|s+k+a+n+k+|t+e+r+r+o+r+i+s+t+|t+i+t+t+i+e+s+|h+e+n+t+a+i+|o+n+l+y+f+a+n+s+|g+a+n+g+b+a+n+g+|c+r+e+a+m+p+i+e+|t+h+r+e+e+s+o+m+e+|f+e+l+l+a+t+i+o+|c+u+n+n+i+l+|r+i+m+j+o+b+|d+e+e+p+t+h+r+o+a+t+|b+u+t+t+p+l+u+g+|f+i+s+t+i+n+g+|b+u+k+k+a+k+e+|s+h+e+m+a+l+e+|b+i+n+l+a+d+e+n+|h+i+m+m+l+e+r+|g+o+e+b+b+e+l+s+|m+e+n+g+e+l+e+|s+i+e+g+h+e+i+l+|h+e+i+l+h+i+t+|m+i+e+r+d+a+|p+e+n+d+e+j+|c+a+b+r+o+n+|g+i+l+i+p+o+l+l+|m+a+r+i+c+o+n+|h+i+j+o+d+e+p+u+t+|h+i+j+u+e+p+u+t+|p+u+t+a+m+a+d+r+e+|c+h+i+n+g+a+d+|c+h+i+n+g+a+r+|c+a+r+a+l+h+o+|b+u+c+e+t+a+|b+o+c+e+t+a+|f+o+d+e+r+|c+u+z+a+o+|a+r+r+o+m+b+a+d+|p+u+n+h+e+t+|x+o+x+o+t+a+|f+i+l+h+o+d+a+p+u+t+|p+u+t+a+i+n+|s+a+l+o+p+e+|c+o+n+n+a+r+d+|c+o+n+n+a+s+s+e+|e+n+c+u+l+e+|n+i+q+u+e+t+a+m+e+r+e+|c+o+u+i+l+l+e+|v+a+f+f+a+n+c+u+l+|s+t+r+o+n+z+|c+a+z+z+o+|p+u+t+t+a+n+a+|a+r+s+c+h+l+o+c+h+|f+o+t+z+e+|h+u+r+e+n+s+o+h+n+|w+i+c+h+s+e+r+|s+c+h+l+a+m+p+e+|s+c+h+w+u+c+h+t+e+l+|s+c+h+e+i+s+s+|f+i+c+k+e+r+|g+e+f+i+c+k+t+|m+i+s+s+g+e+b+u+r+t+|k+o+n+t+o+l+|n+g+e+n+t+o+t+|b+a+n+g+s+a+t+|j+a+n+c+o+k+|j+a+n+c+u+k+|k+u+r+w+a+|o+r+o+s+p+u+|s+i+k+t+i+r+|p+i+z+d+a+|p+i+z+d+e+c+|b+l+y+a+d+|b+l+y+a+t+|p+i+d+o+r+a+s+|m+u+d+a+k+|z+a+l+u+p+a+|c+h+u+t+i+y+a+|c+h+u+t+i+y+e+|m+a+d+a+r+c+h+o+d+|b+e+h+e+n+c+h+o+d+|b+h+e+n+c+h+o+d+|b+h+o+s+d+i+|b+h+o+s+d+a+|g+a+a+n+d+u+|p+o+u+t+a+n+a+|g+a+m+o+t+o+|s+h+a+r+m+u+t+a+|s+h+a+r+m+o+u+t+a+|k+u+s+e+m+e+k+|k+u+s+o+m+o+|k+o+s+o+m+a+k+';
+  word_re constant text := '^(?:a+s+s+|a+r+s+e+|a+n+a+l+|a+n+u+s+|c+u+m+|c+o+c+k+|d+i+c+k+|d+i+k+|f+a+g+|s+e+x+|t+i+t+|t+i+t+t+y+|r+a+p+e+|r+a+p+e+d+|r+a+p+i+n+g+|r+a+p+i+s+t+|f+k+|f+c+k+|s+t+f+u+|w+t+f+|k+y+s+|h+o+e+|p+i+s+s+|p+i+s+s+e+d+|s+p+i+c+|c+h+i+n+k+|g+o+o+k+|c+o+o+n+|d+y+k+e+|h+o+m+o+|p+a+k+i+|n+e+g+r+o+|t+a+r+d+|p+r+i+c+k+|k+n+o+b+|m+i+n+g+e+|t+h+o+t+|m+i+l+f+|b+o+n+e+r+|n+a+z+i+|h+o+r+n+y+|n+u+d+e+|s+l+a+g+|i+s+i+s+|j+i+h+a+d+|k+i+k+e+|b+e+a+n+e+r+|w+e+t+b+a+c+k+|a+d+m+i+n+|m+o+d+e+r+a+t+o+r+|g+e+o+l+i+n+n+|f+u+k+|p+h+u+k+|c+u+c+k+|c+l+i+t+|v+u+l+v+a+|h+e+i+l+|p+u+t+a+|p+u+t+o+|v+e+r+g+a+|c+u+l+o+|j+o+d+e+r+|p+o+r+r+a+|v+i+a+d+o+|m+e+r+d+a+|p+i+r+o+c+a+|f+o+d+a+|p+u+t+e+|m+e+r+d+e+|n+i+q+u+e+|h+u+r+e+|n+u+t+t+e+|f+i+c+k+|f+i+c+k+e+n+|n+e+g+e+r+|a+r+s+c+h+|m+e+m+e+k+|a+n+j+i+n+g+|l+o+n+t+e+|p+e+l+a+c+u+r+|s+u+k+a+|c+y+k+a+|p+i+d+o+r+|g+a+n+d+u+|c+h+u+t+|m+a+l+a+k+a+)s*$';
+  other_part_re constant text := 'х+у+и+|х+у+е+|х+у+я+|п+и+з+д+|б+л+я+д+|е+б+а+н+у+|е+б+а+н+ы+|д+о+л+б+а+е+б+|д+о+л+б+о+е+б+|з+а+е+б+|у+е+б+о+к+|у+е+б+и+щ+|п+и+д+о+р+|п+и+д+а+р+|м+у+д+а+к+|г+о+в+н+о+|з+а+л+у+п+|г+а+н+д+о+н+|ш+л+ю+х+|г+и+т+л+е+р+|μ+α+λ+α+κ+α+|γ+α+μ+ω+|γ+α+μ+η+σ+|π+ο+υ+τ+α+ν+|μ+ο+υ+ν+ι+|κ+α+ρ+ι+ο+λ+|π+ο+υ+σ+τ+η+|σ+κ+α+τ+α+|χ+ι+τ+λ+ε+ρ+|ש+ר+מ+ו+ט+|ב+ן+ז+ו+נ+ה+|כ+ו+ס+א+מ+ק+|כ+ו+ס+ע+מ+ק+|כ+ו+ס+א+ח+ת+ך+|מ+ז+ד+י+י+|ל+ז+י+י+ן+|מ+נ+י+א+ק+|ק+ו+ק+ס+י+נ+ל+|ה+י+ט+ל+ר+|च+ू+त+ि+य+|च+ु+त+ि+य+|म+ा+द+र+च+ो+द+|ब+ह+न+च+ो+द+|भ+े+न+च+ो+द+|भ+ो+स+ड+|ग+ा+ं+ड+ू+|ग+ा+ण+्+ड+ू+|र+ं+ड+ी+|र+ण+्+ड+ी+|ल+ौ+ड+़+|ह+ि+ट+ल+र+|ش+ر+م+و+ط+|ك+س+ا+م+ك+|ك+س+م+ك+|ق+ح+ب+|م+ن+ي+و+ك+|ه+ت+ل+ر+';
+  other_word_re constant text := '^(?:с+у+к+а+|е+б+а+т+ь+|б+л+я+т+ь+|ж+и+д+|а+д+м+и+н+|α+ρ+χ+ι+δ+ι+|α+ρ+χ+ι+δ+ι+α+|ז+ו+נ+ה+|ז+י+ן+|ז+י+ו+ן+|נ+א+צ+י+|א+ד+מ+י+ן+|ल+ं+ड+|ग+ा+ं+ड+|च+ू+त+)$';
+  plain text;
+  v text;
+  letters text;
+  w text;
+  words text[];
+begin
+  if p is null or char_length(p) < 1 or char_length(p) > p_max
+     or p <> btrim(p) or p ~ '^[._''-]' or p ~ '  ' then
+    return false;
+  end if;
+  -- Letters of any alphabet, their accents and vowel signs, digits, and a few separators.
+  if regexp_replace(p, '[ ._''-]', '', 'g')
+     !~ '^([[:alpha:][:digit:]]|[\u0300-\u036f\u0590-\u05ff\u0600-\u06ff\u0900-\u0dff\u0e00-\u0e7f])+$' then
+    return false;
+  end if;
+  -- Invisible or direction-changing characters, and pictures.
+  if p ~ '[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u2600-\u27bf\U0001f000-\U0001faff]' then
+    return false;
+  end if;
+  plain := replace(regexp_replace(normalize(lower(p), NFKD), '[\u0300-\u036f\u0591-\u05c7]', '', 'g'), 'ß', 'ss');
+  foreach v in array array[plain, translate(plain, '0134578@$!', 'oieastbasi')] loop
+    letters := regexp_replace(v, '[^a-z]', '', 'g');
+    if letters ~ part_re or letters ~ word_re then
+      return false;
+    end if;
+    foreach w in array regexp_split_to_array(v, '[^a-z]+') loop
+      if w <> '' and w ~ word_re then
+        return false;
+      end if;
+    end loop;
+  end loop;
+  words := regexp_split_to_array(plain, '[ ._''0-9-]+');
+  if array_to_string(words, '') ~ other_part_re then
+    return false;
+  end if;
+  foreach w in array words loop
+    if w ~ other_word_re then
+      return false;
+    end if;
+  end loop;
+  return true;
+end;
+$$;
+revoke all on function private.valid_label(text, int) from public, anon, authenticated;
+
+-- A username: 2 to 16 characters with a letter in it, one alphabet at a time
+-- where letters look alike, no phone numbers and no web addresses.
+create or replace function private.valid_username(p text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select private.valid_label(p, 16)
+    and char_length(p) >= 2
+    and regexp_replace(p, '[0-9\u0660-\u0669\u06f0-\u06f9\u0966-\u096f]', '', 'g') ~ '[[:alpha:]]'
+    and not (p ~* '[a-z\u00c0-\u024f]' and p ~ '[\u0370-\u03ff\u0400-\u052f]')
+    and not (p ~ '[\u0370-\u03ff]' and p ~ '[\u0400-\u052f]')
+    and char_length(regexp_replace(p, '[^0-9\u0660-\u0669\u06f0-\u06f9\u0966-\u096f]', '', 'g')) <= 6
+    and p !~* '[.](com|net|org|io|gg|tv|app|xyz|info|site|online|shop|store|link|ru|ly)$'
+$$;
+revoke all on function private.valid_username(text) from public, anon, authenticated;
+
+-- What makes two usernames the same: capitals, accents, spaces and separators
+-- don't count, and look-alike Cyrillic and Greek letters read as Latin ones.
+create or replace function private.name_key(p text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select translate(
+    regexp_replace(replace(regexp_replace(normalize(lower(p), NFKD), '[\u0300-\u036f\u0591-\u05c7]', '', 'g'), 'ß', 'ss'), '[ ._''-]', '', 'g'),
+    'авекмнорстухіѕјαβεζηικμνορτυχ', 'abekmhopctyxisjabezhikmnoptyx')
+$$;
+revoke all on function private.name_key(text) from public, anon, authenticated;
+
+create table if not exists private.usernames (
+  name_key   text        primary key,
+  name       text        not null,
+  member     uuid        unique, -- null once taken down, so nobody can pick it again
+  created_at timestamptz not null default now()
+);
+alter table private.usernames enable row level security;
+revoke all on private.usernames from public, anon, authenticated;
+
+-- Names picked per hour, across all players, so nobody can fill the database.
+create table if not exists private.username_hours (
+  hour timestamptz primary key,
+  n    integer     not null default 0
+);
+alter table private.username_hours enable row level security;
+revoke all on private.username_hours from public, anon, authenticated;
+
+-- A player's username: { name }, with name null if they haven't picked one.
+create or replace function public.my_username(p_member uuid)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('name', (select name from private.usernames where member = p_member))
+$$;
+revoke all on function public.my_username(uuid) from public;
+grant execute on function public.my_username(uuid) to anon, authenticated;
+
+-- Pick a username, for good. Returns { name }, { name, already } if this player
+-- has one, { free } when only checking (p_check), or { error }.
+-- p_from: another id of the same player (their device, before it joined a sync
+-- code) whose username moves to p_member.
+create or replace function public.claim_username(p_member uuid, p_name text, p_check boolean default false, p_from uuid default null)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_mine  text;
+  v_key   text;
+  v_hour  timestamptz := date_trunc('hour', now());
+  v_count int;
+begin
+  if p_member is null then
+    return json_build_object('error', 'invalid');
+  end if;
+  select name into v_mine from private.usernames where member = p_member;
+  if v_mine is not null then
+    return json_build_object('name', v_mine, 'already', true);
+  end if;
+  if not coalesce(private.valid_username(p_name), false) then
+    return json_build_object('error', 'name_invalid');
+  end if;
+  v_key := private.name_key(p_name);
+  if p_from is not null and not p_check then
+    update private.usernames set member = p_member
+    where name_key = v_key and member = p_from
+    returning name into v_mine;
+    if v_mine is not null then
+      return json_build_object('name', v_mine);
+    end if;
+  end if;
+  if v_key = any (array['official','support','staff','mod','mods','owner','system','you','me','anonymous','deleted','explorer','player','null','undefined'])
+     or exists (select 1 from private.usernames where name_key = v_key) then
+    return json_build_object('error', 'name_taken');
+  end if;
+  if p_check then
+    return json_build_object('free', true);
+  end if;
+  insert into private.username_hours as h (hour, n) values (v_hour, 1)
+  on conflict (hour) do update set n = h.n + 1
+  returning n into v_count;
+  delete from private.username_hours where hour < v_hour - interval '1 day';
+  if v_count > 3000 then
+    return json_build_object('error', 'busy');
+  end if;
+  insert into private.usernames (name_key, name, member) values (v_key, p_name, p_member)
+  on conflict do nothing;
+  if not found then
+    -- Someone else took it a moment ago, or this player picked one in another tab.
+    select name into v_mine from private.usernames where member = p_member;
+    if v_mine is not null then
+      return json_build_object('name', v_mine, 'already', true);
+    end if;
+    return json_build_object('error', 'name_taken');
+  end if;
+  return json_build_object('name', p_name);
+end;
+$$;
+revoke all on function public.claim_username(uuid, text, boolean, uuid) from public;
+grant execute on function public.claim_username(uuid, text, boolean, uuid) to anon, authenticated;
+
+-- "Delete my data" lets go of the username too. True if there was one.
+create or replace function public.forget_username(p_member uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from private.usernames where member = p_member;
+  return found;
+end;
+$$;
+revoke all on function public.forget_username(uuid) from public;
+grant execute on function public.forget_username(uuid) to anon, authenticated;
+
+-- For the maintainer: take a username down. Its player goes back to a made-up
+-- name and may pick another; nobody can pick this one again. Returns the name.
+create or replace function private.remove_username(p_name text)
+returns text
+language sql
+set search_path = ''
+as $$
+  update private.usernames set member = null where name_key = private.name_key(p_name) returning name
+$$;
+revoke all on function private.remove_username(text) from public, anon, authenticated;
+
+-- The day's board, with usernames where players have picked one.
+create or replace function public.day_board(p_mode text, p_day int, p_device uuid default null)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with s as (
+    select name, score, device, created_at from private.daily_scores where mode = p_mode and day = p_day
+  ),
+  me as (select score from s where device = p_device),
+  board as (select json_build_object(
+    'players', (select count(*) from s),
+    'top', coalesce((select json_agg(json_build_object('name', coalesce(u.name, t.name), 'score', t.score, 'me', t.device = p_device)
+                                     order by t.score desc, t.created_at)
+                     from (select * from s order by score desc, created_at asc limit 10) t
+                     left join private.usernames u on u.member = t.device), '[]'::json),
+    'mine', (select json_build_object(
+               'score', me.score,
+               'rank', 1 + (select count(*) from s where s.score > me.score),
+               'beaten', (select count(*) from s where s.score < me.score))
+             from me)
+  ) as payload)
+  select case when p_mode = 'themed'
+    then (payload::jsonb || '{"themed_ready":true}'::jsonb)::json
+    else payload end
+  from board
+$$;
+revoke all on function public.day_board(text, int, uuid) from public;
+grant execute on function public.day_board(text, int, uuid) to anon, authenticated;
+
+-- What a group's members see a player as: the username, or the nickname from before usernames.
+-- A member with a username keeps a neutral nickname underneath, shown only if the username is taken down.
+create or replace function private.spare_nick(p_member uuid)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select 'Explorer ' || substr(md5(p_member::text), 1, 7)
+$$;
+revoke all on function private.spare_nick(uuid) from public, anon, authenticated;
+
+create or replace function public.my_groups(p_member uuid)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(json_agg(json_build_object(
+    'code', g.code, 'name', g.name,
+    'nick', coalesce((select u.name from private.usernames u where u.member = p_member), m.nick),
+    'members', (select count(*) from private.group_members x where x.code = g.code)
+  ) order by m.joined_at), '[]'::json)
+  from private.group_members m join private.groups g on g.code = m.code
+  where m.member = p_member
+$$;
+revoke all on function public.my_groups(uuid) from public;
+grant execute on function public.my_groups(uuid) to anon, authenticated;
+
+create or replace function public.create_group(p_member uuid, p_name text, p_nick text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text;
+  v_nick text := p_nick;
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_bytes bytea;
+begin
+  if p_member is null then
+    return json_build_object('error', 'invalid');
+  end if;
+  if not coalesce(private.valid_label(p_name, 24), false) then
+    return json_build_object('error', 'name_invalid');
+  end if;
+  if exists (select 1 from private.usernames where member = p_member) then
+    v_nick := private.spare_nick(p_member);
+  elsif not coalesce(private.valid_label(p_nick, 16), false) then
+    return json_build_object('error', 'nick_invalid');
+  end if;
+  if (select count(*) from private.group_members where member = p_member) >= 10 then
+    return json_build_object('error', 'too_many_groups');
+  end if;
+  if (select count(*) from private.groups where created_by = p_member and created_at > now() - interval '1 day') >= 5 then
+    return json_build_object('error', 'too_many_new');
+  end if;
+  loop
+    v_bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_code := '';
+    for i in 0..5 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(v_bytes, i) % 31), 1);
+    end loop;
+    exit when not exists (select 1 from private.groups where code = v_code);
+  end loop;
+  insert into private.groups (code, name, created_by) values (v_code, p_name, p_member);
+  insert into private.group_members (code, member, nick) values (v_code, p_member, v_nick);
+  return json_build_object('code', v_code, 'name', p_name);
+end;
+$$;
+revoke all on function public.create_group(uuid, text, text) from public;
+grant execute on function public.create_group(uuid, text, text) to anon, authenticated;
+
+create or replace function public.join_group(p_member uuid, p_code text, p_nick text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_name text;
+  v_nick text := p_nick;
+begin
+  if p_member is null then
+    return json_build_object('error', 'invalid');
+  end if;
+  if (select count(*) from private.group_misses where member = p_member and at > now() - interval '1 hour') >= 20 then
+    return json_build_object('error', 'too_many_tries');
+  end if;
+  select name into v_name from private.groups where code = v_code;
+  if v_name is null then
+    insert into private.group_misses (member) values (p_member);
+    return json_build_object('error', 'no_group');
+  end if;
+  if exists (select 1 from private.group_members where code = v_code and member = p_member) then
+    return json_build_object('code', v_code, 'name', v_name,
+      'members', (select count(*) from private.group_members where code = v_code));
+  end if;
+  if (select count(*) from private.group_members where member = p_member) >= 10 then
+    return json_build_object('error', 'too_many_groups');
+  end if;
+  if (select count(*) from private.group_members where code = v_code) >= 50 then
+    return json_build_object('error', 'group_full');
+  end if;
+  if exists (select 1 from private.usernames where member = p_member) then
+    v_nick := private.spare_nick(p_member);
+  elsif not coalesce(private.valid_label(p_nick, 16), false) then
+    return json_build_object('error', 'nick_invalid');
+  elsif exists (select 1 from private.group_members m left join private.usernames u on u.member = m.member
+                where m.code = v_code and lower(coalesce(u.name, m.nick)) = lower(p_nick)) then
+    return json_build_object('error', 'nick_taken');
+  end if;
+  insert into private.group_members (code, member, nick) values (v_code, p_member, v_nick);
+  return json_build_object('code', v_code, 'name', v_name,
+    'members', (select count(*) from private.group_members where code = v_code));
+end;
+$$;
+revoke all on function public.join_group(uuid, text, text) from public;
+grant execute on function public.join_group(uuid, text, text) to anon, authenticated;
+
+create or replace function public.group_board(p_member uuid, p_code text, p_mode text, p_day int)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name text;
+begin
+  select g.name into v_name from private.groups g
+  join private.group_members m on m.code = g.code and m.member = p_member
+  where g.code = p_code;
+  if v_name is null then
+    return json_build_object('error', 'not_member');
+  end if;
+  update private.groups set active_at = now() where code = p_code and active_at < now() - interval '1 hour';
+  return json_build_object('code', p_code, 'name', v_name, 'rows', (
+    select coalesce(json_agg(json_build_object('nick', r.nick, 'score', r.score, 'me', r.member = p_member)
+                    order by r.score desc nulls last, lower(r.nick)), '[]'::json)
+    from (
+      select coalesce(u.name, m.nick) as nick, m.member, s.score
+      from private.group_members m
+      left join private.usernames u on u.member = m.member
+      left join private.daily_scores s on s.device = m.member and s.mode = p_mode and s.day = p_day
+      where m.code = p_code
+    ) r
+  ));
+end;
+$$;
+revoke all on function public.group_board(uuid, text, text, int) from public;
+grant execute on function public.group_board(uuid, text, text, int) to anon, authenticated;
+
+create or replace function public.group_week(p_member uuid, p_code text, p_from int, p_to int)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name    text;
+  v_members int;
+  v_total   bigint;
+  v_goal    int;
+begin
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 6 then
+    return json_build_object('error', 'bad_week');
+  end if;
+  select g.name into v_name from private.groups g
+  join private.group_members m on m.code = g.code and m.member = p_member
+  where g.code = p_code;
+  if v_name is null then
+    return json_build_object('error', 'not_member');
+  end if;
+  select count(*) into v_members from private.group_members where code = p_code;
+  v_goal := 1000 * v_members;
+  select coalesce(sum(s.score), 0) into v_total
+  from private.group_members m
+  join private.daily_scores s on s.device = m.member and s.mode in ('daily', 'history', 'themed') and s.day between p_from and p_to
+  where m.code = p_code;
+  if v_total >= v_goal then
+    insert into private.group_goals (code, week_from) values (p_code, p_from) on conflict do nothing;
+  end if;
+  return json_build_object('code', p_code, 'name', v_name, 'from', p_from, 'to', p_to,
+    'total', v_total, 'goal', v_goal,
+    'reached', exists (select 1 from private.group_goals where code = p_code and week_from = p_from),
+    'goals', (select count(*) from private.group_goals where code = p_code),
+    'rows', (
+      select coalesce(json_agg(json_build_object('nick', r.nick, 'me', r.member = p_member, 'total', r.total)
+                      order by r.total desc, lower(r.nick)), '[]'::json)
+      from (
+        select coalesce(u.name, m.nick) as nick, m.member, coalesce(sum(s.score), 0) as total
+        from private.group_members m
+        left join private.usernames u on u.member = m.member
+        left join private.daily_scores s on s.device = m.member and s.mode in ('daily', 'history', 'themed') and s.day between p_from and p_to
+        where m.code = p_code
+        group by u.name, m.nick, m.member
+      ) r));
+end;
+$$;
+revoke all on function public.group_week(uuid, text, int, int) from public;
+grant execute on function public.group_week(uuid, text, int, int) to anon, authenticated;
+
+-- Profiles show the username; the stored nickname stays as it was for players without one.
+create or replace function public.publish_profile(p_member uuid, p_nick text, p_data jsonb)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code     text;
+  v_nick     text := p_nick;
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_bytes    bytea;
+begin
+  if p_member is not null and exists (select 1 from private.usernames where member = p_member) then
+    v_nick := private.spare_nick(p_member);
+  elsif p_member is null or not coalesce(private.valid_label(p_nick, 16), false) then
+    return json_build_object('error', 'nick');
+  end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' or pg_column_size(p_data) >= 8192 then
+    return json_build_object('error', 'too_big');
+  end if;
+  select code into v_code from private.profiles where member = p_member;
+  if v_code is not null then
+    update private.profiles set nick = v_nick, data = p_data, updated_at = now() where member = p_member;
+    return json_build_object('code', v_code);
+  end if;
+  if (select count(*) from private.profiles where updated_at > now() - interval '1 minute') > 60 then
+    return json_build_object('error', 'busy');
+  end if;
+  loop
+    v_bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_code := '';
+    for i in 0..7 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(v_bytes, i) % 31), 1);
+    end loop;
+    exit when not exists (select 1 from private.profiles where code = v_code);
+  end loop;
+  insert into private.profiles (code, member, nick, data) values (v_code, p_member, v_nick, p_data);
+  return json_build_object('code', v_code);
+end;
+$$;
+revoke all on function public.publish_profile(uuid, text, jsonb) from public;
+grant execute on function public.publish_profile(uuid, text, jsonb) to anon, authenticated;
+
+create or replace function public.view_profile(p_code text)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('nick', coalesce(u.name, p.nick), 'data', p.data, 'updated', p.updated_at)
+  from private.profiles p left join private.usernames u on u.member = p.member
+  where p.code = upper(p_code) and p_code ~* '^[A-HJ-KM-NP-Z2-9]{8}$'
+$$;
+revoke all on function public.view_profile(text) from public;
+grant execute on function public.view_profile(text) to anon, authenticated;
+
+commit;

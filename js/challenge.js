@@ -4,6 +4,7 @@
 // every field and anything that doesn't fit is rejected.
 
 import { TIERS, FOUND } from './tiers.js';
+import { nameProblem } from './nickname.js';
 
 const MODES = new Set(['daily', 'hdaily', 'tdaily', 'odaily', 'edaily', 'efree', 'free', 'challenge']);
 const KNOWN_TIERS = new Set([...TIERS, FOUND].map((t) => t.id));
@@ -64,7 +65,7 @@ export function decodeChallenge(token, knownIds) {
     return {
       mode: o.m === 'challenge' ? 'free' : o.m,
       day,
-      name: o.n ? clean(o.n, MAX_NAME) || null : null,
+      name: o.n && !nameProblem(clean(o.n, MAX_NAME), MAX_NAME) ? clean(o.n, MAX_NAME) : null, // a rude one is "Your friend"
       ids,
       results: ids.map((id, k) => ({
         id,

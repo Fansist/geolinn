@@ -15,10 +15,10 @@ import { fileUrl, everyFile, build } from './files.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, renameExplorer, deviceId, setBoardId,
-  myGroups, createGroup, joinGroup, setGroupNick, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim,
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, deviceId, setBoardId, memberId, myUsername, claimUsername, forgetUsername,
+  myGroups, createGroup, joinGroup, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim,
   groupWeek, publishProfile, viewProfile, unpublishProfile } from './crowd.js';
-import { nameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
+import { nameProblem, usernameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
 import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
 import { mergeProgress, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
@@ -196,7 +196,8 @@ function defaultStore() {
     hstats: { played: 0, streak: 0, maxStreak: 0, lastDay: 0, best: 0, scores: {}, at: {} },
     free: { cats: [...ALL_CATS], known: [...ALL_CATS], seen: {}, turn: 0, starts: {} },
     challenge: null, // a friend's challenge waiting to be played
-    name: null, // explorer name on the leaderboards, made up on first use
+    name: null, // explorer name on the leaderboards, made up on first use, until they pick a username
+    username: null, // { name, member }: the username, and the leaderboard id it belongs to
     boardSent: {}, // 'daily:3' -> true once that score is on the board
     passport: emptyPassport(), // everything you have named, and badges
     boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
@@ -994,7 +995,7 @@ async function shareChallenge() {
   const c = game.challenge;
   const mode = game.mode === 'challenge' ? c?.mode || 'free' : game.mode;
   const day = isDaily(game.mode) ? game.day : c?.day || null;
-  const token = encodeChallenge({ mode, day, name: store.name, ids: game.ids, results: game.results });
+  const token = encodeChallenge({ mode, day, name: playerName(), ids: game.ids, results: game.results });
   const url = `${siteUrl()}?c=${token}`;
   const total = sum(game.results.map((r) => r.points));
   const text = isSpeedGame() ? t('I scored {n} points on Geolinn. Same seven rounds: can you beat it?', { n: fmt(total) })
@@ -1255,6 +1256,7 @@ function renderHome() {
         ${yesterdayCardHtml()}
         <div id="otd-slot" hidden></div>
         ${groupsCardHtml()}
+        ${nameRowHtml()}
         ${rankLineHtml()}
         ${syncLineHtml()}
         <div id="install-slot" ${installLineHtml() ? '' : 'hidden'}>${installLineHtml()}</div>
@@ -1342,6 +1344,189 @@ function recordOnThisDay(result) {
   save();
 }
 
+// ---------------------------------------------------------------- username
+
+// One name a player picks once and keeps, shown wherever others see them:
+// leaderboards, friend groups, challenge links and the public profile. Until
+// then the leaderboards show a made-up explorer name.
+
+const NAME_SVG = `
+  <svg class="name-art" viewBox="0 0 48 48" aria-hidden="true">
+    <rect x="6" y="14" width="36" height="24" rx="4"/><path d="M18 14V9.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2V14" class="clip"/>
+    <circle cx="16" cy="24" r="3.4"/><path d="M10.5 33c.4-3.2 2.7-5 5.5-5s5.1 1.8 5.5 5M26 23h11M26 29h8"/>
+  </svg>`;
+
+const USERNAME_ERRORS = {
+  name_taken: 'Someone already has that name, or one that looks just like it. Try another.',
+  name_invalid: 'Please pick a different one.',
+  busy: 'Lots of explorers are picking names right now. Try again in an hour.',
+};
+
+/** This player's username, or null. It goes with the leaderboard id, so linking a sync code brings the code's. */
+function username() {
+  return store.username?.member === memberId() ? store.username.name : null;
+}
+
+/** The name others see this player under. */
+const playerName = () => username() || explorerName();
+/** A name a player typed: shown as it is, never translated ("Rome" stays Rome). */
+const nameHtml = (name) => `<span translate="no">${esc(name)}</span>`;
+
+function keepUsername(name, member) {
+  const before = username();
+  store.username = name ? { name, member } : null;
+  save();
+  if (username() !== before) redrawName();
+}
+
+/** The username changed: show it on whatever is open. */
+function redrawName() {
+  const row = $('#name-slot');
+  if (row) {
+    row.outerHTML = nameRowHtml();
+    $('.rank-row')?.replaceWith(document.createRange().createContextualFragment(rankLineHtml()));
+  }
+  if ($('#dlg-passport').open) openPassport();
+  if (myGroupList().length) refreshGroups();
+  const g = game;
+  if ($('#board-card') && isDaily(g?.mode)) {
+    fetchBoard(DAILIES[g.mode].board, g.day).then((board) => {
+      if (game === g && $('#board-card')) $('#board-card').innerHTML = boardBodyHtml(board);
+    }).catch(() => {});
+  }
+}
+
+/** Ask for this player's username: it may have been picked on another of their devices, or taken down. */
+async function refreshUsername() {
+  const member = memberId();
+  const had = store.username;
+  try {
+    const res = await myUsername();
+    if (member !== memberId() || !res || res.name === undefined) return;
+    if (!res.name && had && had.member !== member && had.member === deviceId()) {
+      // This device just joined a sync code whose player has no username yet: its own moves there.
+      const moved = await claimUsername(had.name, { from: had.member });
+      if (moved?.name && member === memberId()) keepUsername(moved.name, member);
+    } else keepUsername(res.name, member);
+  } catch {
+    /* offline: keep what this device knows */
+  }
+}
+
+/** Use another leaderboard id (a sync code's, or null for this device's own), and its username. */
+function useBoardId(id) {
+  const before = memberId();
+  setBoardId(id);
+  if (memberId() !== before) refreshUsername();
+}
+
+let nameUi = { view: 'pick', value: '', error: '', busy: false, then: null };
+
+function usernameHtml() {
+  const u = nameUi;
+  const err = `<p class="report-error" role="alert">${esc(u.error)}</p>`;
+  if (u.view === 'done') {
+    const alone = !savedCode();
+    return `
+      <p class="name-plate">${nameHtml(username() || u.value)}</p>
+      <p>That's your name everywhere in Geolinn from now on.</p>
+      ${alone ? "<p>It's kept in this browser. Make a sync code to use it on your other devices, and to keep it if this browser's data is ever cleared.</p>" : ''}
+      <div class="report-actions">
+        <button type="button" class="btn btn-primary" data-action="username-close">${u.then ? 'Continue' : 'Done'}</button>
+        ${alone && !u.then ? '<button type="button" class="btn btn-ghost" data-action="sync">Make a sync code</button>' : ''}
+      </div>`;
+  }
+  if (u.view === 'confirm') {
+    return `
+      <p>Nobody has this one yet. Is it the name you want to keep?</p>
+      <p class="name-plate">${nameHtml(u.value)}</p>
+      <p><b>You can't change it later.</b> Everyone who sees your scores sees it.</p>
+      ${err}
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary" id="username-keep" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Saving…' : 'Yes, keep it'}</button>
+        <button type="button" class="btn btn-ghost" data-action="username-back" ${u.busy ? 'disabled' : ''}>Pick another</button>
+      </div>`;
+  }
+  return `
+    <p>One name for everything: leaderboards, friend groups, challenges and your public profile. You pick it once, so choose one you'll like for good.</p>
+    <label class="report-field">
+      <span>Username</span>
+      <input type="text" id="username-input" maxlength="${NICK_MAX}" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(u.value)}" required>
+      <small>2 to 16 characters. Everyone can see it, so don't use your full name.</small>
+    </label>
+    ${err}
+    <div class="report-actions">
+      <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Checking…' : 'Check this name'}</button>
+      <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">Not now</button>
+    </div>`;
+}
+
+function showUsername(patch = {}) {
+  const typed = $('#username-input')?.value;
+  nameUi = { ...nameUi, ...(typed != null ? { value: typed } : {}), ...patch };
+  $('#username-body').innerHTML = usernameHtml();
+}
+
+/** Go on to something that shows the player to others, once they have a username. */
+function needUsername(then = null) {
+  if (username()) {
+    then?.();
+    return;
+  }
+  nameUi = { view: 'pick', value: '', error: '', busy: false, then };
+  $('#username-body').innerHTML = usernameHtml();
+  if (!$('#dlg-username').open) $('#dlg-username').showModal();
+  setTimeout(() => $('#username-input')?.focus(), 50);
+}
+
+function closeUsername() {
+  const { then } = nameUi;
+  nameUi.then = null;
+  $('#dlg-username').close();
+  if (username()) then?.();
+}
+
+$('#username-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const u = nameUi;
+  if (u.busy || u.view === 'done') return;
+  const checking = u.view === 'pick';
+  const name = checking ? tidyName($('#username-input').value) : u.value;
+  const problem = usernameProblem(name);
+  if (problem) {
+    showUsername({ view: 'pick', error: problem });
+    $('#username-input')?.focus();
+    return;
+  }
+  showUsername({ busy: true, error: '' });
+  const member = memberId();
+  try {
+    const res = await claimUsername(name, { check: checking });
+    if (nameUi.then !== u.then || !$('#dlg-username').open) return; // closed meanwhile
+    if (res?.name) {
+      // Theirs now, or already theirs: picked in another tab or on another device.
+      keepUsername(res.name, member);
+      showUsername({ view: 'done', value: res.name, busy: false });
+      $('[data-action="username-close"]')?.focus();
+    } else if (res?.free) {
+      showUsername({ view: 'confirm', value: name, busy: false });
+      $('#username-keep')?.focus();
+    } else {
+      showUsername({ view: 'pick', value: name, busy: false, error: USERNAME_ERRORS[res?.error] || GROUP_ERRORS.invalid });
+      $('#username-input')?.focus();
+    }
+  } catch {
+    showUsername({ busy: false, error: offlineText });
+  }
+});
+
+/** On the home screen, until a username is picked. */
+function nameRowHtml() {
+  return `<div id="name-slot" ${username() ? 'hidden' : ''}>${username() ? '' : rowHtml({
+    action: 'username', art: NAME_SVG, title: 'Pick your username', line: 'One name for leaderboards, friends and challenges',
+  })}</div>`;
+}
+
 // ----------------------------------------------------------- friend groups
 
 const FRIENDS_SVG = `
@@ -1352,8 +1537,6 @@ const FRIENDS_SVG = `
 
 const GROUP_ERRORS = {
   name_invalid: 'Please pick a different group name.',
-  nick_invalid: 'Please pick a different nickname.',
-  nick_taken: 'Someone in this group already uses that nickname. Try another.',
   no_group: "There's no group with that code. Check it and try again.",
   group_full: 'That group is full: groups have up to 50 people.',
   too_many_groups: "You're in 10 groups already. Leave one to join another.",
@@ -1409,7 +1592,7 @@ function groupsPrivacy() {
   return `
     <details class="account-privacy">
       <summary>Who can see what</summary>
-      <p>Only people in the group see its name, the nicknames in it and each member's score for the day. Your answers aren't shown, and nobody outside the group can see it.</p>
+      <p>Only people in the group see its name, who is in it and each member's score for the day. Your answers aren't shown, and nobody outside the group can see it.</p>
       <p>Anyone with the code can join, so share it only with people you know. Groups nobody opens for six months are deleted, and the last person to leave a group deletes it.</p>
     </details>`;
 }
@@ -1417,20 +1600,17 @@ function groupsPrivacy() {
 function groupsHtml() {
   const u = groupsUi;
   const err = u.error ? `<p class="report-error" role="alert">${esc(u.error)}</p>` : '';
-  const nickField = (value = '') => `
-    <label class="report-field">
-      <span>Your nickname in the group</span>
-      <input type="text" id="group-nick" maxlength="${NICK_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(value)}" required>
-      <small>Up to ${NICK_MAX} characters. Your friends see this next to your score.</small>
-    </label>`;
+  const asWho = username()
+    ? `<p class="small">Your friends will see you as <b translate="no">${esc(username())}</b>.</p>`
+    : '<p class="small">Next you pick a username, so your friends know who you are.</p>';
   if (u.view === 'make') {
     return `
-      <p>Give your group a name, and choose what your friends will see you as.</p>
+      <p>Give your group a name. You get a code to share with your friends.</p>
       <label class="report-field">
         <span>Group name</span>
         <input type="text" id="group-name" maxlength="${GROUP_NAME_MAX}" autocomplete="off" spellcheck="false" placeholder="The Map Club" required>
       </label>
-      ${nickField(myGroupList()[0]?.nick || '')}
+      ${asWho}
       ${err}
       <div class="report-actions">
         <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Making it…' : 'Make the group'}</button>
@@ -1444,7 +1624,7 @@ function groupsHtml() {
         <span>Group code</span>
         <input type="text" id="group-code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M-4QX" value="${esc(u.prefill)}" required>
       </label>
-      ${nickField(myGroupList()[0]?.nick || '')}
+      ${asWho}
       ${err}
       <div class="report-actions">
         <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Joining…' : 'Join the group'}</button>
@@ -1453,20 +1633,10 @@ function groupsHtml() {
       ${groupsPrivacy()}`;
   }
   const g = myGroupList().find((x) => x.code === u.code);
-  if (u.view === 'nick' && g) {
-    return `
-      <p>Change your nickname in <b>${esc(g.name)}</b>.</p>
-      ${nickField(g.nick)}
-      ${err}
-      <div class="report-actions">
-        <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Saving…' : 'Save'}</button>
-        <button type="button" class="btn btn-ghost" data-action="group-open" data-code="${esc(g.code)}">Back</button>
-      </div>`;
-  }
   if (u.view === 'leave' && g) {
     return `
       <p class="lede">Leave ${esc(g.name)}?</p>
-      <p>You'll stop seeing its scores, and your nickname leaves the group. You can join again with the code.${g.members <= 1 ? ' You\'re the last one in it, so the group will be deleted.' : ''}</p>
+      <p>You'll stop seeing its scores, and your name leaves the group. You can join again with the code.${g.members <= 1 ? ' You\'re the last one in it, so the group will be deleted.' : ''}</p>
       ${err}
       <div class="report-actions">
         <button type="button" class="btn btn-danger" data-action="group-leave-confirm" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Leaving…' : 'Leave the group'}</button>
@@ -1486,10 +1656,10 @@ function groupsHtml() {
       let rank = 0;
       let prev = null;
       const rows = u.board.rows.map((r, i) => {
-        if (r.score == null) return `<li class="${r.me ? 'me' : ''} waiting"><span class="rk"></span><span class="nm">${esc(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><span class="tbd">not yet</span></li>`;
+        if (r.score == null) return `<li class="${r.me ? 'me' : ''} waiting"><span class="rk"></span><span class="nm">${nameHtml(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><span class="tbd">not yet</span></li>`;
         if (r.score !== prev) rank = i + 1;
         prev = r.score;
-        return `<li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${esc(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
+        return `<li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${nameHtml(r.nick)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
       }).join('');
       const played = u.board.rows.filter((r) => r.score != null).length;
       const mine = u.board.rows.find((r) => r.me);
@@ -1515,14 +1685,14 @@ function groupsHtml() {
           ${navigator.share ? '<button type="button" class="btn btn-ghost" data-action="group-share">Share</button>' : ''}
         </div>
       </div>
-      <p class="sync-links">You're <b>${esc(g.nick)}</b> here. <button type="button" class="btn-link" data-action="group-nick">Change nickname</button> · <button type="button" class="btn-link account-delete" data-action="group-leave">Leave group</button></p>
+      <p class="sync-links">You're <b translate="no">${esc(username() || g.nick)}</b> here. ${username() ? '' : '<button type="button" class="btn-link" data-action="username">Pick your username</button> · '}<button type="button" class="btn-link account-delete" data-action="group-leave">Leave group</button></p>
       ${myGroupList().length > 1 ? `<p class="small">Your other groups: ${myGroupList().filter((x) => x.code !== g.code).map((x) => `<button type="button" class="btn-link" data-action="group-open" data-code="${esc(x.code)}">${esc(x.name)}</button>`).join(' · ')}</p>` : ''}
       ${groupsPrivacy()}`;
   }
   return `
     <p>Make a group for your family or friends, share its code, and see everyone's scores on the day's expeditions side by side.</p>
     <ul class="group-points">
-      <li>Everyone picks a nickname; only the group sees it.</li>
+      <li>Your friends see your username next to your score.</li>
       <li>No account or email. Up to 50 people a group, and you can be in 10 groups.</li>
     </ul>
     ${err}
@@ -1537,7 +1707,7 @@ function showGroups(patch = {}) {
   groupsUi = { ...groupsUi, ...patch };
   const body = $('#groups-body');
   const typed = {};
-  for (const id of ['group-name', 'group-nick', 'group-code']) if ($(`#${id}`)) typed[id] = $(`#${id}`).value;
+  for (const id of ['group-name', 'group-code']) if ($(`#${id}`)) typed[id] = $(`#${id}`).value;
   body.innerHTML = groupsHtml();
   for (const [id, v] of Object.entries(typed)) if ($(`#${id}`) && patch.view === undefined) $(`#${id}`).value = v;
   const t = $('#groups-title');
@@ -1680,49 +1850,42 @@ function rememberGroup(g, nick) {
   if (card) card.outerHTML = groupsCardHtml();
 }
 
-$('#groups-form').addEventListener('submit', async (ev) => {
+$('#groups-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
-  const u = groupsUi;
-  if (u.busy) return;
-  const nick = tidyName($('#group-nick')?.value);
-  const nickProblem = nameProblem(nick, NICK_MAX);
+  if (groupsUi.busy) return;
+  if (groupsUi.view === 'make') {
+    const name = tidyName($('#group-name')?.value);
+    const problem = nameProblem(name, GROUP_NAME_MAX);
+    if (problem) return showGroups({ error: `Group name: ${problem}` });
+    showGroups({ error: '' });
+    needUsername(() => makeOrJoin(() => createGroup(name, username()), 'made'));
+  } else if (groupsUi.view === 'join') {
+    const code = cleanGroupCode($('#group-code')?.value);
+    if (!code) return showGroups({ error: 'A group code has 6 letters and numbers, like K7M-4QX.' });
+    showGroups({ error: '' });
+    needUsername(() => makeOrJoin(() => joinGroup(code, username()), 'joined'));
+  }
+});
+
+async function makeOrJoin(send, how) {
+  showGroups({ busy: true, error: '' });
   try {
-    if (u.view === 'make') {
-      const name = tidyName($('#group-name')?.value);
-      const problem = nameProblem(name, GROUP_NAME_MAX);
-      if (problem) return showGroups({ error: `Group name: ${problem}` });
-      if (nickProblem) return showGroups({ error: `Nickname: ${nickProblem}` });
-      showGroups({ busy: true, error: '' });
-      const res = await createGroup(name, nick);
-      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
-      rememberGroup({ ...res, members: 1 }, nick);
-      toast('Group made. Send your friends the invite link.');
-      openGroupBoard(res.code);
-    } else if (u.view === 'join') {
-      const code = cleanGroupCode($('#group-code')?.value);
-      if (!code) return showGroups({ error: 'A group code has 6 letters and numbers, like K7M-4QX.' });
-      if (nickProblem) return showGroups({ error: `Nickname: ${nickProblem}` });
-      showGroups({ busy: true, error: '' });
-      const res = await joinGroup(code, nick);
-      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
-      const already = myGroupList().find((x) => x.code === res.code);
-      rememberGroup(res, already?.nick || nick);
-      toast(`You're in ${res.name}.`);
-      openGroupBoard(res.code);
-      refreshGroups();
-    } else if (u.view === 'nick') {
-      if (nickProblem) return showGroups({ error: nickProblem });
-      showGroups({ busy: true, error: '' });
-      const res = await setGroupNick(u.code, nick);
-      if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
-      store.groups = myGroupList().map((x) => (x.code === u.code ? { ...x, nick } : x));
-      save();
-      openGroupBoard(u.code, u.mode);
+    const res = await send();
+    if (/^nick_/.test(res?.error)) {
+      // The username this device remembers was taken down: pick a new one first.
+      showGroups({ busy: false });
+      keepUsername(null);
+      return needUsername(() => makeOrJoin(send, how));
     }
+    if (res?.error) return showGroups({ busy: false, error: GROUP_ERRORS[res.error] || GROUP_ERRORS.invalid });
+    rememberGroup(how === 'made' ? { ...res, members: 1 } : res, username());
+    toast(how === 'made' ? 'Group made. Send your friends the invite link.' : `You're in ${res.name}.`);
+    openGroupBoard(res.code);
+    if (how === 'joined') refreshGroups();
   } catch {
     showGroups({ busy: false, error: offlineText });
   }
-});
+}
 
 /** Copy text; false if the browser refused. */
 async function copyText(text) {
@@ -1970,8 +2133,8 @@ function rankLineHtml() {
   const r = explorerRank(km);
   return rowHtml({
     action: 'passport', cls: 'rank-row', art: rankInsignia(r.level),
-    title: esc(r.rank.name),
-    line: `<span class="row-kind">Explorer rank</span> <span>${r.next ? esc(t('{km} to {rank}', { km: fmtKm(r.toNext), rank: t(r.next.name) })) : 'Top rank'}</span>`,
+    title: username() ? nameHtml(username()) : esc(r.rank.name),
+    line: `<span class="row-kind">${username() ? esc(t(r.rank.name)) : 'Explorer rank'}</span> <span>${r.next ? esc(t('{km} to {rank}', { km: fmtKm(r.toNext), rank: t(r.next.name) })) : 'Top rank'}</span>`,
     end: `<span class="row-end">${fmtKm(km)}</span>`,
   });
 }
@@ -1982,6 +2145,10 @@ function rankCardHtml() {
   const ladder = EXPLORER_RANKS.map((x, i) => `
     <li class="${i + 1 < r.level ? 'past' : i + 1 === r.level ? 'now' : ''}">${rankInsignia(i + 1)}<b>${esc(x.name)}</b><span>${x.km ? fmtKm(x.km) : 'Trailhead'}</span></li>`).join('');
   return `
+    <div class="pp-holder">
+      <span class="eyebrow">Name</span>
+      ${username() ? `<b translate="no">${esc(username())}</b>` : '<button type="button" class="btn-link" data-action="username">Pick your username</button>'}
+    </div>
     <section class="rank-card">
       ${rankInsignia(r.level)}
       <div class="rank-main">
@@ -2773,12 +2940,11 @@ function profileData() {
 
 function profileSectionHtml() {
   const pr = store.profile;
-  const nick = pr?.nick || myGroupList()[0]?.nick || '';
   return `
     <section class="pp-section profile-section">
       <h3>Public profile</h3>
       ${pr?.code ? `
-      <p>Anyone with this link sees your rank, distance, rarest finds and map, under the name <b>${esc(pr.nick)}</b>. Nothing else about you is shared.</p>
+      <p>Anyone with this link sees your rank, distance, rarest finds and map, under the name <b translate="no">${esc(username() || pr.nick)}</b>. Nothing else about you is shared.</p>
       <p class="sync-code profile-link">${esc(profileUrl(pr.code))}</p>
       <div class="report-actions">
         <button type="button" class="btn btn-primary" data-action="profile-copy">Copy link</button>
@@ -2786,26 +2952,21 @@ function profileSectionHtml() {
         <button type="button" class="btn-link account-delete" data-action="profile-remove">Take it down</button>
       </div>` : `
       <p>Show off your passport with a link: your rank, distance, rarest finds and map. Nothing is public until you make it, and you can take it down at any time.</p>
-      <label class="field"><span>Name to show</span><input id="profile-nick" maxlength="${NICK_MAX}" value="${esc(nick)}" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn btn-primary" data-action="profile-make">Make my profile</button>`}
       <p class="small profile-err" id="profile-err" role="alert"></p>
     </section>`;
 }
 
-async function saveProfile(nick) {
+async function saveProfile() {
   const err = $('#profile-err');
-  const problem = nameProblem(nick);
-  if (problem) {
-    if (err) err.textContent = t(problem);
-    return;
-  }
+  const nick = username() || store.profile?.nick || ''; // profiles from before usernames keep the name they had
   try {
-    const res = await publishProfile(tidyName(nick), profileData());
+    const res = await publishProfile(nick, profileData());
     if (!res?.code) {
-      if (err) err.textContent = t(res?.error === 'nick' ? 'Pick another name: that one isn’t allowed.' : 'Couldn’t save it. Try again later.');
+      if (err) err.textContent = t('Couldn’t save it. Try again later.');
       return;
     }
-    store.profile = { code: res.code, nick: tidyName(nick) };
+    store.profile = { code: res.code, nick };
     save();
     openPassport();
     toast(t('Your profile is up to date.'));
@@ -2849,7 +3010,7 @@ async function renderProfile(code) {
       <article class="card profile-card enter">
         ${rankInsignia(d.level || 1)}
         <span class="eyebrow">${esc(t('Explorer’s passport'))}</span>
-        <h1>${esc(pr.nick)}</h1>
+        <h1 translate="no">${esc(pr.nick)}</h1>
         <p class="profile-rank">${esc(t(rank?.name || ''))}</p>
         <div class="recap-stats profile-stats">
           <div><b>${fmtKm(d.km || 0)}</b><span>${esc(t('travelled'))}</span></div>
@@ -4387,7 +4548,7 @@ function applyMerged(state, folded) {
   for (const k of SYNCED) store[k] = state[k];
   store.passport = normalizePassport(store.passport);
   store.syncFolded = folded;
-  setBoardId(store.boardId);
+  useBoardId(store.boardId);
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
@@ -4459,7 +4620,7 @@ function unlinkDevice() {
   rememberCode(null);
   store.boardId = null;
   store.syncFolded = {};
-  setBoardId(null);
+  useBoardId(null);
   syncInfo.at = 0;
   syncInfo.error = null;
   save();
@@ -4486,9 +4647,9 @@ function syncLineHtml() {
 const PRIVACY_NOTE = `
   <details class="account-privacy">
     <summary>What is saved, and who can see it</summary>
-    <p>Only your game progress: daily results and streaks, your passport stamps and badges, and your made-up explorer name. No email, no name and no account.</p>
+    <p>Only your game progress: daily results and streaks, your passport stamps and badges, and your name in the game. No email and no account.</p>
     <p>It is stored with Supabase, the service that runs Geolinn's database, under your sync code. Anyone who has your code can see and add to that progress, so share it only between your own devices.</p>
-    <p><b>Delete my data</b> removes everything saved under your code, for good. Leaderboards only ever show your made-up explorer name.</p>
+    <p><b>Delete my data</b> removes everything saved under your code, for good. Leaderboards show your username, or a made-up name until you pick one.</p>
   </details>`;
 
 function agoText(ms) {
@@ -4505,6 +4666,7 @@ function syncHtml() {
     return `
       <p class="lede">Delete your saved progress?</p>
       <p>This deletes everything saved under your sync code, for good. Your other devices will stop syncing.</p>
+      ${username() ? '<p>Your username goes too, and someone else can pick it.</p>' : ''}
       <p class="small">Progress on this device stays in this browser.</p>
       ${err}
       <div class="report-actions">
@@ -4596,7 +4758,7 @@ async function makeCode() {
     rememberCode(null);
     if (syncInfo.error?.message !== 'code taken') break;
   }
-  setBoardId(null);
+  useBoardId(null);
   showSync({ busy: false, error: offlineText });
 }
 
@@ -4648,6 +4810,8 @@ async function deleteSynced() {
   showSync({ busy: true, error: '' });
   try {
     await deleteProgress(code);
+    if (username()) await forgetUsername();
+    store.username = null;
     unlinkDevice();
     $('#dlg-sync').close();
     toast('Everything saved under your sync code is deleted.');
@@ -4718,10 +4882,10 @@ document.addEventListener('click', (ev) => {
       openLanguages();
       break;
     case 'profile-make':
-      saveProfile($('#profile-nick')?.value || '');
+      needUsername(saveProfile);
       break;
     case 'profile-update':
-      saveProfile(store.profile?.nick || '');
+      saveProfile();
       break;
     case 'profile-copy':
       navigator.clipboard.writeText(profileUrl(store.profile.code)).then(() => toast(t('Link copied'))).catch(() => window.prompt('Copy your link:', profileUrl(store.profile.code)));
@@ -4778,8 +4942,15 @@ document.addEventListener('click', (ev) => {
     case 'report-close':
       $('#dlg-report').close();
       break;
-    case 'rename':
-      rename();
+    case 'username':
+      needUsername();
+      break;
+    case 'username-back':
+      showUsername({ view: 'pick', error: '' });
+      $('#username-input')?.focus();
+      break;
+    case 'username-close':
+      closeUsername();
       break;
     case 'free':
       if (store.free.cats.length) startFree(store.free.cats).catch(loadFailed);
@@ -4839,10 +5010,6 @@ document.addEventListener('click', (ev) => {
       showGroups({ mode: el.dataset.mode, board: null, error: '' });
       loadGroupBoard();
       break;
-    case 'group-nick':
-      showGroups({ view: 'nick', error: '' });
-      $('#group-nick')?.focus();
-      break;
     case 'group-leave':
       showGroups({ view: 'leave', error: '' });
       break;
@@ -4896,6 +5063,7 @@ document.addEventListener('click', (ev) => {
       break;
     case 'sync':
       $('#dlg-install').close();
+      $('#dlg-username').close();
       openSync();
       break;
     case 'sync-make':
@@ -5024,7 +5192,7 @@ function boardBodyHtml(board, failed = false) {
           ? `You're <b>#${fmt(mine.rank)}</b> of ${fmt(players)} today. Plenty of road left tomorrow.`
           : `You beat <b>${Math.max(1, pct)}%</b> of explorers today. You're <b>#${fmt(mine.rank)}</b> of ${fmt(players)}.`;
   const row = (r, rank) => `
-    <li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${esc(r.name)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
+    <li class="${r.me ? 'me' : ''}"><span class="rk">${rank}</span><span class="nm">${nameHtml(r.name)}${r.me ? ' <small>(you)</small>' : ''}</span><b>${r.score}</b></li>`;
   let rank = 0;
   let prev = null;
   const rows = top.map((r, i) => {
@@ -5032,12 +5200,12 @@ function boardBodyHtml(board, failed = false) {
     prev = r.score;
     return row(r, rank);
   }).join('');
-  const meRow = mine && !top.some((r) => r.me) ? `<li class="gap" aria-hidden="true">⋯</li>${row({ name: explorerName(), score: mine.score, me: true }, mine.rank)}` : '';
+  const meRow = mine && !top.some((r) => r.me) ? `<li class="gap" aria-hidden="true">⋯</li>${row({ name: playerName(), score: mine.score, me: true }, mine.rank)}` : '';
   return `
     ${head(`<span class="eyebrow">${plural(players, 'explorer')}</span>`)}
     <p class="board-beat">${line}</p>
     <ol class="board-list">${rows}${meRow}</ol>
-    <p class="board-name">You're on the board as <b>${esc(explorerName())}</b>. <button type="button" class="btn-link" data-action="rename">New name</button></p>
+    <p class="board-name">You're on the board as <b translate="no">${esc(playerName())}</b>.${username() ? '' : ' <button type="button" class="btn-link" data-action="username">Pick your username</button>'}</p>
     ${groupLinksHtml(game.mode)}`;
 }
 
@@ -5060,23 +5228,6 @@ async function loadBoard() {
   }
 }
 
-async function rename() {
-  const old = explorerName();
-  let name = randomName();
-  while (name === old) name = randomName();
-  try {
-    await renameExplorer(name);
-    store.name = name;
-    save();
-    if (game && $('#board-card')) {
-      const board = await fetchBoard(DAILIES[game.mode].board, game.day);
-      $('#board-card').innerHTML = boardBodyHtml(board);
-    }
-    toast(`You're now ${name}`);
-  } catch {
-    toast("Couldn't change your name just now. Try again in a moment.");
-  }
-}
 
 // ------------------------------------------------------------- reports
 
@@ -5223,6 +5374,7 @@ function readPlayLink() {
     loadAhead();
     startWorker();
     flushScores();
+    refreshUsername();
     if (savedCode()) syncNow();
   } catch (err) {
     loadFailed(err);

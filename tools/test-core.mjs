@@ -17,7 +17,7 @@ import { LOOKS, SPRITES, lookAt } from '../js/landscape.js';
 import { REGIONS } from '../js/tiers.js';
 import { lifetimeKm, explorerRank, EXPLORER_RANKS } from '../js/ranks.js';
 import { fits, factLine, sentences } from '../js/facts.js';
-import { nameProblem, PART_SOURCE, WORD_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
+import { nameProblem, usernameProblem, PART_SOURCE, WORD_SOURCE, OTHER_PART_SOURCE, OTHER_WORD_SOURCE, WEB_SOURCE, cleanGroupCode, showGroupCode } from '../js/nickname.js';
 import { columnsOf, rowsOf } from '../js/columns.js';
 import { buildShell, importsOf } from './build-shell.mjs';
 import { BLITZ_TOPICS, blitzPool, pickBlitz, rememberBlitz, keepBest, encodeBlitz, decodeBlitz } from '../js/blitz.js';
@@ -1717,7 +1717,7 @@ if (hasHistory && hasEvents) {
   console.log('on this day: 366 dates, each bonus prompt accepts its event');
 }
 
-// Friend groups: nicknames, and the database using the same rules.
+// Usernames and group names, and the database using the same rules.
 {
   const ok = ['Nitsan', 'Scunthorpe', 'Montenegro', 'Pakistan', 'Dickens', 'Essex', 'Cassandra', 'Therapist', 'Speedo',
     'Basement', 'Cockatoo', 'Knight', 'Niger', 'Yoshitaka', 'Ελένη', 'प्रिया', 'נועה', 'Иван', 'Zoë', "O'Neil", 'J. R.', 'Explorer_7'];
@@ -1726,13 +1726,22 @@ if (hasHistory && hasEvents) {
   for (const n of ok) assert.equal(nameProblem(n), null, `${n} should be allowed`);
   for (const n of bad) assert.notEqual(nameProblem(n), null, `${n} should be refused`);
   for (const n of [' x', 'a  b', '<b>', 'x'.repeat(17), 'Hi\u202e', '\u{1F600}', '€uro']) assert.notEqual(nameProblem(n), null, JSON.stringify(n));
+  // Ordinary names and places that hold a rude word in some language, and rude words in the game's other languages.
+  for (const n of ['Hancock', 'Shiraz', 'Saturday', 'Computa', 'Sukarno', 'Kanton', 'Mishkin', 'Cañón', 'Στέλιος', 'Михаил', 'महेश']) assert.equal(nameProblem(n), null, `${n} should be allowed`);
+  for (const n of ['mierda', 'caralho', 'putain', 'Arschloch', 'bangsat', 'хуй', 'п и з д а', 'μαλάκας', 'שרמוטה', 'चूतिया', 'Hitler', 'Гитлер', 'היטלר']) assert.notEqual(nameProblem(n), null, `${n} should be refused`);
+  for (const n of ['Al', 'Map Max', 'Zoë', 'Müller 07', 'Иван', 'Ελένη', 'नेहा', 'דנה', 'x9', 'J. R.']) assert.equal(usernameProblem(n), null, `${n} should do as a username`);
+  for (const n of ['', 'x', '12345', '٣٤', 'Max1234567', 'my.com', 'Play.GG', 'М\u0430x', 'Ιvan', 'x'.repeat(17), 'Sh1t', '-Max']) assert.notEqual(usernameProblem(n), null, `${JSON.stringify(n)} should not do as a username`);
   const sql = fs.readFileSync(path.join(root, 'supabase', 'schema.sql'), 'utf8');
-  assert.ok(sql.includes(`part_re constant text := '${PART_SOURCE}';`), 'schema.sql has the same rude-word parts as js/nickname.js');
-  assert.ok(sql.includes(`word_re constant text := '${WORD_SOURCE}';`), 'schema.sql has the same rude words as js/nickname.js');
+  const lastOf = (fn) => sql.slice(sql.lastIndexOf(`create or replace function ${fn}(`)).split('$$;')[0]; // later sections replace earlier ones
+  const label = lastOf('private.valid_label');
+  for (const [name, source] of [['part_re', PART_SOURCE], ['word_re', WORD_SOURCE], ['other_part_re', OTHER_PART_SOURCE], ['other_word_re', OTHER_WORD_SOURCE]]) {
+    assert.ok(label.includes(`  ${name} constant text := '${source}';`), `schema.sql has the same ${name} as js/nickname.js`);
+  }
+  assert.ok(lastOf('private.valid_username').includes(`p !~* '${WEB_SOURCE}'`), 'schema.sql refuses the same web addresses as js/nickname.js');
   assert.equal(cleanGroupCode(' k7m-4qx '), 'K7M4QX');
   assert.equal(cleanGroupCode('IO1L00'), null);
   assert.equal(showGroupCode('K7M4QX'), 'K7M-4QX');
-  console.log('friend groups: nicknames checked, database rules match');
+  console.log('usernames and group names: checked, database rules match');
 }
 
 // Tap-the-map prompts: every answer can be tapped, and the dailies get one each from MAP_FROM.

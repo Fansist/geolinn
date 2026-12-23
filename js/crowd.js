@@ -240,21 +240,32 @@ export function fetchBoard(board, day) {
   return call('day_board', { p_mode: board, p_day: day, p_device: boardId() }, 6000);
 }
 
-/** Change this device's name on today's (and yesterday's) boards. */
-export function renameExplorer(name) {
-  return call('rename_explorer', { p_device: boardId(), p_name: name }, 6000);
-}
+// --------------------------------------------------------------- usernames
+
+// A username belongs to the leaderboard id, so a sync code's devices share it.
+/** The id this player's scores, groups and username are kept under. */
+export const memberId = () => boardId();
+/** This player's username: { name }, null if they haven't picked one. */
+export const myUsername = () => call('my_username', { p_member: boardId() }, 6000);
+/**
+ * Pick a username, for good; with `check`, only ask whether it's free. `from` is
+ * this player's id before they joined a sync code, whose username moves along.
+ * Resolves to { name }, { name, already } if they have one, { free } or { error }.
+ */
+export const claimUsername = (name, { check = false, from = null } = {}) => call('claim_username', { p_member: boardId(), p_name: name, p_check: check, p_from: from }, 8000);
+/** Let go of this player's username. */
+export const forgetUsername = () => call('forget_username', { p_member: boardId() }, 8000);
 
 // ------------------------------------------------------------ friend groups
 
 // Members are known by the leaderboard id, so a sync code's devices share
 // their groups. Each call resolves to the server's JSON, which carries
-// { error } when it refuses (a taken nickname, an unknown code).
+// { error } when it refuses (a full group, an unknown code). Members are shown
+// by their username; `nick` is what older groups were joined with.
 const member = () => boardId();
 export const myGroups = () => call('my_groups', { p_member: member() }, 6000);
 export const createGroup = (name, nick) => call('create_group', { p_member: member(), p_name: name, p_nick: nick }, 8000);
 export const joinGroup = (code, nick) => call('join_group', { p_member: member(), p_code: code, p_nick: nick }, 8000);
-export const setGroupNick = (code, nick) => call('set_group_nick', { p_member: member(), p_code: code, p_nick: nick }, 8000);
 export const leaveGroup = (code) => call('leave_group', { p_member: member(), p_code: code }, 8000);
 /** One day's scores in a group: { code, name, rows: [{ nick, score, me }] }. */
 export const groupBoard = (code, board, day) => call('group_board', { p_member: member(), p_code: code, p_mode: board, p_day: day }, 6000);
