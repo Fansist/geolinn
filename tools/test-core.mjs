@@ -1079,6 +1079,38 @@ if (hasHistory && hasEvents) {
   for (const [day, list] of Object.entries(days)) for (const [name, year] of list) assert.ok(years.get(name)?.includes(year), `On this day ${day}: ${name} in ${year}, not ${years.get(name)}`);
 }
 
+// Names everyone knows don't score as rare finds: well-known holders of an
+// office, ruins and old towns rated by their own articles, Olympic hosts.
+if (hasHistory && hasEvents) {
+  const rows = [];
+  const most = (id, points, ...answers) => {
+    const rule = compileRule(byId.get(id).rule);
+    for (const answer of answers) {
+      const m = matchGuess(atlas, rule, answer);
+      const got = m.status === 'correct' ? scoreAnswer(atlas, rule, m.e).points : m.status;
+      rows.push([id, answer, got]);
+      if (!(got <= points)) { failures++; console.log(`FAIL ${id}: ${answer} scores ${got}, ${points} at most`); }
+    }
+  };
+  most('h-p-ukpm', 25, 'Winston Churchill', 'Margaret Thatcher');
+  most('h-p-dechancellor', 25, 'Angela Merkel', 'Bismarck');
+  most('h-p-frpres', 25, 'Charles de Gaulle', 'Emmanuel Macron');
+  most('h-p-roman', 50, 'Diocletian');
+  most('h-p-pope', 25, 'Saint Peter');
+  most('h-p-inventor', 50, 'Wright brothers');
+  most('h-ancient-MX', 25, 'Chichen Itza');
+  most('h-ancient-LB', 25, 'Baalbek', 'Byblos');
+  most('h-whs-BE', 25, 'Bruges');
+  most('h-whs-MA', 25, 'Marrakesh', 'Fez');
+  most('h-whs-ES', 50, 'Toledo');
+  most('h-oly-winter', 50, 'Sochi', 'Vancouver', 'Salt Lake City', 'Nagano');
+  most('h-oly-summer', 25, 'Athens', 'London', 'Tokyo');
+  most('h-formercap-EU', 50, 'Bonn', 'St. Petersburg');
+  most('h-war-in-CN', 50, 'Opium War', 'Boxer Rebellion');
+  most('h-war-in-US', 25, 'American Civil War', 'American Revolutionary War');
+  console.log(`well-known names: ${rows.length} checked`);
+}
+
 // Data fixes from the accuracy audit.
 {
   console.log('accuracy audit fixes');

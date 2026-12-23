@@ -107,3 +107,54 @@ export const SITE_SHORT_NAMES = {
   'Temple of Ephesian Artemis': ['Temple of Artemis'],
   'Basilica and Expiatory Church of the Holy Family': ['Sagrada Familia', 'Sagrada Família'],
 };
+
+// ---------------------------------------------------------- likely answers
+// Where fame alone misjudges what players would say. Each number is a multiple
+// of the usual weight (`rule.boost`), or, for the Olympics, how often a host
+// comes to mind next to the others: Beijing is far more famous than
+// Lillehammer, but not as a Winter Olympics city.
+export const OLYMPIC_LIKELY = {
+  summer: {
+    London: 10, Paris: 10, Athens: 10, Beijing: 9, Tokyo: 9, 'Rio de Janeiro': 9, 'Los Angeles': 8, Sydney: 8, Atlanta: 7, Barcelona: 6, Seoul: 5,
+    Berlin: 4, Munich: 4, Moscow: 4, Montréal: 4, 'Mexico City': 4, Rome: 3, Brisbane: 2, Melbourne: 2, Helsinki: 1.5, Stockholm: 1.5, Amsterdam: 1.5,
+  },
+  winter: {
+    Beijing: 9, Vancouver: 9, Sochi: 9, 'Salt Lake City': 8, Turin: 2.5, Pyeongchang: 7, Milan: 7, Calgary: 6, Nagano: 6, Lillehammer: 5, 'Lake Placid': 5,
+    Innsbruck: 4, Sarajevo: 4, Oslo: 4, Sapporo: 3, Grenoble: 3, Albertville: 3, 'Chamonix-Mont-Blanc': 3, "Cortina d'Ampezzo": 3,
+  },
+  other: 1.2,
+};
+export const FORMER_CAPITAL_KNOWN = {
+  Bonn: 12, 'Saint Petersburg': 3, Istanbul: 3, Kraków: 3, Turku: 3, Toledo: 3, Winchester: 4, Turin: 3, Florence: 1.5, Kaunas: 2.5, Coimbra: 2.5,
+  Cetinje: 4, Náfplio: 4, 'Veliko Tŭrnovo': 4, Kandahār: 3, Barcelona: 0.3, Munich: 0.5, Milan: 0.5, Geneva: 0.2, Köln: 0.2, Valencia: 0.3, Sevilla: 0.4,
+  Kyoto: 8, Karachi: 5, Kolkata: 4, Nanjing: 3, 'Xi’an': 4, Nara: 6, Almaty: 8, Yangon: 6, 'Phra Nakhon Si Ayutthaya': 8, Huế: 4, 'Ho Chi Minh City': 4,
+  Isfahan: 3, Samarkand: 3, Rawalpindi: 3, 'Luang Prabang': 4, 'Quezon City': 2, Guangzhou: 0.4, Chengdu: 0.4, Hangzhou: 0.6, Shenyang: 0.6, Fuzhou: 0.3,
+  Makkah: 0.4, Bengaluru: 0.3, Lagos: 3, Alexandria: 2, 'Dar es Salaam': 4, Abidjan: 4, Fes: 3, Zomba: 5, Bujumbura: 3, 'Saint-Louis': 4, Entebbe: 3, Lubumbashi: 0.4,
+  Kano: 0.4, 'Mbuji-Mayi': 0.3, 'Benin City': 0.6, Philadelphia: 8, Baltimore: 0.4, Montréal: 0.5, Toronto: 0.5, 'Rio de Janeiro': 3, Melbourne: 2, Auckland: 2,
+};
+// The World Wars reached almost everywhere, but few players would name them for
+// India or Greece: [World War II, World War I]. Countries not here, and left
+// out of `worldWarsBoost`, were main theatres, where they are the obvious answers.
+const WORLD_WAR_THEATRES = new Set(['FR', 'DE', 'PL', 'RU', 'GB', 'BE', 'IT', 'AT', 'UA', 'BY', 'RS', 'LU', 'NL', 'LT', 'LV', 'EE', 'EU']);
+const WORLD_WARS_IN = { US: [0.08, 0.04], JP: [1, 0.05], CN: [0.35, 0.05], GR: [0.4, 0.15], AS: [0.5, 0.15], AF: [0.5, 0.2], NA: [0.15, 0.1], SA: [0.1, 0.1], OC: [1, 0.3] };
+const OTHER_WARS_IN = { CN: { 'First Opium War': 3, 'Opium Wars': 6 } };
+export function worldWarsBoost(place) {
+  if (WORLD_WAR_THEATRES.has(place)) return undefined;
+  const [ii, i] = WORLD_WARS_IN[place] || [0.3, 0.08];
+  return { 'World War II': ii, 'World War I': i, ...OTHER_WARS_IN[place] };
+}
+
+// Former capitals the Wikidata lists miss (December 2026): of a sovereign
+// state, or of a colony or province the modern country grew out of.
+export const FORMER_CAPITALS_TOO = [
+  ['Ho Chi Minh City', 'VN'], // South Vietnam, as Saigon
+  ['Quezon City', 'PH'], ['Chongqing', 'CN'], ['Wuhan', 'CN'], ['Anyang', 'CN'], ['Busan', 'KR'], ['Gongju', 'KR'], ['Buyeo', 'KR'], ['Sukhothai', 'TH'],
+  ['Malacca', 'MY'], ['Taiz', 'YE'], ['İznik', 'TR'], ['Ar Raqqah', 'SY'],
+  ['Veliko Tŭrnovo', 'BG'], ['Meknes', 'MA'], ['Trondheim', 'NO'], ['Bergen', 'NO'], ['Dunfermline', 'GB'], ['Perth', 'GB'], ['Stirling', 'GB'], ['Colchester', 'GB'],
+  ['Kingston', 'CA'], ['Montréal', 'CA'], ['Toronto', 'CA'], ['Québec', 'CA'],
+  ['Baltimore', 'US'], ['Lancaster', 'US'], ['York', 'US'], ['Trenton', 'US'], ['Princeton', 'US'],
+  ['Antigua Guatemala', 'GT'], ['Cartago', 'CR'], ['Comayagua', 'HN'], ['León', 'NI'], ['Granada', 'NI'], ['Spanish Town', 'JM'],
+  ['Santiago de Cuba', 'CU'], ['Belize City', 'BZ'], ['Coro', 'VE'], ['Paraná', 'AR'], ['Levuka', 'FJ'],
+  ['Saint-Louis', 'SN'], ['Entebbe', 'UG'], ['Mombasa', 'KE'], ['Livingstone', 'ZM'], ['Mafikeng', 'ZA'], ['Cape Coast', 'GH'], ['Bingerville', 'CI'],
+  ['Grand-Bassam', 'CI'], ['Bolama', 'GW'], ['Calabar', 'NG'], ['Mozambique', 'MZ'],
+];

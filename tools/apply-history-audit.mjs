@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES } from './history-extras.mjs';
+import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES, SITE_FAME, KNOWN_OFFICES, BRIEF_OFFICE, KNOWN_RULERS } from './history-extras.mjs';
+import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 import { span } from './wiki-helpers.mjs';
 
@@ -46,12 +47,37 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
     });
 }
 
+// "chancellor-" marks someone who held the office but isn't known for it.
+function officesTheyAreKnownFor(people) {
+  const col = Object.fromEntries(people.cols.map((c, i) => [c, i]));
+  for (const row of people.rows) {
+    const name = row[col.name];
+    row[col.tags] = row[col.tags].split(' ').map((tag) => {
+      const office = tag.replace(/-$/, '');
+      const known = KNOWN_RULERS[name] === office || (KNOWN_OFFICES.has(office) && !BRIEF_OFFICE.has(name));
+      return known ? office : tag;
+    }).join(' ');
+  }
+}
+
+function moreFormerCapitals(cityTags) {
+  for (const [name, cc] of FORMER_CAPITALS_TOO) {
+    const row = cityTags.find((r) => r[0] === name && r[1] === cc);
+    if (!row) cityTags.push([name, cc, 'formercap']);
+    else if (!row[2].split(' ').includes('formercap')) row[2] = `${row[2]} formercap`.split(' ').sort().join(' ');
+  }
+}
+
 export function applyHistoryAudit(history) {
+  if (history.cityTags) moreFormerCapitals(history.cityTags);
   corrected(history.people, HISTORY_AUDIT.people, (r) => r.born);
+  officesTheyAreKnownFor(history.people);
   history.people.rows = history.people.rows.filter((row) => row[2]);
   corrected(history.states, HISTORY_AUDIT.states, (r) => r.start);
   corrected(history.sites, HISTORY_AUDIT.sites, (r) => r.ccs);
   history.sites.rows = history.sites.rows.filter((row) => row[2]);
+  const fame = history.sites.cols.indexOf('fame');
+  for (const row of history.sites.rows) if (row[0] in SITE_FAME) row[fame] = SITE_FAME[row[0]];
   const have = new Set(history.sites.rows.map((row) => row[0]));
   history.sites.rows.push(...ADDED_SITES.filter((row) => !have.has(row[0])).map((row) => [...row]));
 }

@@ -19,6 +19,7 @@ import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { viewFor } from '../js/geo.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
+import { OLYMPIC_LIKELY, FORMER_CAPITAL_KNOWN, worldWarsBoost } from './history-lists.mjs';
 import { GROUPS, REALMS, MONARCHIES, INDEPENDENCE, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -34,6 +35,24 @@ function add(cat, family, id, text, rule, { hint = '', min = 8, since = null, ba
   prompts.push({ cat, family, id, text, hint, rule, min, since, base, of, show });
 }
 const slug = (s) => letters(s).slice(0, 24);
+const byKey = (likely) => likely && Object.fromEntries(Object.entries(likely).map(([name, times]) => [key(name), times]));
+// Olympic hosts come up as often as OLYMPIC_LIKELY says, whatever their fame.
+function hostBoost(...seasons) {
+  const share = new Map();
+  // By name: the smaller Atlantas count as Atlanta.
+  const hosts = new Map();
+  for (const e of atlas.byKind.get('city')) if (e.tags && e.w > (hosts.get(key(e.name))?.w || 0)) hosts.set(key(e.name), e);
+  for (const season of seasons) {
+    const likely = OLYMPIC_LIKELY[season.slice(3)];
+    for (const e of hosts.values()) {
+      if (!e.tags.includes(season)) continue;
+      const winterToo = seasons.length > 1 && season === 'olywinter' ? 0.5 : 1;
+      share.set(e, (share.get(e) || 0) + (likely[e.name] ?? OLYMPIC_LIKELY.other) * winterToo);
+    }
+  }
+  const top = Math.max(...[...share.keys()].map((e) => e.w));
+  return Object.fromEntries([...share].map(([e, times]) => [key(e.name), +((times * top) / e.w / 10).toPrecision(2)]));
+}
 const CONT_LIST = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC'];
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
 const U = (l) => l.toUpperCase();
@@ -475,11 +494,11 @@ if (raw.history) {
   for (const [tag, text, hint] of CT) add('history', 'h-part', `h-part-${tag}`, text, { kinds: COLONY.has(tag) ? ['country', 'territory'] : C, where: { tag } }, { hint, min: 5 });
 
   // Cities.
-  add('history', 'h-olympics', 'h-oly-summer', 'Name a city that has hosted the Summer Olympics', { kinds: CITY, where: { tag: 'olysummer' } }, { hint: 'Past and planned hosts', min: 5 });
-  add('history', 'h-olympics', 'h-oly-winter', 'Name a city that has hosted the Winter Olympics', { kinds: CITY, where: { tag: 'olywinter' } }, { hint: 'Past and planned hosts', min: 5 });
-  add('history', 'h-olympics', 'h-oly-any', 'Name an Olympic host city', { kinds: CITY, where: { anyTag: ['olysummer', 'olywinter'] } }, { hint: 'Summer or Winter, past and planned', min: 5 });
-  add('history', 'h-formercap', 'h-formercap', 'Name a former capital city', { kinds: CITY, where: { tag: 'formercap' } }, { hint: 'A city that used to be a national capital and is not now' });
-  for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-formercap', `h-formercap-${ct}`, `Name a former capital city in ${CONTINENTS[ct]}`, { kinds: CITY, where: { tag: 'formercap', continent: ct } }, { hint: 'A city that used to be a national capital and is not now', min: 6 });
+  add('history', 'h-olympics', 'h-oly-summer', 'Name a city that has hosted the Summer Olympics', { kinds: CITY, where: { tag: 'olysummer' }, boost: hostBoost('olysummer') }, { hint: 'Past and planned hosts', min: 5 });
+  add('history', 'h-olympics', 'h-oly-winter', 'Name a city that has hosted the Winter Olympics', { kinds: CITY, where: { tag: 'olywinter' }, boost: hostBoost('olywinter') }, { hint: 'Past and planned hosts', min: 5 });
+  add('history', 'h-olympics', 'h-oly-any', 'Name an Olympic host city', { kinds: CITY, where: { anyTag: ['olysummer', 'olywinter'] }, boost: hostBoost('olysummer', 'olywinter') }, { hint: 'Summer or Winter, past and planned', min: 5 });
+  add('history', 'h-formercap', 'h-formercap', 'Name a former capital city', { kinds: CITY, where: { tag: 'formercap' }, boost: byKey(FORMER_CAPITAL_KNOWN) }, { hint: 'A city that used to be a national capital and is not now' });
+  for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-formercap', `h-formercap-${ct}`, `Name a former capital city in ${CONTINENTS[ct]}`, { kinds: CITY, where: { tag: 'formercap', continent: ct }, boost: byKey(FORMER_CAPITAL_KNOWN) }, { hint: 'A city that used to be a national capital and is not now', min: 6 });
 
   // Ancient and historic places.
   const SITE = ['site'];
@@ -590,10 +609,10 @@ if (raw.events) {
   }
   for (const c of countries) {
     if ((warsIn.get(c.a2) || 0) >= 20 && settledIn(c.a2)) {
-      add('history', 'h-war-place', `h-war-in-${c.a2}`, `Name a war fought in ${countryNameIn(c)}`, { kinds: W, where: { country: c.a2 } }, ev({ hint: 'At least partly within its borders today' }));
+      add('history', 'h-war-place', `h-war-in-${c.a2}`, `Name a war fought in ${countryNameIn(c)}`, { kinds: W, where: { country: c.a2 }, boost: byKey(worldWarsBoost(c.a2)) }, ev({ hint: 'At least partly within its borders today' }));
     }
   }
-  for (const ct of CONT_LIST) add('history', 'h-war-place', `h-war-cont-${ct}`, `Name a war fought in ${CONTINENTS[ct]}`, { kinds: W, where: { continent: ct } }, ev());
+  for (const ct of CONT_LIST) add('history', 'h-war-place', `h-war-cont-${ct}`, `Name a war fought in ${CONTINENTS[ct]}`, { kinds: W, where: { continent: ct }, boost: byKey(worldWarsBoost(ct)) }, ev());
   // Any historical event: wars and battles count too.
   add('history', 'h-event-any', 'h-ev-any', 'Name a famous event in history', { kinds: ANY }, ev({ hint: 'Wars, revolutions, treaties, disasters and more' }));
   // Never "not a war or battle": a prompt says what counts, not what doesn't.
@@ -935,12 +954,17 @@ const NOT_GEM = {
   'h-p-philosopher-US': ['Elbert Green Hubbard'],
   'h-p-philosopher-NL': ['Cornelis Tiele'],
   'h-whs2-AZ': ['Baba Kuhi Bakuvi mosque'],
+  // Typed as Vienna and Hallstatt: obvious answers.
+  'h-whs2-AT': ['Historic Centre of Vienna', 'Hallstatt-Dachstein Salzkammergut cultural landscape', 'Hallstätter See', 'Innere Stadt'],
   'h-whs-PL': ['Auschwitz-Birkenau State Museum'], // not a treasure to dig for
   'h-ev-era-1900s': ['Agreement on Trade-Related Aspects of Intellectual Property Rights', 'USS Yorktown'],
   'h-p-inventor': ['Emmanuel Swedenborg'], // a mystic
   'h-ancient-IN': ['Vikramaśīla University'], // founded around 800
   'h-ancient-ES': ['Calatrava la Vieja'], // a medieval town
 };
+// Today's and yesterday's dailies keep the scoring their players had.
+const beingPlayed = new Set(!before.length ? [] : [lastOut - 2, lastOut - 1].filter((d) => d > 0)
+  .flatMap((d) => [...dailyPrompts(before, d), ...historyDailyPrompts(before, d), ...themeDailyPrompts(before, d)]).map((p) => p.id));
 const retiredNow = [];
 const final = [
   ...before.map((b) => {
@@ -964,9 +988,9 @@ const final = [
       delete out.oldGem;
     }
     // `boost` only tunes the rarity estimate: it follows the definition for any
-    // prompt no daily has used.
+    // prompt that isn't being played today.
     const d = defined.get(b.id);
-    if (d && !released.has(b.id) && JSON.stringify(out.rule.boost) !== JSON.stringify(d.rule.boost)) {
+    if (d && !beingPlayed.has(b.id) && JSON.stringify(out.rule.boost) !== JSON.stringify(d.rule.boost)) {
       if (d.rule.boost) out.rule.boost = d.rule.boost;
       else delete out.rule.boost;
     }
@@ -995,10 +1019,8 @@ kept.push(...final);
 // One answer can dwarf the rest (the Amazon for a river in South America), so
 // that even the second best known would score 75 or more. Past this share of
 // the estimate, every weight is raised to `flat`: the order stays, the gaps
-// shrink. Today's and yesterday's dailies keep the scoring their players had.
+// shrink. Not for the dailies being played (`beingPlayed`).
 const MAX_TOP_SHARE = 0.6;
-const beingPlayed = new Set(!before.length ? [] : [lastOut - 2, lastOut - 1].filter((d) => d > 0)
-  .flatMap((d) => [...dailyPrompts(before, d), ...historyDailyPrompts(before, d), ...themeDailyPrompts(before, d)]).map((p) => p.id));
 function flatFor(groups) {
   const ws = [...groups.values()].map((g) => g.w);
   const share = (x) => Math.max(...ws) ** x / ws.reduce((sum, w) => sum + w ** x, 0);

@@ -90,6 +90,57 @@ export const EXTRA_SITE_FIXES = {
   "Solomon's Temple": { ccs: 'IL' },
 };
 
+// How well known a place is, where its own Wikidata item says little about it
+// (checked against Wikipedia, December 2026). Old towns first: "Historic Centre
+// of Brugge" has a small page of its own, so it takes the town's, lower for
+// cities known for much else. Then ruins beside a modern town of the same name,
+// which build-history.mjs would rank as a living town.
+export const SITE_FAME = {
+  'Historic Centres of Berat and Gjirokastër': 69, 'Historic Centre of the City of Salzburg': 82, 'Historic Centre of Vienna': 82,
+  'City of Graz – Historic Centre and Schloss Eggenberg': 70, 'Old City of Baku': 79, 'Historic Centre of Brugge': 82,
+  'Historic Town of Ouro Preto': 72, 'Historic Centre of Salvador da Bahia': 69, 'Historic Centre of the Town of Diamantina': 59,
+  'Historic Centre of the Town of Goiás': 56, 'Historic Centre of the Town of Olinda': 62, 'Historic Centre of São Luís': 61, 'Old City of Bern': 70,
+  'Port, Fortresses and Group of Monuments, Cartagena': 76, 'Historic Centre of Cienfuegos': 61, 'Old Havana': 75,
+  'Historic Area of Willemstad, Inner City and Harbour, Curaçao': 65, 'Old Town of Prague': 82, 'Old town of Regensburg with Stadtamhof': 70,
+  'Historic Centres of Stralsund and Wismar': 65, 'Colonial City of Santo Domingo': 71, 'Historic Centre of Santa Ana de los Ríos de Cuenca': 60,
+  'Tallinn Old Town': 78, 'Old City of Salamanca': 81, 'Old Town of Ávila with its Extra-Muros Churches': 78, 'Historic City of Toledo': 82,
+  'Harar Jugol, the Fortified Historic Town': 62, 'Historic Centre of Avignon': 82, 'Old Town of Edinburgh': 82,
+  'Historical Monuments of Mtskheta': 64, 'Historical Complex of Split with the Palace of Diocletian': 81, 'Old city (Dubrovnik)': 82,
+  'Historic Centre of Siena': 82, 'Historic Centre of Florence': 82, 'City of Vicenza and the Palladian Villas of the Veneto': 69,
+  'Historic Centre of the City of Pienza': 63, 'Historic Centre of Naples': 76, 'Historic Centre of San Gimignano': 78,
+  'Historic Monuments of Ancient Nara': 78, 'Historic Monuments of Ancient Kyoto': 82, 'Historic Monuments and Sites in Kaesong': 63,
+  'Vilnius Old Town': 78, 'Old town of Kuldīga': 60, 'Vecrīga': 78, 'Medina of Essaouira': 62, 'Medina of Meknes': 63, 'Medina of Fez': 77,
+  'Medina of Tétouan': 64, 'Medina of Marrakech': 80, 'Old Towns of Djenné': 60, 'Historic Centre of Morelia': 61, 'Historic Centre of Puebla': 64,
+  'Historic center of Mexico City': 80, 'Historic Center of Agadez': 61, 'Historic Centre of Lima': 77, 'Historic Centre of Arequipa': 65,
+  'Warsaw Old Town': 82, 'Old City of Zamość': 63, 'Kraków Old Town': 82, 'Medieval Town of Toruń': 67, 'Historic Centre of Porto': 82,
+  'Historic Centre of Guimarães and Couros Zone': 63, 'Centro Histórico de Angra do Heroísmo': 59, 'Centro Histórico de Évora': 75,
+  'Historic Centre of Sighișoara': 62, 'Historic Monuments of Novgorod and Surroundings': 70, 'Hanseatic town of Visby': 79,
+  'Island of Saint-Louis': 60, 'Historic Inner City of Paramaribo': 70, 'Ancient City of Aleppo': 71, 'Medina of Tunis': 74, 'Medina of Sousse': 64,
+  'Historic Centre of Odesa': 73, 'Old Town of Lviv': 73, 'Historic Quarter of the City of Colonia del Sacramento': 60,
+  'Historic Centre of Bukhara': 82, 'Imperial City of Hue': 64, "Old Sana'a": 73, 'Cultural Landscape of Sintra': 73, 'Classical Weimar': 70,
+  'Chichen Itza': 80, 'Palenque': 72, 'Baalbek': 72, 'Byblos': 68, 'Sidon': 62, 'Samarra': 60, 'Anuradhapura': 68, 'Rhodes': 66, 'Trier': 60,
+  'Tipasa': 56, 'Hampi': 72, 'Harappa': 74, 'Cahokia': 68, 'Monolithic churches in Lalibela': 72, 'Timgad': 70, 'Damascus': 70, 'Tell es-Sultan': 68,
+  'Archaeological Ensemble of Mérida': 64,
+  'Hallstatt-Dachstein Salzkammergut cultural landscape': 76,
+  // Whole towns on the list that are known for much else.
+  'Baden-Baden': 66, Vichy: 62, Rabat: 74, Quito: 80, 'Brasília': 84, Jaipur: 78, Ahmedabad: 70, Catania: 66, Mantua: 68, Ferrara: 68, Ragusa: 66,
+  Derbent: 68, Ibiza: 70, 'Karlovy Vary': 68, Shaki: 64, 'La Chaux-de-Fonds': 62, Modica: 62, Noto: 66, Dessau: 60, Caltagirone: 58,
+  'Bad Kissingen': 58, 'Montecatini Terme': 58, Baden: 58, Bardejov: 66, Scicli: 58, Spa: 62, Shlisselburg: 56, 'Le Locle': 56, Struga: 60,
+  'Mariánské Lázně': 62, 'Žatec': 54, Herrnhut: 56, 'Bad Ems': 56, Valletta: 84,
+};
+
+// Offices whose holders are known for them whatever their one-line description
+// says ("German stateswoman" for Angela Merkel), so their tag loses the "-" of a
+// minor role. Not those who held one briefly and are known for something else.
+export const KNOWN_OFFICES = new Set(['ukpm', 'frpres', 'dechancellor', 'capm', 'aupm', 'inpm', 'jppm', 'mxpres', 'brpres', 'usvp', 'pope']);
+export const BRIEF_OFFICE = new Set(['Joseph Goebbels', 'Friedrich Ebert', 'Walter Scheel', 'Philipp Scheidemann', 'Lutz Graf Schwerin von Krosigk']);
+// The same for single rulers.
+export const KNOWN_RULERS = {
+  Diocletian: 'roman', 'Wu Zetian': 'chinaemp', 'Cao Pi': 'chinaemp', 'Michael VIII Palaiologos': 'byzantine', Sigismund: 'hre',
+  'Hillary Clinton': 'usfirstlady', Suiko: 'japanemp', Jitō: 'japanemp', Genmei: 'japanemp', Genshō: 'japanemp', Kōken: 'japanemp',
+  Kōgyoku: 'japanemp', 'Empress Meishō': 'japanemp', 'Go-Sakuramachi': 'japanemp',
+};
+
 // Former countries, kingdoms and empires: title -> tags.
 export const EXTRA_STATES = {
   Sparta: '',
@@ -382,6 +433,11 @@ export const CLIO_STATES = {
 // rather than the modern state of a participant or a colonial administrator.
 export const HISTORY_AUDIT = {
   people: {
+    // Ran for president of Mexico, but never was. The row stays, under a tag no
+    // question uses: the local names (lang/) are lined up with the rows. And
+    // pairs better known together than apart.
+    'Josefina Vázquez Mota': { dropTags: 'mxpres mxpres-', tags: 'candidate' },
+    'Orville Wright': { fame: 78 }, 'Wilbur Wright': { fame: 78 }, 'Meriwether Lewis': { fame: 72 }, 'William Clark@1770': { fame: 72 },
     'Lázaro Cárdenas segundo': { name: 'Lázaro Cárdenas', dropAliases: ['segundo'] },
     'Julius Caesar': { dropTags: 'roman', born: -100, died: -44, desc: 'Roman general and dictator (100 BC–44 BC)' },
     // Dates as the history books give them, where Wikidata has only a century or picks an odd one.
@@ -423,6 +479,8 @@ export const HISTORY_AUDIT = {
     'Georg Nikolaus von Nissen': { dropTags: 'composer' },
   },
   states: {
+    // Known as "the Aztecs", whose article is far better known than the empire's.
+    'Aztec Empire': { fame: 84 },
     // December 2026 test report: modern countries that were wrong (the Ottoman
     // Empire under Greece) or missing (Ancient Egypt, Sparta) for well-known states.
     'Danish colonial empire': { ccs: 'DK', conts: 'EU', aliases: ['Danish Empire'] }, Francia: { ccs: 'FR DE', tags: 'empire' },
@@ -486,6 +544,11 @@ export const HISTORY_AUDIT = {
   },
   sites: {
     'Hagia Sophia@TR': { conts: 'EU' },
+    // A place's plain name means its best-known site, not a park or a church there.
+    'Galápagos National Park': { dropAliases: ['Galápagos'] }, 'Galapagos Islands': { aliases: ['Galápagos'] },
+    'Shahr-e Zuhak, Bamyan': { dropAliases: ['Bamyan', 'Bāmyān', 'Bamian', 'Bamiyan', 'Bámiján'] }, 'Buddhas of Bamiyan': { aliases: ['Bamiyan', 'Bamyan'] },
+    'Hallstätter See': { dropAliases: ['Hallstatt'] }, 'Hallstatt-Dachstein Salzkammergut cultural landscape': { aliases: ['Hallstatt'] },
+    'Dubrovnik Cathedral': { dropAliases: ['Dubrovnik', 'Ragusa', 'Dubrownik'] }, 'Cathedral of Évora': { dropAliases: ['Évora', 'Evora'] },
     // What "Caesarea" usually means; Kayseri's ancient name is kept as another.
     'Caesarea Maritima': { aliases: ['Caesarea', 'Caesaria', 'Cesarea'] },
     'Kerguelen Islands': { ccs: 'FR TF', conts: 'AN' },
