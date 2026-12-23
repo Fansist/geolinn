@@ -142,6 +142,21 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+// A new badge or treasure card would give the answer away while the hiker is
+// still walking to it, so that news is held until the walk is over.
+const news = [];
+let newsHeld = false;
+
+function tellNews(msg) {
+  news.push(msg);
+  if (!newsHeld) releaseNews();
+}
+
+function releaseNews() {
+  newsHeld = false;
+  news.splice(0).forEach((msg, i) => setTimeout(() => toast(msg), 900 + i * 2500));
+}
+
 function siteUrl() {
   return location.origin + location.pathname.replace(/index\.html$/, '');
 }
@@ -1168,6 +1183,7 @@ function renderHome() {
   stopCountdown();
   dropMap();
   game = null;
+  releaseNews(); // left before the walk was over
   const chips = ALL_CATS.map((c) => `
     <button type="button" class="chip" data-cat="${c}" aria-pressed="${store.free.cats.includes(c)}">
       <span class="tick" aria-hidden="true"></span>${esc(CATEGORIES[c].label)}
@@ -2633,6 +2649,7 @@ function settleRound(p, m, how, typed) {
     }
     submitAnswer(p.id, m.e.k);
     recordPerf(store.passport, { cat: p.cat, region: regionOf(p, m.e), points: s.points });
+    newsHeld = true;
     stampAnswer(m.e, p, s.tier);
     if (s.tier === 'gem' && game.mode !== 'practice') collectCard(m.e, p);
   } else {
@@ -3219,7 +3236,7 @@ function stampAnswers(list, p) {
   const fresh = newBadges(pp, passportSummary(pp, { bestStreak: bestStreak() }), dayNumber());
   save();
   if (fresh.length) {
-    setTimeout(() => toast(`New badge in your passport: ${fresh.map((b) => t(b.name)).join(', ')}`), 900);
+    tellNews(`New badge in your passport: ${fresh.map((b) => t(b.name)).join(', ')}`);
   }
 }
 
@@ -3230,7 +3247,7 @@ function collectCard(e, p) {
   const year = new Date(LAUNCH + (week.from - 1) * 86400000).getUTCFullYear();
   if (!addCard(store.passport, week, { name: e.name, prompt: p.text, day: dayNumber(), year })) return;
   save();
-  setTimeout(() => toast(t('New treasure card: {week} {year}', { week: specialLabel(week.ids), year })), 1800);
+  tellNews(t('New treasure card: {week} {year}', { week: specialLabel(week.ids), year }));
 }
 
 /** Stamp the answers of a saved daily that was played before the passport existed. */
@@ -3494,6 +3511,7 @@ function renderReveal(result, p, groups) {
     const scoreEl = $('#hud-score');
     if (scoreEl) countUp(scoreEl, startScore + result.points, startScore);
     revealAt = performance.now();
+    releaseNews();
     $('[data-action="next"], [data-action="practice-done"]')?.focus({ preventScroll: true });
   };
   const walkOptions = {
