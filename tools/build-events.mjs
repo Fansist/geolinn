@@ -8,12 +8,12 @@
 
 import fs from 'node:fs';
 import { applyEventAudit } from './apply-history-audit.mjs';
-import { foldEvents } from './fold-countries.mjs';
+import { foldEvents, FOLD } from './fold-countries.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen } from './wiki-helpers.mjs';
-import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS } from './event-lists.mjs';
+import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS, SAME_PLACES, RENAMED_PLACES } from './event-lists.mjs';
 import { EXTRA_EVENTS } from './history-extras.mjs';
 import { loadCountryAt } from './country-at.mjs';
 
@@ -128,7 +128,45 @@ const EXTRA_ALIASES = {
   '2004 Indian Ocean earthquake': ['Boxing Day tsunami', '2004 tsunami', 'Indian Ocean tsunami'],
   'October Revolution': ['Storming of the Winter Palace', 'Bolshevik Revolution'],
   'Bay of Pigs invasion': ['Bay of Pigs', 'Bay of Pigs Invasion'],
+  'Gallipoli Campaign': ['Çanakkale', 'Battle of Çanakkale', 'Dardanelles campaign'],
 };
+// Campaigns named after something else than where they were fought.
+const FOUGHT_IN = { 'Pingjin Campaign': ['Beijing', 'Tianjin'], 'Huaihai Campaign': ['Xuzhou'], 'Liaoshen Campaign': ['Shenyang', 'Jinzhou'] };
+
+// "Battle of Stalingrad" was fought in today's Volgograd, "Siege of Danzig" in
+// Gdańsk: a battle also answers to its place's other names, old and modern.
+const FOUGHT_AT = /^(?:(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|1st|2nd|3rd|\d+th) )?(Battle|Siege|Sack|Fall|Capture|Relief|Storming|Bombardment|Liberation|Defen[cs]e|Conquest|Occupation|Recapture|Blockade|(?:\p{L}+ )?(?:capture|conquest|siege|sack|landing|occupation|bombardment|liberation))s? (?:of|at) (?:the )?(.+)$/u;
+const PLACE_NAMES = new Map(); // 'CN|peking' -> ['Beijing', 'Peking', 'Beiping']
+for (const [ccs, ...names] of SAME_PLACES) for (const cc of ccs.split(' ')) for (const n of names) PLACE_NAMES.set(`${cc}|${key(n)}`, names);
+for (const [cc, today, ...olds] of RENAMED_PLACES) {
+  const now = PLACE_NAMES.get(`${cc}|${key(today)}`) || [today];
+  for (const n of olds.flatMap((o) => PLACE_NAMES.get(`${cc}|${key(o)}`) || [o])) {
+    PLACE_NAMES.set(`${cc}|${key(n)}`, uniq([...(PLACE_NAMES.get(`${cc}|${key(n)}`) || [n]), ...now]));
+  }
+}
+function placeAliases(names, where) {
+  const out = [];
+  const cities = FOUGHT_IN[names[0]] || [];
+  out.push(...cities);
+  for (const said of [...names, ...cities.map((x) => `Battle of ${x}`)]) {
+    if (!names.includes(said)) out.push(said);
+    const bare = said.replace(/ \([^)]*\)$/, '');
+    const m = FOUGHT_AT.exec(bare);
+    const place = (m ? m[2] : bare).replace(/ in -?\d+( BC)?$/, '');
+    // "Battle of Beiping–Tianjin", "Battle of Jena–Auerstedt": fought at both.
+    const parts = m && /^\p{Lu}[^ –]+–\p{Lu}[^ –]+$/u.test(place) ? place.split('–') : [];
+    if (m && place.length === 3) out.push(place); // Ulm, Kut, Hue
+    if (m) for (const x of parts) if (x.length >= 4) out.push(x, `${m[1]} of ${x}`);
+    for (const x of [place, ...parts]) {
+      for (const cc of where) {
+        for (const other of PLACE_NAMES.get(`${cc}|${key(x)}`) || []) {
+          if (key(other) !== key(x)) out.push(other, ...(m && /^\p{Lu}\p{L}+$/u.test(m[1]) ? [`${m[1]} of ${other}`] : []));
+        }
+      }
+    }
+  }
+  return uniq(out);
+}
 
 const ORDINALS = /^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth|1st|2nd|3rd|\d+th) /;
 function eventAliases(name, kind, tags) {
@@ -152,6 +190,8 @@ function eventAliases(name, kind, tags) {
   // "Gallipoli campaign", "Normandy landings", "Operation Barbarossa".
   const tail = /^(.{4,}) (campaign|landings?|offensive|expedition|uprising|rebellion|revolt|mutiny)$/i.exec(bare);
   if (tail && kind === 'battle') out.push(tail[1]);
+  const incident = kind === 'battle' ? /^(\p{Lu}.{5,}) [Ii]ncident$/u.exec(bare) : null;
+  if (incident && !/\d/.test(incident[1])) out.push(incident[1]);
   const op = /^Operation (.{4,})$/.exec(bare);
   if (op) out.push(op[1]);
   // "1906 San Francisco earthquake" is the San Francisco earthquake.
@@ -196,6 +236,9 @@ function eventAliases(name, kind, tags) {
   out.push(...(EXTRA_ALIASES[name] || []));
   return out;
 }
+
+/** "JO PS" -> ['JO', 'IL']: the countries the game has, with folded places under the country they count for. */
+const countryCodes = (list) => uniq(String(list || '').split(' ').map((cc) => FOLD[cc] || cc).filter((cc) => countryBy2.has(cc)));
 
 const rows = [];
 const seen = new Set();
@@ -294,9 +337,10 @@ for (const r of readRaw('events-details-')) {
   for (const [part, whole] of Object.entries(PART_OF_WAR)) if (tags.has(part)) tags.add(whole);
   // Where it happened, by today's countries; a location's countries only when
   // it is in one or two (not "the Caribbean Sea", in twenty).
-  const located = String(r.locccs || '').split(' ').filter((cc) => countryBy2.has(cc));
+  const located = countryCodes(r.locccs);
+  const locatedIn = String(r.locccs || '').split(' ').filter((cc) => countryBy2.has(FOLD[cc] || cc)).length;
   // A war is fought in every country it is located in; a battle in one or two.
-  let where = uniq(String(r.ccs || '').split(' ').filter((cc) => countryBy2.has(cc)).concat(located.length <= 2 || kind === 'war' ? located : []));
+  let where = uniq(countryCodes(r.ccs).concat(locatedIn <= 2 || kind === 'war' ? located : []));
   // The US state of Georgia read as the country (Sherman's March to the Sea).
   if (where.includes('US') && where.includes('GE')) where = where.filter((cc) => cc !== 'GE');
   // A pandemic "in" 150 countries is just a pandemic.
@@ -307,15 +351,14 @@ for (const r of readRaw('events-details-')) {
   // No country on record, but a place on the map (Actium, Majuba Hill): the
   // country there today, or the nearest coast within reach for a sea battle.
   if (!where.length && p && kind !== 'war') {
-    const cc = countryAt(p.lon, p.lat);
-    if (cc && countryBy2.has(cc)) where = [cc];
+    where = countryCodes(countryAt(p.lon, p.lat));
   }
   let conts = uniq(where.flatMap((cc) => (p && kind !== 'war' ? cityContinents(countryConts, cc, p.lat, p.lon) : countryConts.get(cc) || [])));
   if (!conts.length) conts = contsOfPoint(p);
   // The short everyday forms first ("Waterloo", "Spanish flu"), then Wikidata's
   // own; an all-lowercase alias ("plague", "unification") is too vague to count.
   const aliases = uniq([...(extra?.aliases || []), ...(extra && extra.title !== name ? [extra.title, tidy(r.label)] : []), ...eventAliases(name, kind, tags), ...String(r.alts || '').split('|').map(tidy)])
-    .filter((a) => okAlias(a, name) && a.length >= 4 && /[A-Z0-9]/.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
+    .filter((a) => okAlias(a, name) && a.length >= 4 && /[\p{Lu}0-9]/u.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
   const when = span(start, end && end !== start ? end : null).replace(/–$/, '');
   let desc = r.desc ? shortDesc(r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
   if (when && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${when})`;
@@ -359,6 +402,15 @@ const out = {
 };
 applyEventAudit(out);
 foldEvents(out);
+// The other names of a battle's place go after an empty one ("Port Arthur||Lüshun|Dalian"):
+// they count for it only when no battle goes by that name itself (js/engine.js).
+for (const row of out.rows) {
+  if (row[2] !== 'battle') continue;
+  const names = [row[0], ...row[1].split('|').filter(Boolean)];
+  const has = new Set(names.map(key));
+  const more = placeAliases(names, row[6].split(' ')).filter((a) => a.length >= 3 && okAlias(a, row[0]) && !has.has(key(a)));
+  if (more.length) row[1] += `||${more.join('|')}`;
+}
 fs.writeFileSync(path.join(dataDir, 'events.json'), JSON.stringify(out));
 // Each row's Wikidata item, for names in other languages (tools/fetch-names.mjs).
 fs.writeFileSync(path.join(rawDir, 'qids-events.json'), JSON.stringify(out.rows.map((row) => row.q || null)));

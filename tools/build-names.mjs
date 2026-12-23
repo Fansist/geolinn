@@ -62,7 +62,7 @@ function countryName(a2, lang) {
 const countries = data('countries');
 const states = data('states');
 const history = data('history');
-const split = (al) => (al ? al.split('|') : []);
+const split = (al) => (al ? al.split('|').filter(Boolean) : []);
 const FILES = {
   countries: { countries: countries.map((c) => [c.a3, c.name, c.aliases, 'country', c.a2]) },
   states: { states: states.map((s) => [s.code, s.name, s.aliases, 'state']) },

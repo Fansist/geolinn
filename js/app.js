@@ -4120,7 +4120,7 @@ function allApplyFilter() {
   const v = allView;
   const q = v.query;
   if (q && !v.searchReady) {
-    for (const r of v.rows) r.sk = [r.name, ...(r.e.aliases || []), ...(r.e.localNames || [])].map(key).join('|');
+    for (const r of v.rows) r.sk = [r.name, ...(r.e.aliases || []), ...(r.e.placeNames || []), ...(r.e.localNames || [])].map(key).join('|');
     v.searchReady = true;
   }
   v.items = v.rows.filter((r) => (!v.tier || r.tier === v.tier) && (!q || r.sk.includes(q)));

@@ -1596,8 +1596,28 @@ if (hasHistory && hasEvents) {
     ['h-p-composer-RU', 'Giya Kancheli', 'wrong'], ['h-p-inventor-BE', 'George Washington', 'wrong'],
     ['h-p-inventor-RU', 'Sukhoi', 'correct'], ['h-p-philosopher-RU', 'Lou Andreas-Salomé', 'correct'],
     ['h-p-explorer-ES', 'Bernal Díaz del Castillo', 'correct'], ['h-p-composer-PL', 'Wieniawski', 'correct'],
+    // Battles by any name of the place they were fought at, old or new.
+    ['h-bt-sinojapanese2', 'Beijing', 'correct'], ['h-bt-sinojapanese2', 'Peking', 'correct'], ['h-bt-sinojapanese2', 'Battle of Beijing', 'correct'],
+    ['h-bt-sinojapanese2', 'Marco Polo Bridge', 'correct'], ['h-bt-sinojapanese2', 'Guangzhou', 'correct'], ['h-bt-sinojapanese2', 'Tianjin', 'correct'],
+    ['h-bt-chinesecivil', 'Beijing', 'correct'], ['h-bt-russojapanese', 'Shenyang', 'correct'],
+    ['h-bt-ww2', 'Volgograd', 'correct'], ['h-bt-ww2', 'Saint Petersburg', 'correct'], ['h-bt-ww2', 'Kyiv', 'correct'], ['h-bt-ww2', 'Wrocław', 'correct'],
+    ['h-bt-ww1', 'Çanakkale', 'correct'], ['h-bt-in-TR', 'Istanbul', 'correct'], ['h-bt-in-TR', 'Edirne', 'correct'],
+    ['h-bt-in-PL', 'Gdansk', 'correct'], ['h-bt-in-PL', 'Łódź', 'correct'], ['h-bt-in-GR', 'Thessaloniki', 'correct'],
+    ['h-bt-napoleonic', 'Ulm', 'correct'], ['h-bt-napoleonic', 'Jena', 'correct'], ['h-bt-vietnam', 'Hue', 'correct'],
+    ['h-bt-vietnam', 'Ho Chi Minh City', 'correct'], ['h-bt-vietnam', 'Da Nang', 'correct'],
+    // But not by a name the place only had later or in another war.
+    ['h-bt-russiancivil', 'Tsaritsyn', 'correct'], ['h-bt-russiancivil', 'Stalingrad', 'wrong'], ['h-bt-ww2', 'Tsaritsyn', 'wrong'],
   ];
   for (const [id, guess, expected] of cases) check(id, guess, expected);
+  // A place's other name never takes a guess from the battle that goes by it.
+  check('h-bt-in-CN', 'Battle of Lushunkou', 'correct', 'Battle of Lushunkou');
+  check('h-bt-in-CN', 'Battle of Beijing', 'correct', 'Battle of Beijing');
+  check('h-bt-any', 'Tannenberg', 'correct', 'Battle of Tannenberg');
+  check('h-bt-any', 'Battle of Konya', 'correct', 'Battle of Konya');
+  check('h-bt-sinojapanese2', 'Beijin', 'correct', 'Battle of Beiping–Tianjin');
+  // A rebuild must not lose the countries of places the game counts under another one.
+  const megiddo = read('events.json').rows.filter((r) => r[0] === 'Battle of Megiddo');
+  assert.ok(megiddo.length && megiddo.every((r) => r[6] === 'IL'), 'Megiddo is in Israel');
   assert.notEqual(byId.get('h-dyn-india').rule.gem, 'Omani Empire');
 }
 

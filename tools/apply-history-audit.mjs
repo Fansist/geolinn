@@ -32,8 +32,9 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
       }
       if (aliases || dropAliases || fields.name) {
         const remove = new Set(dropAliases || []);
-        r.aliases = [...new Set([...(aliases || []), ...(r.aliases || '').split('|'), ...(fields.name ? [r.name] : [])])]
-          .filter((alias) => alias && alias !== fields.name && !remove.has(alias)).join('|');
+        const [own, places] = (r.aliases || '').split('||'); // a battle's place by other names (tools/build-events.mjs)
+        r.aliases = [...new Set([...(aliases || []), ...own.split('|'), ...(fields.name ? [r.name] : [])])]
+          .filter((alias) => alias && alias !== fields.name && !remove.has(alias)).join('|') + (places ? `||${places}` : '');
       }
       Object.assign(r, fields);
       // A corrected date also goes into the years the description ends with.

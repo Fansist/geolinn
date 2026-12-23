@@ -159,7 +159,7 @@ tools/country-at.mjs         which of today's countries a map point lies in
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
 tools/build-events.mjs       builds data/events.json from them
-tools/event-lists.mjs        which kinds of event to download, the wars battles are grouped under, and what is left out
+tools/event-lists.mjs        which kinds of event to download, the wars battles are grouped under, places with several names (Beijing, Peking), and what is left out
 tools/wiki-helpers.mjs       shared clean-up of Wikidata names, dates and places
 tools/build-world.mjs        builds data/world.json (simplified country outlines for the maps)
 tools/build-outlines.mjs     builds data/shapes.json (detailed outlines for the Outline daily and picture questions)

@@ -391,6 +391,9 @@ export const EXTRA_EVENTS = {
   'Battle of Horseshoe Bend': { tags: 'indianwars' },
   'Operation Torch': { tags: 'northafrica' },
   'French invasion of Russia': { ccs: 'RU BY LT' },
+  'Canton Operation': { kind: 'battle', tags: 'sinojapanese2', ccs: 'CN', aliases: ['Canton', 'Guangzhou', 'Battle of Canton', 'Battle of Guangzhou', 'Fall of Canton'] },
+  'Siege of Tourane': { kind: 'battle', ccs: 'VN' },
+  'Hue–Da Nang Campaign': { kind: 'battle', tags: 'vietnam', ccs: 'VN', aliases: ['Da Nang', 'Hue', 'Fall of Da Nang', 'Fall of Hue'] },
 };
 
 // States added from Cliopatria (tools/build-history.mjs), by their Wikidata

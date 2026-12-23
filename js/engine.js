@@ -273,11 +273,15 @@ const READERS = {
     }
   },
   // Battles, wars and other events (tools/build-events.mjs). `ccs` is where it
-  // happened, by today's countries.
+  // happened, by today's countries. Names after an empty one are second-hand: a
+  // battle's place by another name ("Beijing" for the Battle of Beiping–Tianjin).
   * events(atlas, { rows }, add) {
     for (const [i, [name, al, kind, tags, start, end, ccs, conts, fame, desc]] of rows.entries()) {
       if (i % PAUSE === 0) yield;
-      add({ kind, name, aliases: list(al, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc }, 'events', i);
+      const [own, places] = al.split('||');
+      const e = { kind, name, aliases: list(own, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc };
+      if (places) e.placeNames = places.split('|');
+      add(e, 'events', i);
     }
   },
 };
@@ -328,6 +332,12 @@ function* indexPart(part, lang) {
       seen.add(lk);
       put(part.loose, lk, { e, label: labels[i] });
     });
+    for (const label of e.placeNames || []) {
+      const k = key(label);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      put(part.loose, k, { e, label, second: 1 });
+    }
     // Names in the player's language, with that language's generic words.
     for (const label of e.localNames || []) {
       const [k, lk] = bothKeys(label, lang);
@@ -581,7 +591,7 @@ const VIA_RANK = { exact: 0, loose: 1, surname: 2, fuzzy: 3 };
 const MINOR_ROLE = 0.05;
 
 function pickBest(hits) {
-  return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || b.e.fame - a.e.fame)[0];
+  return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || (a.second || 0) - (b.second || 0) || b.e.fame - a.e.fame)[0];
 }
 
 /**
@@ -649,11 +659,11 @@ export function* answerKeySteps(atlas, rule) {
   if (answerKeyCache.has(rule)) return answerKeyCache.get(rule);
   const map = new Map();
   const mains = new Set();
-  const put = (k, e, label, isMain) => {
+  const put = (k, e, label, isMain, second) => {
     if (k.length < 4) return;
     let list = map.get(k);
     if (!list) map.set(k, (list = []));
-    if (!list.some((h) => h.e === e)) list.push({ e, label });
+    if (!list.some((h) => h.e === e)) list.push(second ? { e, label, second } : { e, label });
     if (isMain) mains.add(k);
   };
   let n = 0;
@@ -666,6 +676,7 @@ export function* answerKeySteps(atlas, rule) {
         const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
         if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, own);
       }
+      for (const label of e.placeNames || []) if (rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, 1);
       // "Elicot" for Ellicott City, "Gallile" for the Sea of Galilee.
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);
       // Names in the player's language, judged on spelling by the English name.

@@ -124,3 +124,81 @@ export const EVENT_TAG_YEARS = {
   ww2: [1937, 1945],
   winterwar: [1939, 1940],
 };
+
+// Names of one place that people use side by side, in any order: other
+// languages and older spellings. [today's countries, then the names]
+export const SAME_PLACES = [
+  // China, Korea, Myanmar, Malaysia
+  ['CN', 'Beijing', 'Peking', 'Beiping'], ['CN', 'Tianjin', 'Tientsin'], ['CN', 'Nanjing', 'Nanking'], ['CN', 'Guangzhou', 'Canton'],
+  ['CN', 'Chongqing', 'Chungking'], ['CN', 'Shenyang', 'Mukden'], ['CN', 'Dalian', 'Dairen'], ['CN', 'Port Arthur', 'Lüshun', 'Lüshunkou'],
+  ['CN', 'Hangzhou', 'Hangchow'], ['CN', 'Qingdao', 'Tsingtao'], ['CN', 'Xiamen', 'Amoy'], ['CN', 'Ningbo', 'Ningpo'],
+  ['CN', 'Weihai', 'Weihaiwei'], ['CN', 'Zhenjiang', 'Chinkiang'], ['KR', 'Incheon', 'Inchon'], ['KR', 'Busan', 'Pusan'],
+  ['KR', 'Daegu', 'Taegu'], ['KP', 'Pyongyang', 'Pyeongyang'], ['MM', 'Yangon', 'Rangoon'], ['MM', 'Bago', 'Pegu'],
+  ['MM', 'Pyay', 'Prome'], ['MM', 'Sittwe', 'Akyab'], ['MY', 'Malacca', 'Melaka'], ['MO', 'Macau', 'Macao'],
+  // India
+  ['IN', 'Mumbai', 'Bombay'], ['IN', 'Chennai', 'Madras'], ['IN', 'Kolkata', 'Calcutta'], ['IN', 'Kanpur', 'Cawnpore'], ['IN', 'Palashi', 'Plassey'],
+  ['IN', 'Srirangapatna', 'Seringapatam'], ['IN', 'Vadodara', 'Baroda'], ['IN', 'Kozhikode', 'Calicut'], ['IN', 'Puducherry', 'Pondicherry'],
+  ['IN', 'Thanjavur', 'Tanjore'], ['IN', 'Tiruchirappalli', 'Trichinopoly'], ['IN', 'Vandavasi', 'Wandiwash', 'Wandewash'],
+  ['IN', 'Kochi', 'Cochin'], ['IN', 'Pune', 'Poona'],
+  // Russia, Ukraine, Belarus, Moldova, the Caucasus
+  ['RU', 'Vyborg', 'Viipuri', 'Viborg'], ['RU', 'Shlisselburg', 'Schlüsselburg'], ['UA', 'Kyiv', 'Kiev'], ['UA', 'Kharkiv', 'Kharkov'],
+  ['UA', 'Lviv', 'Lvov', 'Lwów', 'Lemberg'], ['UA', 'Odesa', 'Odessa'], ['UA', 'Mykolaiv', 'Nikolaev'], ['UA', 'Chernihiv', 'Chernigov'],
+  ['UA', 'Ternopil', 'Tarnopol'], ['UA', 'Khotyn', 'Khotin', 'Chocim', 'Hotin'], ['UA', 'Kamianets-Podilskyi', 'Kamenets-Podolsky', 'Kamieniec'],
+  ['UA', 'Izmail', 'Ismail'], ['UA', 'Berdychiv', 'Berdichev'], ['UA RU', 'Sevastopol', 'Sebastopol'], ['BY', 'Brest', 'Brest-Litovsk'],
+  ['BY', 'Barysaw', 'Borisov'], ['BY', 'Orsha', 'Orsza'], ['MD', 'Chișinău', 'Kishinev'], ['MD', 'Bender', 'Bendery', 'Tighina'],
+  ['GE', 'Tbilisi', 'Tiflis'], ['AM', 'Yerevan', 'Erivan'],
+  // The Baltic states and Poland
+  ['EE', 'Tallinn', 'Reval'], ['EE', 'Tartu', 'Dorpat'], ['EE', 'Rakvere', 'Wesenberg'], ['EE', 'Pärnu', 'Pernau'], ['LV', 'Cēsis', 'Wenden'],
+  ['LV', 'Daugavpils', 'Dünaburg', 'Dvinsk'], ['LV', 'Liepāja', 'Libau'], ['LV', 'Jelgava', 'Mitau'], ['LV', 'Salaspils', 'Kircholm'],
+  ['LT', 'Vilnius', 'Vilna', 'Wilno'], ['LT', 'Kaunas', 'Kovno', 'Kowno'], ['LT', 'Klaipėda', 'Memel'], ['LT', 'Šiauliai', 'Schaulen'],
+  ['PL', 'Gdańsk', 'Danzig'], ['PL', 'Wrocław', 'Breslau'], ['PL', 'Poznań', 'Posen'], ['PL', 'Szczecin', 'Stettin'], ['PL', 'Kołobrzeg', 'Kolberg'],
+  ['PL', 'Legnica', 'Liegnitz'], ['PL', 'Olsztyn', 'Allenstein'], ['PL', 'Toruń', 'Thorn'], ['PL', 'Malbork', 'Marienburg'], ['PL', 'Głogów', 'Glogau'],
+  ['PL', 'Świdnica', 'Schweidnitz'], ['PL', 'Kostrzyn', 'Küstrin'], ['PL', 'Kraków', 'Cracow'],
+  // Türkiye, Greece and the Balkans
+  ['TR', 'İzmir', 'Smyrna'], ['TR', 'Edirne', 'Adrianople'], ['TR', 'Ankara', 'Angora'], ['TR', 'Malazgirt', 'Manzikert'], ['TR', 'Trabzon', 'Trebizond'],
+  ['TR', 'Gelibolu', 'Gallipoli'], ['TR', 'Şanlıurfa', 'Urfa'], ['GR', 'Thessaloniki', 'Salonica', 'Thessalonica', 'Salonika'],
+  ['GR', 'Chania', 'Canea'], ['GR', 'Heraklion', 'Candia'], ['GR', 'Chalcis', 'Chalkida'], ['GR', 'Methoni', 'Modon'], ['GR', 'Koroni', 'Coron'],
+  ['GR', 'Nafplio', 'Nauplia'], ['GR', 'Missolonghi', 'Messolonghi'], ['GR', 'Ioannina', 'Yannina', 'Janina'], ['AL', 'Shkodër', 'Scutari'],
+  ['AL', 'Durrës', 'Durazzo'], ['MK', 'Bitola', 'Monastir'], ['BG', 'Pleven', 'Plevna'], ['BG', 'Ruse', 'Rustchuk'], ['BG', 'Silistra', 'Silistria'],
+  ['BG', 'Lovech', 'Lovcha'], ['RS', 'Petrovaradin', 'Peterwardein'], ['RS', 'Senta', 'Zenta'], ['RS', 'Niš', 'Nish'], ['RS', 'Zemun', 'Semlin'],
+  ['HR', 'Zadar', 'Zara'], ['HR', 'Vis', 'Lissa'], ['HR', 'Rijeka', 'Fiume'], ['HR', 'Šibenik', 'Sebenico'], ['HR', 'Poreč', 'Parenzo'],
+  ['HU', 'Szigetvár', 'Sziget'], ['HU', 'Esztergom', 'Gran'], ['HU', 'Győr', 'Raab'], ['HU', 'Szentgotthárd', 'Saint Gotthard'],
+  ['SI', 'Ljubljana', 'Laibach'], ['SI', 'Kobarid', 'Caporetto'], ['RO', 'Timișoara', 'Temesvár', 'Temeswar'], ['RO', 'Sibiu', 'Hermannstadt'],
+  ['RO', 'Cluj', 'Kolozsvár', 'Klausenburg'], ['RO', 'Oradea', 'Nagyvárad'], ['RO', 'Iași', 'Jassy'], ['SK', 'Bratislava', 'Pressburg'],
+  // Czechia, Italy and western Europe
+  ['CZ', 'Slavkov', 'Austerlitz', 'Slavkov u Brna'], ['CZ', 'Hradec Králové', 'Königgrätz', 'Sadowa', 'Sadová'], ['CZ', 'Brno', 'Brünn'],
+  ['CZ', 'Olomouc', 'Olmütz'], ['CZ', 'Prague', 'Praha'], ['CZ', 'Plzeň', 'Pilsen'], ['BE', 'Ypres', 'Ieper'], ['BE', 'Kortrijk', 'Courtrai'],
+  ['BE', 'Leuven', 'Louvain'], ['BE', 'Passchendaele', 'Passendale'], ['BE', 'Liège', 'Luik'], ['BE', 'Bruges', 'Brugge'], ['BE', 'Ghent', 'Gent'],
+  ['BE', 'Mechelen', 'Malines'], ['FR', 'Dunkirk', 'Dunkerque'], ['FR', 'Strasbourg', 'Strassburg'], ['NL', "'s-Hertogenbosch", 'Den Bosch'],
+  ['NL', 'Vlissingen', 'Flushing'], ['DE', 'Blenheim', 'Blindheim'], ['ES', 'A Coruña', 'Corunna', 'La Coruña'], ['ES', 'Zaragoza', 'Saragossa'],
+  ['ES', 'Hondarribia', 'Fuenterrabía'], ['IT', 'Syracuse', 'Siracusa'], ['IT', 'Turin', 'Torino'], ['IT', 'Genoa', 'Genova'],
+  // The Middle East, Africa and Canada
+  ['IL', 'Acre', 'Akko'], ['IL', 'Ashkelon', 'Ascalon'], ['IL', 'Jaffa', 'Yafo'], ['IL', 'Beersheba', "Be'er Sheva"], ['IL', 'Safed', 'Tzfat'],
+  ['EG', 'Damietta', 'Dumyat'], ['EG', 'Mansoura', 'Mansurah', 'El Mansoura', 'Al Mansurah'], ['EG', 'Abukir', 'Aboukir', 'Abu Qir'],
+  ['IQ', 'Kut', 'Kut al-Amara'], ['ET', 'Adwa', 'Adowa', 'Adua'], ['ZA', 'Mafikeng', 'Mafeking', 'Mahikeng'], ['MA', 'Essaouira', 'Mogador'],
+  ['MA', 'El Jadida', 'Mazagan'], ['MA', 'Ksar el-Kebir', 'Alcácer Quibir'], ['DZ', 'Annaba', 'Bône'], ['DZ', 'Béjaïa', 'Bougie'],
+  ['CA', 'Quebec City', 'Quebec'], ['US', 'New York City', 'New York'],
+];
+
+// Places renamed since, or built over: a battle at the old name also answers to
+// today's, but not the other way round ("Stalingrad" is no battle of 1918).
+// [today's countries, today's name, then the old ones]
+export const RENAMED_PLACES = [
+  ['CN', 'Beijing', 'Zhongdu'], ['CN', 'Dalian', 'Port Arthur'], ['KR', 'Incheon', 'Chemulpo', 'Chemulpo Bay'], ['VN', 'Ho Chi Minh City', 'Saigon'],
+  ['VN', 'Da Nang', 'Tourane'], ['ID', 'Jakarta', 'Batavia'], ['JP', 'Tokyo', 'Edo'],
+  ['RU', 'Volgograd', 'Stalingrad', 'Tsaritsyn'], ['RU', 'Saint Petersburg', 'Leningrad', 'Petrograd'], ['RU', 'Kaliningrad', 'Königsberg'],
+  ['RU', 'Pravdinsk', 'Friedland'], ['RU', 'Bagrationovsk', 'Eylau'], ['RU', 'Shlisselburg', 'Nöteborg'], ['RU', 'Nizhny Novgorod', 'Gorky'],
+  ['RU', 'Samara', 'Kuybyshev'], ['RU', 'Yekaterinburg', 'Sverdlovsk'], ['RU', 'Krasnodar', 'Yekaterinodar', 'Ekaterinodar'],
+  ['RU', 'Vladikavkaz', 'Ordzhonikidze'], ['RU', 'Ulyanovsk', 'Simbirsk'], ['RU', 'Tver', 'Kalinin'], ['RU', 'Sovetsk', 'Tilsit'],
+  ['UA', 'Dnipro', 'Yekaterinoslav', 'Dnipropetrovsk'], ['UA', 'Bakhmut', 'Artemivsk'], ['UA', 'Donetsk', 'Stalino'], ['BY', 'Brest', 'Brest Fortress'],
+  ['AM', 'Gyumri', 'Alexandropol'], ['AZ', 'Ganja', 'Elisabethpol', 'Elizabethpol'],
+  ['PL', 'Tannenberg', 'Grunwald'], ['PL', 'Sarbinowo', 'Zorndorf'], ['PL', 'Kunowice', 'Kunersdorf'], ['PL', 'Lutynia', 'Leuthen'],
+  ['PL', 'Małujowice', 'Mollwitz'], ['TR', 'Istanbul', 'Constantinople', 'Byzantium'], ['TR', 'Ankara', 'Ancyra'], ['TR', 'İznik', 'Nicaea'],
+  ['TR', 'Antakya', 'Antioch'], ['TR', 'Bursa', 'Prusa'], ['TR', 'Diyarbakır', 'Amida'], ['TR', 'Urfa', 'Edessa'], ['TR', 'Harran', 'Carrhae'],
+  ['TR', 'Konya', 'Iconium'], ['TR', 'İzmit', 'Nicomedia'], ['GR', 'Nafpaktos', 'Lepanto', 'Naupactus'], ['GR', 'Pylos', 'Navarino'],
+  ['GR', 'Chalcis', 'Negroponte'], ['AL', 'Durrës', 'Dyrrhachium'], ['BG', 'Plovdiv', 'Philippopolis'], ['BG', 'Nikopol', 'Nicopolis'],
+  ['RS', 'Niš', 'Naissus'], ['HR', 'Dubrovnik', 'Ragusa'], ['HU', 'Budapest', 'Buda'], ['FR', 'Strasbourg', 'Argentoratum'],
+  ['DE', 'Höchstädt', 'Blenheim'], ['IQ', 'Erbil', 'Arbela'], ['DZ', 'Annaba', 'Hippo Regius'], ['CD', 'Kisangani', 'Stanleyville'],
+  ['CA', 'Toronto', 'York'], ['US', 'New York City', 'New Amsterdam'], ['US', 'Pittsburgh', 'Fort Duquesne', 'Fort Pitt'],
+  ['MX', 'Mexico City', 'Tenochtitlan'], ['VE', 'Ciudad Bolívar', 'Angostura'],
+];
