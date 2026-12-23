@@ -7,7 +7,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, startAtlas, atlasPart, compileRule, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
+import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -1238,6 +1238,23 @@ if (hasHistory && hasEvents) {
     assert.ok(pic[0].show[kind], `day ${day}: expected a ${kind}`);
   }
   for (const day of [7, 8]) assert.ok(!dailyPrompts(prompts, day).some((p) => p.cat === 'picture'), `day ${day} changed`);
+  // Typing the pictured country gets "Right country", misspelt too, but never for another country.
+  const nations = atlas.byKind.get('country');
+  const italy = nations.find((e) => e.name === 'Italy');
+  assert.ok(isNameOf(italy, 'italy') && isNameOf(italy, 'Itly', true) && !isNameOf(italy, 'Itly') && !isNameOf(italy, 'Rome', true));
+  let close = 0;
+  for (const p of pics.filter((x) => !x.retired)) {
+    const c = atlas.countryBy2.get(p.show.flag || p.show.outline);
+    const rule = compileRule(p.rule);
+    const own = matchGuess(atlas, rule, c.name);
+    assert.ok(own.status !== 'unknown' && own.status !== 'empty', `${p.id}: ${c.name} is unknown`);
+    for (const other of nations) {
+      if (other === c || !isNameOf(c, other.name, true)) continue;
+      close++;
+      assert.notEqual(matchGuess(atlas, rule, other.name).status, 'unknown', `${p.id}: ${other.name} read as a slip on ${c.name}`);
+    }
+  }
+  assert.ok(close > 0, 'Iraq is one letter from Iran');
   check('pf-ci-in-FR', 'Lyon', 'correct', 'Lyon');
   check('pf-ci-in-FR', 'Madrid', 'wrong');
 }

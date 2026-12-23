@@ -746,6 +746,14 @@ export function typedAnswer(k, guess) {
   return { kind: 'typed', name, k, aliases: [], fame: 1, w: weightOf(1), ccs: [], conts: [], tags: NO_TAGS };
 }
 
+/** Is the guess one of an entity's names, or with `slips` a misspelling of one? */
+export function isNameOf(e, guess, slips = false) {
+  const k = key(guess);
+  const most = !slips || k.length < 4 ? 0 : k.length < 8 ? 1 : 2;
+  return !!k && [e.name, ...e.aliases, ...(e.localNames || [])].map(key)
+    .some((n) => n === k || (most > 0 && n[0] === k[0] && editDistance(k, n, most) <= most));
+}
+
 /**
  * Match a typed guess against the atlas for a compiled rule.
  * Returns { status: 'correct' | 'wrong' | 'unknown' | 'excluded' | 'empty', e, label, via }.

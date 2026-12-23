@@ -1,7 +1,7 @@
 // Geolinn: the browser game. Screens: home, play (prompt + reveal), summary.
 
 import {
-  startAtlas, atlasPart, groupSteps, answerKeySteps, compileRule, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
+  startAtlas, atlasPart, groupSteps, answerKeySteps, compileRule, isNameOf, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
   OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
@@ -2470,6 +2470,8 @@ function judgeGuess(p, guess) {
   // Nothing of that name fits: one last look for a misspelt answer.
   const last = (x) => (x.status === 'unknown' && matchLoosely(atlas, rule, guess)) || x;
   if (m.status === 'empty' || m.status === 'excluded') return m;
+  // The country on the flag itself: not a village of that name, nor a slip on a city.
+  if (namesPictured(p, guess) && (m.status !== 'correct' || m.via === 'fuzzy')) return { status: 'near', e: pictureCountry(p) };
   // "Lanta" is one letter from Lantau, but an island in its own right; "Shaver Lake" isn't Silver Lake.
   const k = key(guess);
   const sure = m.status === 'correct' && !(m.via === 'fuzzy' && (k.length <= 7 || editDistance(k, key(m.label || m.e.name), 2) > 1));
@@ -2564,12 +2566,23 @@ function triedHtml(p, guess, m = null) {
   return `<li>${esc(guess)}</li>`;
 }
 
+/** On a picture question: is this the pictured country's own name, or (with `slips`) a misspelling of it? */
+function namesPictured(p, guess, slips = false) {
+  const c = isPicturePrompt(p) ? pictureCountry(p) : null;
+  return !!c && isNameOf(c, guess, slips);
+}
+
+/** The right country, where one of its cities or neighbours is wanted. Iraq is no slip on Iran: only a name nothing goes by can be one. */
+const foundPictured = (p, guess, m) => isPicturePrompt(p)
+  && (m.status === 'near' || (m.status === 'wrong' && m.e === pictureCountry(p)) || (m.status === 'unknown' && namesPictured(p, guess, true)));
+
 function rejectGuess(p, guess, m) {
   const input = $('#guess');
   const feedback = $('#feedback');
-  if (m.status === 'near') {
-    // The right place: a nudge, not a miss.
-    feedback.textContent = t('Right place. Which state was here in {year}?', { year: eraYear(p.year) });
+  if (m.status === 'near' || foundPictured(p, guess, m)) {
+    // The right place, or the right country: a nudge, not a miss.
+    feedback.textContent = !isPicturePrompt(p) ? t('Right place. Which state was here in {year}?', { year: eraYear(p.year) })
+      : t(p.rule.where.borders ? 'Right country. Now name one that borders it.' : 'Right country. Now name a city in it.');
     feedback.className = 'feedback near';
     input.value = '';
     return;
