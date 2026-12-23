@@ -102,25 +102,39 @@ export function watermarkHtml(codes, pin = null) {
 /** A US state's centre on the world map. */
 export const statePoint = (code) => world?.states?.[code] || null;
 
-/** The world map, ready to zoom in on one country (see zoomLocator). */
-export function locatorHtml(a2) {
-  const hit = world?.countries[a2];
-  const b = world?.boxes[a2];
-  if (!hit || !b) return '';
-  const land = Object.entries(world.countries).filter(([c]) => c !== a2).map(([, d]) => d).join('');
-  const [cx, cy] = world.centers[a2] || [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-  // Zoom to a view about three times the country's size, at least a region's worth, 2:1.
-  const size = Math.max(b[2] - b[0], (b[3] - b[1]) * 2, 70) * 3;
-  const w = Math.min(world.w, size);
-  const h = w / 2;
-  const x = Math.min(Math.max(0, cx - w / 2), world.w - w);
-  const y = Math.min(Math.max(0, cy - h / 2), world.h - h);
-  const r = Math.max(b[2] - b[0], b[3] - b[1]) * 0.6 + 2;
-  return `<svg class="locator" viewBox="0 0 ${world.w} ${world.h}" data-zoom="${[x, y, w, h].map((v) => v.toFixed(1)).join(' ')}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <path class="loc-land" d="${land}"/>
+/**
+ * The world as plain land, with one place picked out and no borders that would
+ * name its neighbours: `hit` is its path, `box` its frame. It opens on the whole
+ * world, ready to glide in (see zoomLocator) on a view `ratio` times as wide as
+ * it is high, with at least a region's worth of coast around the place.
+ */
+export function placeSvg({ hit, box: b }, { ratio = 2, cls = '' } = {}) {
+  if (!world) return '';
+  const [bw, bh] = [b[2] - b[0], b[3] - b[1]];
+  const w = Math.min(world.w, Math.max(bw, bh * ratio, 62) * 3);
+  const h = w / ratio;
+  const clamp = (v, max) => (max < 0 ? max / 2 : Math.min(Math.max(0, v), max));
+  const [cx, cy] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const zoom = [clamp(cx - w / 2, world.w - w), clamp(cy - h / 2, world.h - h), w, h];
+  // A place too small to see at a glance has a ring around it.
+  const tiny = Math.max(bw, bh) < w * 0.07;
+  const r = tiny ? w * 0.055 : Math.max(bw, bh) * 0.6 + 2;
+  // And one that would be no more than a speck is a dot.
+  const speck = Math.max(bw, bh) < w * 0.014;
+  return `<svg class="locator ${cls}" viewBox="0 0 ${world.w} ${world.h}" data-zoom="${zoom.map((v) => v.toFixed(1)).join(' ')}" aria-hidden="true">
+    <path class="loc-coast" d="${land()}"/>
+    <path class="loc-land" d="${land()}"/>
     <path class="loc-hit" d="${hit}"/>
+    ${speck ? `<circle class="loc-hit" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(w * 0.013).toFixed(2)}"/>` : ''}
+    ${tiny ? `<circle class="loc-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"/>` : ''}
     <circle class="loc-ping" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"/>
   </svg>`;
+}
+
+/** Where a country is in the world. */
+export function locatorHtml(a2, options) {
+  const hit = world?.countries[a2];
+  return hit && world.boxes[a2] ? placeSvg({ hit, box: world.boxes[a2] }, options) : '';
 }
 
 /** Glide a locator map from the whole world to its country. */

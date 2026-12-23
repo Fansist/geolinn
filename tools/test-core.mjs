@@ -1957,6 +1957,43 @@ if (hasHistory && hasEvents) {
   }
 }
 
+// Every outline to name has a map beside it of where in the world that is: the
+// country picked out on plain land. All the land is one path, so no border shows.
+{
+  const { empireRounds } = await import('../js/empires.js');
+  const { loadWorld, worldData, locatorHtml } = await import('../js/where.js');
+  const { loadRound, pastLocatorHtml } = await import('../js/pastmaps.js');
+  const { project } = await import('../js/geo.js');
+  const online = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).split('/data/')[1].split('?')[0]) });
+  await loadWorld('/data/world.json');
+  const world = worldData();
+  // The highlight is in view, and near where it should be.
+  const placed = (svg, name, [x, y], slack) => {
+    assert.equal(svg.split('class="loc-land"').length - 1, 1, `${name}: borders on its map`);
+    assert.ok(/class="loc-hit" d="M/.test(svg) && !/NaN|undefined/.test(svg), `${name}: not on its map`);
+    const [vx, vy, vw, vh] = /data-zoom="([^"]+)"/.exec(svg)[1].split(' ').map(Number);
+    const [cx, cy] = /class="loc-ping" cx="([^"]+)" cy="([^"]+)"/.exec(svg).slice(1).map(Number);
+    assert.ok(cx > vx && cx < vx + vw && cy > vy && cy < vy + vh, `${name}: out of view`);
+    assert.ok(Math.hypot(cx - x, cy - y) <= slack, `${name}: ${Math.round(Math.hypot(cx - x, cy - y))} off`);
+  };
+  for (const ratio of [1.2, 2]) {
+    for (const a2 of read('outlines.json').codes) {
+      const b = world.boxes[a2];
+      placed(locatorHtml(a2, { ratio }), a2, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 0.1);
+    }
+  }
+  const outlines = empireRounds(read('empires.json').states).filter((p) => p.shape);
+  assert.ok(outlines.length > 250, `${outlines.length} past outlines`);
+  for (const p of outlines) {
+    await loadRound(p);
+    const svg = pastLocatorHtml(p, { ratio: 1.2 });
+    placed(svg, p.empire.n, project(...p.empire.c), Number(/class="loc-ping"[^>]* r="([^"]+)"/.exec(svg)[1]) + 1);
+  }
+  globalThis.fetch = online;
+  console.log(`place maps: ${read('outlines.json').codes.length} countries and ${outlines.length} past states`);
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);

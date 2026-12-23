@@ -5775,6 +5775,35 @@ dialog.dlg-all {
 
 /* ------------------------------------------------------- outline daily */
 
+/* The outline to name, and where in the world it is. */
+.pic-placed {
+  grid-template-columns: minmax(0, var(--wide, 1fr)) minmax(0, 1.4fr);
+  gap: 14px;
+  max-width: 560px;
+}
+
+.pic-placed .pic-shape {
+  width: 100%;
+  max-height: min(200px, 46vw);
+}
+
+.pic-place {
+  width: 100%;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.pic-place .locator {
+  aspect-ratio: 1.2;
+  margin-bottom: 4px;
+}
+
+.pic-placed:not(.pic-past) .loc-hit {
+  fill: var(--sea);
+  stroke: color-mix(in srgb, var(--sea) 60%, #000);
+}
+
 .outline-emblem {
   position: absolute;
   right: 16px;
@@ -5824,14 +5853,33 @@ dialog.dlg-all {
   aspect-ratio: 2 / 1;
   height: auto;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--sea) 16%, var(--paper));
+  --loc-land: color-mix(in srgb, var(--map-ink) 17%, var(--card));
+  background: color-mix(in srgb, var(--sea) 20%, var(--paper));
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
+/* All the land as one: a line along the coasts, and the countries' own edges
+   covered in the colour of the land, so no border shows. */
+.locator .loc-coast {
+  fill: none;
+  stroke: color-mix(in srgb, var(--map-ink) 45%, var(--card));
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .locator .loc-land {
-  fill: var(--paper);
-  stroke: color-mix(in srgb, var(--ink) 25%, transparent);
-  stroke-width: 0.4;
+  fill: var(--loc-land);
+  stroke: var(--loc-land);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.locator .loc-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
 
@@ -7328,12 +7376,9 @@ button.row:hover {
   stroke-linejoin: round;
 }
 
-.locator.past .loc-land {
-  stroke-width: 0.5;
-}
-
-.locator.past .loc-hit {
-  fill-opacity: 0.72;
+.pic-past .loc-hit {
+  fill: var(--t5);
+  stroke: color-mix(in srgb, var(--t5) 60%, #000);
 }
 
 .empire-reveal[data-tier='found'] .locator .loc-hit {

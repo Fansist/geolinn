@@ -4,7 +4,7 @@
 import { fileUrl } from './files.js';
 import { roundFile } from './empires.js';
 import { project, WIDTH, HEIGHT } from './geo.js';
-import { shapeSvg, worldData } from './where.js';
+import { shapeSvg, placeSvg, worldData } from './where.js';
 import { t } from './i18n.js';
 
 const loading = new Map();
@@ -92,18 +92,10 @@ function onWorld([, , d, lon0, lat0, unit, x0, y0]) {
   return { path, box };
 }
 
-/** Where a state was, on today's map: ready to zoom in (see zoomLocator in where.js). */
-export function pastLocatorHtml(p) {
+/** Where in the world a state was. */
+export function pastLocatorHtml(p, options = {}) {
   const s = shapeOf(p);
-  const world = worldData();
-  if (!s || !world) return '';
-  const { path, box: b } = onWorld(s);
-  const w = Math.min(WIDTH, Math.max(b[2] - b[0], (b[3] - b[1]) * 2, 24) * 1.9);
-  const h = w / 2;
-  const x = Math.min(Math.max(0, (b[0] + b[2]) / 2 - w / 2), WIDTH - w);
-  const y = Math.min(Math.max(0, (b[1] + b[3]) / 2 - h / 2), HEIGHT - h);
-  return `<svg class="locator past" viewBox="0 0 ${WIDTH} ${HEIGHT}" data-zoom="${[x, y, w, h].map((v) => v.toFixed(1)).join(' ')}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    ${Object.values(world.countries).map((c) => `<path class="loc-land" d="${c}"/>`).join('')}
-    <path class="loc-hit" d="${path}"/>
-  </svg>`;
+  if (!s || !worldData()) return '';
+  const { path, box } = onWorld(s);
+  return placeSvg({ hit: path, box }, { ...options, cls: 'past' });
 }

@@ -91,12 +91,30 @@ function themeEmblem(list) {
   return cat ? catIcon(cat).replace('<svg ', '<svg class="theme-emblem" ') : '';
 }
 
+// The place map beside an outline is this many times as wide as high (.pic-place in the styles).
+const PLACE_RATIO = 1.2;
+
+/** An outline to name, and beside it where in the world that is. A wide shape gets more of the width. */
+function placedHtml(shape, place, box, caption, cls = '') {
+  if (!place || !box) return `<figure class="pic pic-outline${cls}">${shape}</figure>`;
+  const wide = Math.min(1.5, Math.max(1, (0.85 * (box[2] - box[0])) / (box[3] - box[1])));
+  return `<figure class="pic pic-outline pic-placed${cls}" style="--wide: ${wide.toFixed(2)}fr">${shape}<div class="pic-place">${place}<small>${esc(t(caption))}</small></div></figure>`;
+}
+
+/** Once it is named, the outline stands alone again: the answer has a bigger map. */
+function dropPlace() {
+  $('.pic-place')?.remove();
+  $('.pic-placed')?.classList.remove('pic-placed');
+}
+
 /** A picture question's flag or outline, which stands in for the country's name. */
 function pictureHtml(p, small = false) {
   const flag = p?.show?.flag;
   const outline = p?.show?.outline;
   if (flag) return `<figure class="pic pic-flag${small ? ' small' : ''}"><img src="${fileUrl(`img/flags/${flag.toLowerCase()}.svg`)}" alt="${esc(t('A country’s flag'))}" width="120" height="90" decoding="async"></figure>`;
+  if (outline && !small && isSpeed(p)) return placedHtml(outlineHtml(outline), locatorHtml(outline, { ratio: PLACE_RATIO }), outlineShape(outline)?.box, 'Where it is');
   if (outline) return `<figure class="pic pic-outline${small ? ' small' : ''}">${outlineHtml(outline, small)}</figure>`;
+  if (p?.shape && !small && past) return placedHtml(past.pastOutlineHtml(p), past.pastLocatorHtml(p, { ratio: PLACE_RATIO }), past.pastShape(p)?.box, 'Where it was', ' pic-past');
   if (p?.shape) return `<figure class="pic pic-outline pic-past${small ? ' small' : ''}">${past?.pastOutlineHtml(p, small) || ''}</figure>`;
   if (p?.find && small) return `<figure class="pic small pic-find">${FIND_SVG}</figure>`;
   return '';
@@ -2123,6 +2141,8 @@ function renderPlay(keepScroll = false) {
       if (card && byId.get(game?.ids?.[game.idx]) === p && !card.querySelector('.card-mark')) card.insertAdjacentHTML('afterbegin', markFor(p));
     }, () => {});
   }
+  const place = $('.pic-place .locator');
+  if (place) setTimeout(() => zoomLocator(place, 1500), 900);
   // Start at the top (after an answer, next() scrolls up smoothly instead).
   if (!keepScroll) window.scrollTo({ top: 0 });
   if (byMap) {
@@ -3069,7 +3089,7 @@ function renderEmpireReveal(result, p) {
         <div class="tm-host" id="tm-host"></div>
         <div class="tm-bar"><p class="tm-picked" id="tm-picked" aria-live="polite">${esc(t('Tap any state to see its name'))}</p></div>
       </div>`
-    : `<figure class="outline-locator">${past.pastLocatorHtml(p)}<figcaption>${esc(t('Where it was, on today’s map'))}</figcaption></figure>`}
+    : `<figure class="outline-locator">${past.pastLocatorHtml(p)}<figcaption>${esc(t('Where it was'))}</figcaption></figure>`}
       <p class="fact" id="fact" hidden></p>
     </div>`;
   if (p.find) {
@@ -3091,7 +3111,10 @@ function renderEmpireReveal(result, p) {
       tapCtl.light(p.find.shapes, 'hit');
       tapCtl.name(main, name, { on: true, cls: 'hit' });
     }, 200);
-  } else setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
+  } else {
+    dropPlace();
+    setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
+  }
   showEmpireFact(p);
   finishSpeedReveal(result, total);
 }
@@ -3131,6 +3154,7 @@ function renderOutlineReveal(result, p) {
       </div>
       ${c ? `<figure class="outline-locator">${locatorHtml(c.a2)}<figcaption>${esc(t('Where it is'))}</figcaption></figure>` : ''}
     </div>`;
+  dropPlace();
   setTimeout(() => zoomLocator($('.outline-locator .locator')), 250);
   finishSpeedReveal(result, total);
 }
