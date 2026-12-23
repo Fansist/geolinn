@@ -176,13 +176,18 @@ export function yearsOf(e) {
   return null;
 }
 
+/** 1066, 490 BC, or "~450" for a date known only to its century (450.5 in the data). */
 export function fmtYear(y) {
-  return y < 0 ? t('{year} BC', { year: -y }) : String(y);
+  const year = `${y % 1 ? '~' : ''}${Math.trunc(Math.abs(y))}`;
+  return y < 0 ? t('{year} BC', { year }) : year;
 }
 
+/** "490 BC–479 BC", "1922–1991", and "27 BC–AD 395" for one that crosses over. */
+export const fmtRange = (a, b) => `${fmtYear(a)}–${a < 0 && b > 0 ? t('AD {year}', { year: fmtYear(b) }) : fmtYear(b)}`;
+
 function fmtSpan(e, [a, b]) {
-  if (e.kind === 'person') return e.died == null ? t('born {year}', { year: fmtYear(a) }) : `${fmtYear(a)}–${fmtYear(b)}`;
-  return a === b ? fmtYear(a) : `${fmtYear(a)}–${fmtYear(b)}`;
+  if (e.kind === 'person' && e.died == null) return t('born {year}', { year: fmtYear(a) });
+  return a === b ? fmtYear(a) : fmtRange(a, b);
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

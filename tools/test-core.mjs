@@ -746,13 +746,13 @@ if (hasEvents) {
 }
 
 // Dates of past states: Wikidata's, with Cliopatria's where Wikidata has none
-// (the Roman Empire's start) or has lost a BC; never an end before a start.
+// (the Khmer Empire) and a lost BC put back; never an end before a start.
 if (hasHistory) {
   const states = new Map();
   for (const r of read('history.json').states.rows) if (!states.has(r[0])) states.set(r[0], r);
   const years = (name) => states.get(name) && `${states.get(name)[3]}..${states.get(name)[4]}`;
-  for (const [name, want] of [['Roman Empire', '-31..395'], ['Kingdom of Prussia', '1701..1918'], ['Czechoslovakia', '1918..1992'],
-    ['Kingdom of Scotland', '843..1707'], ['Hittites', null], ['Hatti', '-1649..-1177'], ['Twenty-second Dynasty of Egypt', '-944..-701']]) {
+  for (const [name, want] of [['Roman Empire', '-27..395'], ['Kingdom of Prussia', '1701..1918'], ['Czechoslovakia', '1918..1992'],
+    ['Kingdom of Scotland', '843..1707'], ['Hittites', null], ['Hatti', '-1650..-1178'], ['Twenty-second Dynasty of Egypt', '-945..-715']]) {
     if (want && years(name) !== want) { failures++; console.log(`FAIL ${name}: ${years(name)}, want ${want}`); }
   }
   const backwards = [...states.values()].filter((r) => r[3] != null && r[4] != null && r[4] < r[3]);
@@ -1038,6 +1038,45 @@ if (hasHistory && hasEvents) {
   });
   assert(!bad.length, `nothing hides t(): ${bad.join('; ')}`);
   console.log(`translate function: not hidden in any of ${files.length} scripts`);
+}
+
+// Dates. Wikidata's query service counts BC years with a year 0, so for a while
+// every BC date in the game was a year late (Marathon in 489 BC).
+{
+  console.log('dates');
+  const all = (kind) => atlas.byKind.get(kind);
+  const from = (e) => e.start ?? e.born ?? null;
+  const to = (e) => e.end ?? e.died ?? null;
+  const dated = (kind, name, start, end) => assert.ok(all(kind).some((e) => e.name === name && from(e) === start && (end === undefined || to(e) === end)),
+    `${name}: ${start}${end === undefined ? '' : `..${end}`}, not ${all(kind).filter((e) => e.name === name).map((e) => `${from(e)}..${to(e)}`).join(' or ') || 'missing'}`);
+  for (const [name, y] of [['Marathon', -490], ['Thermopylae', -480], ['Salamis', -480], ['Plataea', -479], ['Issus', -333], ['Gaugamela', -331],
+    ['Cannae', -216], ['Zama', -202], ['Alesia', -52], ['Actium', -31], ['Hastings', 1066]]) dated('battle', `Battle of ${name}`, y);
+  dated('war', 'First Punic War', -264, -241);
+  dated('war', 'Second Punic War', -218, -201);
+  dated('war', 'Peloponnesian War', -431, -404);
+  dated('event', 'Assassination of Julius Caesar', -44);
+  dated('event', 'Treaty of Versailles', 1919);
+  dated('person', 'Augustus', -63, 14);
+  dated('person', 'Cleopatra', -69, -30);
+  dated('person', 'Alexander the Great', -356, -323);
+  dated('person', 'Cicero', -106, -43);
+  dated('person', 'Vasco da Gama', 1460, 1524); // 24 December in the calendar of the time
+  dated('pastcountry', 'Roman Empire', -27, 395);
+  dated('pastcountry', 'Roman Republic', -509, -27);
+  dated('pastcountry', 'Achaemenid Empire', -550, -330);
+  dated('pastcountry', 'Qin dynasty', -221, -206);
+  dated('pastcountry', 'Byzantine Empire', 395, 1453);
+  for (const kind of ['person', 'pastcountry', 'battle', 'war', 'event']) {
+    const odd = all(kind).filter((e) => from(e) === 0 || to(e) === 0 || (from(e) != null && to(e) != null && to(e) < from(e)));
+    assert.deepEqual(odd.map((e) => e.name), [], `no ${kind} in a year 0, or ending before it began`);
+  }
+  // Lost empires and On this day copy these years.
+  const { states } = JSON.parse(fs.readFileSync(path.join(root, 'data', 'empires.json'), 'utf8'));
+  for (const s of states) dated('pastcountry', s.n, s.s[0], s.s[1]);
+  const { days } = JSON.parse(fs.readFileSync(path.join(root, 'data', 'onthisday.json'), 'utf8'));
+  const years = new Map();
+  for (const kind of ['battle', 'war', 'event']) for (const e of all(kind)) years.set(e.name, [...(years.get(e.name) || []), e.start, e.end]);
+  for (const [day, list] of Object.entries(days)) for (const [name, year] of list) assert.ok(years.get(name)?.includes(year), `On this day ${day}: ${name} in ${year}, not ${years.get(name)}`);
 }
 
 // Data fixes from the accuracy audit.

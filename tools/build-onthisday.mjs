@@ -113,7 +113,7 @@ for (const r of dates) {
   if (!mt) continue;
   let [y, m, d] = [Number(mt[1]), Number(mt[2]), Number(mt[3])];
   if (r.cal === JULIAN) [y, m, d] = gregorianToJulian(y, m, d);
-  if (y < 1 && y > -1) continue;
+  if (y < 1) y -= 1; // the query service has a year 0: its -43 is 44 BC
   const began = /P580$/.test(r.prop);
   const had = best.get(r.s);
   // A point in time beats a start; the earliest of several dates wins.

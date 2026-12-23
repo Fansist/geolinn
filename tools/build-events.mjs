@@ -12,7 +12,7 @@ import { foldEvents } from './fold-countries.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
-import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
+import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen } from './wiki-helpers.mjs';
 import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS } from './event-lists.mjs';
 import { EXTRA_EVENTS } from './history-extras.mjs';
 import { loadCountryAt } from './country-at.mjs';
@@ -25,6 +25,7 @@ if (!rawDir) {
   console.error('usage: node tools/build-events.mjs --raw <folder>');
   process.exit(1);
 }
+useRoughDates(rawDir);
 const readRaw = (prefix) => fs.readdirSync(rawDir).filter((f) => f.startsWith(prefix) && f.endsWith('.json')).sort()
   .flatMap((f) => JSON.parse(fs.readFileSync(path.join(rawDir, f), 'utf8')));
 const countries = JSON.parse(fs.readFileSync(path.join(dataDir, 'countries.json'), 'utf8'));
@@ -224,8 +225,8 @@ for (const r of readRaw('events-details-')) {
   }
   // Undated, but named with its year: "Fall of Mocha (2026)".
   const namedYear = /\((\d{4})\)$/.exec(name);
-  let start = extra?.start ?? yearOf(r.start) ?? yearOf(r.time) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : null);
-  const end = extra?.end ?? (extra?.start != null ? null : yearOf(r.end));
+  let start = extra?.start ?? yearOf(r.start, r.s) ?? yearOf(r.time, r.s) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : null);
+  const end = extra?.end ?? (extra?.start != null ? null : yearOf(r.end, r.s));
   if (start != null && end != null && end < start) start = end;
   // A wrecked ship's own dates run from its launch to its loss: the loss is the event.
   if (groups.has('shipwreck') && end != null) start = end;
@@ -317,7 +318,7 @@ for (const r of readRaw('events-details-')) {
     .filter((a) => okAlias(a, name) && a.length >= 4 && /[A-Z0-9]/.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
   const when = span(start, end && end !== start ? end : null).replace(/–$/, '');
   let desc = r.desc ? shortDesc(r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
-  if (when && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${when})`;
+  if (when && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${when})`;
   const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc];
   row.q = r.s;
   rows.push(row);

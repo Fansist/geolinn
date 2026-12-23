@@ -8,9 +8,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES } from './history-extras.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
+import { span } from './wiki-helpers.mjs';
 
 // Each row's Wikidata item, kept through the corrections (not written to the data).
 const QID = Symbol('qid');
+
+const years = (r) => ('born' in r ? span(r.born, r.died) : span(r.start, r.end)).replace(/–$/, 'died' in r ? '–' : '');
 
 function corrected(data, corrections, qualifier, transform = (record) => record) {
   const records = data.rows.map((row) => Object.assign(Object.fromEntries(data.cols.map((col, i) => [col, row[i]])), { [QID]: row.q }));
@@ -20,6 +23,7 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
     .map((r) => {
       const fix = corrections[r.name + '@' + qualifier(r)] || corrections[r.name] || {};
       const { dropTags, dropAliases, tags, aliases, merge, ...fields } = fix;
+      const before = years(r);
       if (dropTags || tags) {
         const remove = new Set((dropTags || '').split(' '));
         r.tags = [...new Set([...(r.tags || '').split(' '), ...(tags || '').split(' ')])]
@@ -30,7 +34,10 @@ function corrected(data, corrections, qualifier, transform = (record) => record)
         r.aliases = [...new Set([...(aliases || []), ...(r.aliases || '').split('|'), ...(fields.name ? [r.name] : [])])]
           .filter((alias) => alias && alias !== fields.name && !remove.has(alias)).join('|');
       }
-      return transform(Object.assign(r, fields));
+      Object.assign(r, fields);
+      // A corrected date also goes into the years the description ends with.
+      if (!fields.desc && r.desc && before !== years(r)) r.desc = r.desc.replace(`(${before})`, `(${years(r)})`);
+      return transform(r);
     })
     .map((record) => {
       const row = data.cols.map((col) => record[col]);

@@ -12,7 +12,7 @@ import { FOLD, foldHistory } from './fold-countries.mjs';
 import path from 'node:path';
 import { key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
-import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint } from './wiki-helpers.mjs';
+import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen, centuryOf } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES } from './history-extras.mjs';
 import { rowsOf } from '../js/columns.js';
@@ -25,6 +25,7 @@ if (!rawDir) {
   console.error('usage: node tools/build-history.mjs --raw <folder>');
   process.exit(1);
 }
+useRoughDates(rawDir);
 const readRaw = (prefix) => fs.readdirSync(rawDir).filter((f) => f.startsWith(prefix) && f.endsWith('.json')).sort()
   .flatMap((f) => JSON.parse(fs.readFileSync(path.join(rawDir, f), 'utf8')));
 const readData = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
@@ -159,8 +160,10 @@ for (const r of readRaw('people-details-')) {
   const name = tidy(r.label);
   if (!isLatin(name) || name.length > 48 || /^Q\d+$/.test(name)) continue;
   const wikiDesc = tidy(r.desc);
-  const born = yearOf(r.born);
-  const died = yearOf(r.died);
+  let born = yearOf(r.born, r.p);
+  const died = yearOf(r.died, r.p);
+  // "Born in the 3rd century" says nothing about a pope who died in 257.
+  if (born != null && died != null && (born > died || (born % 1 && died - born < 30 && died !== born))) born = null;
   const handPicked = curated.get(r.p) || new Set();
   const tags = [...roles.get(r.p)].sort()
     .filter((t) => handPicked.has(t) || !OCCUPATION_TEXT[t] || !wikiDesc || OCCUPATION_TEXT[t].test(wikiDesc) || ROLE_ANYWAY[name]?.includes(t))
@@ -171,9 +174,10 @@ for (const r of readRaw('people-details-')) {
     // A trailing "-" marks a minor role: the person held it but isn't known for it.
     .map((t) => (!handPicked.has(t) && ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t)) || ROLE_MINOR[name]?.includes(t)) ? `${t}-` : t));
   if (!tags.length) continue;
-  const years = span(born, died);
+  const [bornIn, diedIn] = [centuryOf(r.born, r.p), centuryOf(r.died, r.p)];
+  const years = bornIn && bornIn === diedIn ? bornIn : born != null && born === died && born % 1 === 0 ? `c. ${span(born, died)}` : span(born, died);
   let desc = r.desc ? shortDesc(r.desc) : ROLE_TEXT[tags[0].replace(/-$/, '')] || 'historical figure';
-  if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
+  if (years && !saysWhen(desc) && !(years === bornIn && /century/.test(desc)) && desc.length < 60) desc = `${desc} (${years})`;
   const fame = fameOf(r.sl);
   // Keep names people would type: no initials ("J. Barry", "CH Dörrien"), library
   // abbreviations ("Doerr.") or spellings that only differ by accents or case.
@@ -215,11 +219,12 @@ const CITYLIKE = /\b(city|commune|town|capital|municipality|region|province|dist
 // Prussia in 1863), which isn't when it ceased to exist.
 const clioFile = path.join(rawDir, 'cliopatria.json');
 const clio = fs.existsSync(clioFile) ? new Map(JSON.parse(fs.readFileSync(clioFile, 'utf8')).polities.map((p) => [p.q, p])) : new Map();
-const clioEnd = (c) => (c && c.to < 2024 ? c.to : null);
-// Wikidata's year, unless it has lost its BC (an Egyptian dynasty "ending" in
-// AD 715 that Cliopatria ends in 701 BC): then Cliopatria's.
+// Its last map year; for a round BC period (1500–1101 BC) that is the year before the end.
+const clioEnd = (c) => (c && c.to < 2024 ? c.to + (c.to < 0 && (c.to + 1) % 50 === 0 ? 1 : 0) : null);
+// Wikidata's year, with its BC put back where it was left out: an Egyptian
+// dynasty "ending" in 715 that Cliopatria ends in 701 BC.
 const lostBC = (wd, cl) => Math.sign(wd) !== Math.sign(cl) && Math.abs(wd) > 100 && Math.abs(wd + cl) < Math.abs(wd) / 10 + 30;
-const wdOrClio = (wd, cl) => (wd == null ? cl ?? null : cl != null && lostBC(wd, cl) ? cl : wd);
+const wdOrClio = (wd, cl) => (wd == null ? cl ?? null : cl != null && lostBC(wd, cl) ? -wd : wd);
 let clioDated = 0;
 const states = [];
 const seenStates = new Set();
@@ -249,12 +254,13 @@ for (const r of readRaw('states-details-')) {
   if (!conts.length) conts = contsOfPoint(at);
   if (!conts.length) conts = contsOfCountries(clioCcs);
   if (STATE_CONTINENTS[name]) conts = uniq([...conts, ...STATE_CONTINENTS[name].split(' ')]);
-  const start = wdOrClio(yearOf(r.start), c?.from);
-  const end = wdOrClio(yearOf(r.end), clioEnd(c));
-  if (c && (yearOf(r.start) == null || yearOf(r.end) == null)) clioDated++;
+  let start = wdOrClio(yearOf(r.start, r.s), c?.from);
+  const end = wdOrClio(yearOf(r.end, r.s), clioEnd(c));
+  if (start % 1 && end != null && start > end) start = null; // "3rd century BC", ended 261 BC
+  if (c && (yearOf(r.start, r.s) == null || yearOf(r.end, r.s) == null)) clioDated++;
   const years = span(start, end);
   let desc = r.desc ? shortDesc(r.desc) : 'former country';
-  if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
+  if (years && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${years})`;
   const tags = [];
   if (String(r.types || '').split(' ').some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
   const aliases = uniq([...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)]
@@ -323,11 +329,12 @@ for (const r of readRaw('clio-details-')) {
   let conts = uniq([...String(r.conts || '').split(' ').flatMap((q) => CONTINENT_QS[q] || []), ...contsOfCountries(ccs)]);
   if (!conts.length) conts = contsOfPoint({ lat: c.lat, lon: c.lon });
   if (STATE_CONTINENTS[name]) conts = uniq([...conts, ...STATE_CONTINENTS[name].split(' ')]);
-  const start = wdOrClio(yearOf(r.start), c.from);
-  const end = wdOrClio(yearOf(r.end), c.to);
+  let start = wdOrClio(yearOf(r.start, r.s), c.from);
+  const end = wdOrClio(yearOf(r.end, r.s), clioEnd(c));
+  if (start % 1 && end != null && start > end) start = null;
   const years = span(start, end);
   let desc = extra?.desc || (r.desc ? shortDesc(r.desc) : 'former state');
-  if (years && !/\d{3}/.test(desc) && desc.length < 60) desc = `${desc} (${years})`;
+  if (years && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${years})`;
   const tags = [];
   if (types.some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
   // "Minoan civilization" is also typed "Minoans" and "Minoan".

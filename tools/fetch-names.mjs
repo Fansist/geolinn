@@ -23,6 +23,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { key } from '../js/text.js';
 import { rowsOf, threeDigits } from '../js/columns.js';
+import { yearOf, useRoughDates } from './wiki-helpers.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -221,18 +222,14 @@ for (const c of data('countries')) {
       const d = readJSON(path.join(rawDir, f));
       return Array.isArray(d) ? d : [];
     });
-  const year = (v) => {
-    const m = /^(-?)(\d+)/.exec(String(v || ''));
-    return m ? (m[1] ? -1 : 1) * Number(m[2]) : null;
-  };
-  const index = (records, idOf, yearOf) => {
+  const index = (records, idOf, when) => {
     const m = new Map();
     for (const r of records) {
       const q = idOf(r);
       if (!QID.test(q || '') || !r.label) continue;
       const k = key(r.label);
       if (!m.has(k)) m.set(k, []);
-      if (!m.get(k).some((x) => x.q === q)) m.get(k).push({ q, y: yearOf(r) });
+      if (!m.get(k).some((x) => x.q === q)) m.get(k).push({ q, y: when(r) });
     }
     return m;
   };
@@ -242,14 +239,15 @@ for (const c of data('countries')) {
     const same = list.filter((x) => y != null && x.y === y);
     return same.length === 1 ? same[0].q : null;
   };
+  useRoughDates(rawDir);
   const history = data('history');
-  const people = index(raw('people-details-'), (r) => r.p, (r) => year(r.born));
+  const people = index(raw('people-details-'), (r) => r.p, (r) => yearOf(r.born, r.p));
   for (const r of raw('people-extra-')) if (r.title && QID.test(r.s || '')) people.set(key(r.title), [{ q: r.s, y: null }]);
   history.people.rows.forEach((r, i) => {
     const q = pick(people, r[0], r[3]);
     if (q) ids.people[i] = q;
   });
-  const states = index([...raw('states-details-'), ...raw('clio-details-')], (r) => r.s, (r) => year(r.start));
+  const states = index([...raw('states-details-'), ...raw('clio-details-')], (r) => r.s, (r) => yearOf(r.start, r.s));
   for (const r of raw('states-extra-')) if (r.title && QID.test(r.s || '')) states.set(key(r.title), [{ q: r.s, y: null }]);
   history.states.rows.forEach((r, i) => {
     const q = pick(states, r[0], r[3]);

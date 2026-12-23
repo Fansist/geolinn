@@ -259,8 +259,9 @@ node --max-old-space-size=4096 tools/build-gazetteer.mjs --gnc path/to/geonamesc
 node --max-old-space-size=6000 tools/cliopatria.mjs --in path/to/cliopatria.geojson \
   --ne path/to/natural-earth-folder/ne_10m_admin_0_countries.geojson --out path/to/raw-history/cliopatria.json
 node tools/fetch-history.mjs --out path/to/raw-history   # Wikidata, about 30 minutes; rerun to resume
-node tools/build-history.mjs --raw path/to/raw-history
 node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 minutes; rerun to resume
+node tools/fetch-rough-dates.mjs --out path/to/raw-history   # which dates are only a century or a decade
+node tools/build-history.mjs --raw path/to/raw-history
 node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder
 python3 tools/build-empires.py --geo path/to/cliopatria.geojson   # needs shapely 2.1; then node tools/build-empire-names.mjs
@@ -269,6 +270,8 @@ node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-histo
 node --max-old-space-size=8000 tools/build-pictures.mjs --raw path/to/raw-history     # asks Wikidata and Commons for images and licences
 node tools/test-core.mjs
 ```
+
+Years in the data are negative for BC and there is no year 0. Wikidata's query service does have one, so its BC years are moved by one (`yearOf` in `tools/wiki-helpers.mjs`), except for dates known only to a century or a decade, which `fetch-rough-dates.mjs` lists. A date known only to its century is stored as the middle of it plus a half (450.5) and shown as "~450". Well-known dates that Wikidata or Cliopatria has wrong or vague are set in `tools/history-extras.mjs`; `test-core.mjs` pins the most famous ones.
 
 To review the history prompts, run `node --max-old-space-size=4096 tools/audit.mjs history`. For the December 2026 audit, corrections were applied to the checked-in atlas snapshot so that unrelated changes from Wikidata did not affect released expeditions. The full history and event builders apply the same corrections. A second check by hand, also in December 2026, read every prompt's answers against UNESCO's list, constitutions and each battle's location; its fixes are in the same audit tables and `tools/build-data.mjs`. Prompts no daily has used yet can be retired (`RETIRE`) or kept from an arguable treasure (`NOT_GEM`) in `tools/build-prompts.mjs`. A prompt's `boost` raises answers players reach for more than their fame says (Norway as a Winter Olympics host); it only tunes the rarity estimate, so it may change on any prompt no daily has used.
 

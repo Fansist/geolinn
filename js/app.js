@@ -610,7 +610,9 @@ function groupsWith(groups, r) {
 /** The kinds of answer a prompt takes, for shownName. */
 const kindsOf = (p) => p?.rule?.kinds || null;
 
-const localYear = (y) => (y < 0 ? t('{year} BC', { year: -y }) : String(y));
+// A date known only to its century is the middle of it, with a half: 450.5 shows as "~450".
+const plainYear = (y) => `${y % 1 ? '~' : ''}${Math.trunc(Math.abs(y))}`;
+const localYear = (y) => (y < 0 ? t('{year} BC', { year: plainYear(y) }) : plainYear(y));
 
 /** What an answer is, in the player's language: "город · Франция", "композитор · 1770–1827". */
 function describeShown(e, sep = ' · ') {
@@ -621,7 +623,7 @@ function describeShown(e, sep = ' · ') {
   };
   const country = (cc) => shown(atlas.countryBy2.get(cc)) || cc;
   const places = (ccs = []) => (ccs.length ? ccs.slice(0, 3).map(country).join(', ') + (ccs.length > 3 ? '…' : '') : '');
-  const years = (a, b) => [a, b].filter((y) => y != null).map(localYear).join('–');
+  const years = (a, b) => (a < 0 && b > 0 ? `${localYear(a)}–${t('AD {year}', { year: plainYear(b) })}` : [a, b].filter((y) => y != null).map(localYear).join('–'));
   let what = word(`kind:${e.kind}`) || e.kind;
   let where = '';
   let when = '';
@@ -633,7 +635,7 @@ function describeShown(e, sep = ' · ') {
   } else if (e.kind === 'person') {
     const tag = (e.tags || []).map((x) => x.replace(/-$/, '')).find((x) => word(`role:${x}`));
     if (tag) what = word(`role:${tag}`);
-    when = years(e.born, e.died);
+    when = years(e.born, e.died === e.born ? null : e.died);
   } else if (e.kind === 'site') {
     what = word(e.tags?.includes('ancient') ? 'kind:ancient' : e.tags?.includes('whs') ? 'kind:whs' : 'kind:site') || what;
     where = places(e.ccs);
@@ -686,7 +688,7 @@ function loadEmpireNames() {
 }
 const stateName = (name) => cap(empireNames?.[name]) || shownName(name, ['pastcountry', 'country']);
 /** A year of the past, unmistakable: 323 BC, AD 117, 1279. */
-const eraYear = (y) => (y < 0 ? t('{year} BC', { year: -y }) : y < 500 ? t('AD {year}', { year: y }) : String(y));
+const eraYear = (y) => (y >= 0 && y < 500 ? t('AD {year}', { year: plainYear(y) }) : localYear(y));
 
 async function loadData() {
   const empiresFile = fetch(fileUrl('data/empires.json'))
@@ -1268,7 +1270,6 @@ function otdPick(file, date = new Date()) {
   return { name, year, began: !!began, prompt, date: date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) };
 }
 
-const yearText = (y) => (y < 0 ? t('{year} BC', { year: -y }) : String(y));
 
 const SCROLL_SVG = `
   <svg class="otd-art" viewBox="0 0 48 48" aria-hidden="true">
@@ -1294,7 +1295,7 @@ async function fillOnThisDay() {
   const name = eventName(pick.name);
   const p = byId.get(pick.prompt);
   const done = store.otd?.[dayNumber()];
-  const event = `<b>${yearText(pick.year)}</b> · ${pick.began ? esc(t('{event} began', { event: name })) : esc(name)}`;
+  const event = `<b>${localYear(pick.year)}</b> · ${pick.began ? esc(t('{event} began', { event: name })) : esc(name)}`;
   slot.outerHTML = rowHtml({
     action: done ? '' : 'otd',
     art: SCROLL_SVG,
@@ -2080,7 +2081,7 @@ function renderPlay(keepScroll = false) {
       ${otd ? `
       <aside class="coach otd-note enter" aria-label="On this day">
         <span class="coach-step">On this day · ${esc(otd.date)}</span>
-        <p>${otd.began ? 'Began on this day' : 'On this day'} in ${yearText(otd.year)}: <b>${esc(otd.name)}</b>. Here's a bonus question about it. It doesn't count towards your score or streak.</p>
+        <p>${otd.began ? 'Began on this day' : 'On this day'} in ${localYear(otd.year)}: <b>${esc(otd.name)}</b>. Here's a bonus question about it. It doesn't count towards your score or streak.</p>
       </aside>` : ''}
       <article class="card prompt-card enter">
         ${markFor(p)}

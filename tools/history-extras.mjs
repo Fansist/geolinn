@@ -384,6 +384,10 @@ export const HISTORY_AUDIT = {
   people: {
     'Lázaro Cárdenas segundo': { name: 'Lázaro Cárdenas', dropAliases: ['segundo'] },
     'Julius Caesar': { dropTags: 'roman', born: -100, died: -44, desc: 'Roman general and dictator (100 BC–44 BC)' },
+    // Dates as the history books give them, where Wikidata has only a century or picks an odd one.
+    'The Buddha': { born: -563, died: -483 }, Pythagoras: { born: -570, died: -495 }, Archimedes: { died: -212 }, Epicurus: { born: -341 },
+    Enheduanna: { born: -2285, died: -2250 }, 'Diogenes of Sinope': { born: -412 }, Lucretius: { born: -99 }, Phidias: { born: -480 },
+    'Hernando de Soto': { born: 1497 }, Galen: { died: 216 },
     Desiderius: { dropTags: 'roman' },
     // December 2026 fact check: misspelled names, and descriptions that put
     // someone under a country they are not usually given.
@@ -431,6 +435,14 @@ export const HISTORY_AUDIT = {
     'Russian Soviet Federative Socialist Republic': { ccs: 'RU' },
     'Georgian SSR': { ccs: 'GE' },
     'Ancient Egypt': { ccs: 'EG' }, Sparta: { ccs: 'GR' }, Bithynia: { ccs: 'TR' }, 'Dutch Empire': { ccs: 'NL', conts: 'EU' },
+    // Dates as the history books give them: Cliopatria's are only the years on its
+    // maps, and Wikidata's sometimes mix two chronologies.
+    'Roman Empire': { start: -27 }, Sumer: { start: -5500, end: -1800 }, Babylonia: { start: -1895 }, 'Akkadian Empire': { start: -2334, end: -2154 }, 'Indus Valley Civilization': { start: -3300, end: -1300 },
+    'Mycenaean Greece': { start: -1600, end: -1100 }, 'Minoan civilization': { start: -3100, end: -1100 }, Hyksos: { start: -1650, end: -1550 },
+    'Olmec civilization': { start: -1500, end: -400 }, 'Old Kingdom of Egypt': { start: -2686, end: -2181 }, 'New Kingdom of Egypt': { start: -1550, end: -1069 },
+    'Kingdom of Kush': { start: -1070 }, 'Kingdom of Aksum': { start: 100 }, Gandhara: { end: 535 }, 'Maya civilization': { end: 1697 },
+    'Hunnic Empire': { start: 370, end: 469 }, Goths: { start: 238, end: 711 }, Silla: { end: 935 }, 'Visigothic Kingdom': { start: 418, end: 721 },
+    'Ghana Empire': { start: 300, end: 1240 }, 'Kingdom of the Two Sicilies': { start: 1816 }, 'Sikh Empire': { start: 1799 },
     Ugarit: { ccs: 'SY' }, 'Meroë': { ccs: 'SD', conts: 'AF', start: -590, end: 350 }, Chaldea: { ccs: 'IQ' },
     Lagash: { ccs: 'IQ' }, Circassia: { ccs: 'RU' }, 'Kingdom of Holland': { ccs: 'NL' }, Ebla: { ccs: 'SY' },
     'German Reich': { ccs: 'DE' }, Ifriqiya: { ccs: 'TN' }, 'Third Dynasty of Ur': { ccs: 'IQ', conts: 'AS' },
@@ -461,7 +473,7 @@ export const HISTORY_AUDIT = {
     'Siberian Khanate': { conts: 'AS' }, 'Beylik of Dulkadir': { conts: 'AS' }, 'Beylik of Adana': { conts: 'AS' }, 'Jaxa': { conts: 'AS' },
     'Skewbald Horde': { conts: 'AS' }, 'Persian Empire': { conts: 'AS' }, 'Qajar Iran': { conts: 'AS' },
     'Republic of Yucatán': { conts: 'NA' }, 'Kingdom of Haiti': { conts: 'NA' }, 'Estado Libre del Istmo': { conts: 'NA' },
-    Vikings: { conts: 'EU NA' },
+    Vikings: { conts: 'EU NA', end: 1066 },
     'Duchy of Prussia': { ccs: 'PL RU', conts: 'EU' },
     Goguryeo: { ccs: 'CN KP KR', conts: 'AS' },
     'South Vietnam': { ccs: 'VN', conts: 'AS' },
@@ -470,7 +482,7 @@ export const HISTORY_AUDIT = {
     'Republic of Madawaska': { ccs: 'US CA', conts: 'NA' },
     'Tarascan State': { conts: 'NA' }, // Michoacán
     // Cypriot city-kingdoms, not African ones.
-    'Kourion@-1050': { ccs: 'CY', conts: 'EU AS' }, 'Soli@-1100': { ccs: 'CY', conts: 'EU AS' }, 'Marion@-448': { ccs: 'CY', conts: 'EU AS' },
+    'Kourion@-1050': { ccs: 'CY', conts: 'EU AS' }, 'Soli@-1050.5': { ccs: 'CY', conts: 'EU AS' }, 'Marion@-449': { ccs: 'CY', conts: 'EU AS' },
   },
   sites: {
     'Hagia Sophia@TR': { conts: 'EU' },
@@ -557,6 +569,10 @@ export const EVENT_AUDIT = {
   'Indochina Wars': { ccs: 'VN LA KH CN', conts: 'AS', end: 1991 },
   'Sino-Soviet border conflict': { conts: 'AS' },
   'Magna Carta': { ccs: 'GB', conts: 'EU', dropTags: 'treaty' },
+  // Dates as the history books give them: when a treaty was signed, not when it took effect.
+  'Treaty of Versailles@1920': { start: 1919 }, 'Kyoto Protocol': { start: 1997 }, 'Sputnik 1': { start: 1957 }, 'HIV/AIDS': { start: 1981 },
+  'Batavian Revolution': { start: 1794, end: 1799 }, 'Norman conquest of southern Italy': { start: 999, end: 1194 }, 'Minoan eruption': { start: -1600 },
+  'Eastern Front@1941': { end: 1945 }, "Caesar's invasions of Britain": { start: -55, end: -54 },
   'Sykes–Picot Agreement': { dropTags: 'peace' },
   'Industrial Revolution': { dropTags: 'revolution' },
   'Flour War': { kind: 'event', dropTags: 'mutiny' },
@@ -750,7 +766,7 @@ export const EVENT_AUDIT = {
   'Winter War': { ccs: 'FI RU', conts: 'EU' },
   'Second Punic War': { ccs: 'IT ES FR TN DZ', conts: 'EU AF' },
   'First Punic War': { ccs: 'IT MT TN', conts: 'EU AF' },
-  'Trojan War': { ccs: 'TR', conts: 'AS' },
+  'Trojan War': { ccs: 'TR', conts: 'AS', start: -1194, end: -1184 },
   'Twelve-Day War': { ccs: 'IR IL', conts: 'AS' },
   'Hussite Wars': { ccs: 'CZ AT PL SK DE HU', conts: 'EU' },
   'Chinese Civil War': { ccs: 'CN TW', conts: 'AS' },
