@@ -822,6 +822,11 @@ if (hasHistory && hasEvents) {
     }
   }
   check('h-ev-shipwreck', 'Titanic', 'correct', 'Sinking of the Titanic');
+  // Adding the ships took nothing else's place.
+  for (const name of ['Revolutions of 1820', 'North-West Rebellion', 'Porcupine Gold Rush', 'Stikine Gold Rush', 'West Coast Gold Rush', 'Cornish Rebellion of 1497',
+    'Turco-Egyptian conquest of Sudan', 'Russo-Persian Treaty of Friendship', 'Civil wars of the Tetrarchy', 'Arequito Revolt', 'Wonsan Landing Operation']) {
+    assert.ok(atlas.index.get(key(name))?.some((h) => h.e.name === name), `${name} is in the atlas`);
+  }
   // Ships lost before 1950 (tools/shipwrecks.mjs). By a name that could be anything
   // they answer only this question; the lesser-known ones answer no other.
   check('h-ev-shipwreck', 'SS Lusitania', 'correct', 'Sinking of the RMS Lusitania');

@@ -205,6 +205,8 @@ function shipwrecks(events) {
   const named = new Map(events.rows.map((row) => [row[col.name], row]));
   for (const ship of SHIPWRECKS) {
     let row = named.get(ship.name) || (ship.was && named.get(ship.was));
+    // Never another event that happens to be listed under this item.
+    if (row && !/shipwreck|naval|operation|ww[12]/.test(row[col.tags])) throw new Error(`${ship.name} would replace ${row[col.name]}`);
     if (!row) {
       row = [ship.name, '', 'event', '', null, null, '', '', ship.fame, ship.desc];
       row.q = ship.item || undefined;
