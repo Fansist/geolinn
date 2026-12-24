@@ -16,6 +16,7 @@ import { key, normalize } from '../js/text.js';
 import { namesCheck } from '../js/local-names.js';
 import { rowsOf } from '../js/columns.js';
 import { STATE_NAMES } from './i18n/state-names.mjs';
+import { EVENT_NAMES } from './i18n/event-names.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const SCRIPT = {
@@ -120,7 +121,7 @@ for (const lang of LANGS) {
       const map = {};
       for (const [id, english, aliases, kind, a2] of rows) {
         const q = ids[group]?.[id];
-        const fixed = NAME_FIXES[lang]?.[english];
+        const fixed = NAME_FIXES[lang]?.[english] || (kind === 'event' && EVENT_NAMES[english]?.[lang]);
         const known = fixed || (q && names[q]?.[lang]) || [];
         const added = group === 'pastcountries' && STATE_NAMES[english]?.[lang];
         const labels = added ? [added, ...known] : known;

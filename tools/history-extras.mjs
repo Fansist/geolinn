@@ -1,3 +1,5 @@
+import { MORE_EVENTS } from './famous-events.mjs';
+
 // Famous answers that the class-based Wikidata downloads miss or file oddly,
 // keyed by English Wikipedia article title (what players type, and stable).
 // tools/fetch-history.mjs and tools/fetch-events.mjs download them; the
@@ -328,6 +330,7 @@ export const STATE_CONTINENTS = {
 // name: a display name for one Wikidata files under a ship's name.
 // These are kept even when an automatic filter would drop them.
 export const EXTRA_EVENTS = {
+  ...MORE_EVENTS,
   'Bar Confederation': {
     kind: 'war', name: 'War of the Bar Confederation', tags: 'civilwar', start: 1768, end: 1772, ccs: 'PL UA',
     aliases: ['Bar Confederation', 'Confederation of Bar', 'Konfederacja barska'],
@@ -662,6 +665,28 @@ export const EVENT_AUDIT = {
   'Siege of Odesa 1941': { name: 'Siege of Odesa', aliases: ['Odesa', 'Odessa', 'Siege of Odessa', 'Battle of Odessa', 'Battle of Odesa'], dropAliases: ['Odesa 1941'] },
   'Revolutionary Armed Forces of Colombia': { drop: true },
   // Everyday names Wikidata doesn't list.
+  'North Atlantic Treaty': { tags: 'coldwar', aliases: ['NATO', 'Formation of NATO', 'Founding of NATO', 'Creation of NATO'] },
+  'Maastricht Treaty': { aliases: ['European Union', 'Founding of the European Union', 'Formation of the European Union', 'Creation of the European Union', 'Founding of the EU', 'Formation of the EU'] },
+  'Iranian Revolution': { aliases: ['Fall of the Shah', 'Overthrow of the Shah'] },
+  'Camp David Accords': { aliases: ['Camp David'] },
+  'Irish War of Independence': { aliases: ['Irish Independence', 'Independence of Ireland'] },
+  'Greek War of Independence': { aliases: ['Greek Independence', 'Independence of Greece'] },
+  'Lewis and Clark Expedition': { aliases: ['Lewis and Clark'] },
+  "Qin's Wars of Unification": { ccs: 'CN', conts: 'AS', aliases: ['Unification of China', 'Qin Unification of China'] },
+  'Magellan-Elcano expedition': { aliases: ['First Circumnavigation', 'First Circumnavigation of the World', "Magellan's Circumnavigation", 'Magellan Circumnavigation'] },
+  'Spanish conquest of the Aztec Empire': { aliases: ['Conquest of the Aztec Empire', 'Conquest of the Aztecs', 'Fall of the Aztec Empire', 'Fall of the Aztecs'] },
+  'Spanish conquest of the Inca Empire': { kind: 'war', aliases: ['Conquest of the Inca Empire', 'Conquest of the Incas', 'Fall of the Inca Empire', 'Fall of the Incas'] },
+  Mayflower: { aliases: ['Landing of the Pilgrims', 'Pilgrims land at Plymouth', 'Pilgrims', 'Pilgrim Fathers', 'Plymouth Rock'] },
+  'United States Declaration of Independence': { aliases: ['Signing of the Declaration of Independence', 'US Independence', 'American Independence', 'Independence of the United States'] },
+  'Armistice of Compiègne': { aliases: ['Armistice Day', 'End of World War I'] },
+  'Molotov–Ribbentrop Pact': { aliases: ['Nazi-Soviet Pact', 'Hitler-Stalin Pact', 'Nazi-Soviet Non-Aggression Pact'] },
+  'Dissolution of the Soviet Union': { conts: 'EU AS', aliases: ['Dissolution of the USSR', 'Fall of the USSR', 'Breakup of the Soviet Union', 'Breakup of the USSR', 'End of the Soviet Union', 'End of the Cold War'] },
+  'Assassination of John F. Kennedy': { aliases: ['JFK Assassination', 'JFK'] },
+  'Eruption of Mount Vesuvius in 79': { aliases: ['Vesuvius', 'Eruption of Vesuvius', 'Vesuvius Eruption', 'Pompeii Eruption'] },
+  '1953 British Mount Everest Expedition': { ccs: 'NP GB', aliases: ['First Ascent of Mount Everest', 'First Ascent of Everest', 'Conquest of Everest', 'Hillary and Tenzing'] },
+  'Perry Expedition': { aliases: ['Opening of Japan'] },
+  'Great Fire of London': { aliases: ['Great Fire of 1666', 'Fire of London'] },
+  Renaissance: { ccs: 'IT' }, // was Poland, where one of its places is
   'World War I': { aliases: ['WW1', 'WWI', 'World War One', 'First World War', 'Great War'] },
   'World War II': { aliases: ['WW2', 'WWII', 'World War Two', 'Second World War'] },
   'Second Schleswig War': { aliases: ['Danish-Prussian War', 'Dano-Prussian War', 'Prusso-Danish War', 'German-Danish War', 'War of 1864'] },
@@ -753,7 +778,6 @@ export const EVENT_AUDIT = {
   'Battle of the Boyne': { ccs: 'IE', conts: 'EU' },
   'Battle of Tory Island': { ccs: 'IE', conts: 'EU' },
   'Gulf of Tonkin incident': { ccs: 'VN', conts: 'AS' },
-  'Dissolution of the Soviet Union': { conts: 'EU AS' },
   'Berlin Blockade': { kind: 'event' },
   'Operation Solomon': { kind: 'event' },
   'Operation Nickel Grass': { kind: 'event', start: 1973 },
@@ -940,7 +964,6 @@ export const EVENT_AUDIT = {
   'War of the Second Coalition': { ccs: 'IT CH DE AT NL FR EG IL SY MT IE', conts: 'EU AF AS' },
   "Nine Years' War@1688": { ccs: 'FR BE NL DE IT ES IE GB US CA', conts: 'EU NA' },
   'Yom Kippur War': { ccs: 'EG SY IL', conts: 'AF AS' },
-  "Qin's Wars of Unification": { ccs: 'CN', conts: 'AS' },
   'Spanish American wars of independence': { ccs: 'UY MX CU CL AR PE VE PY EC CO BO GT HN DO SV CR PA NI PR', conts: 'SA NA' },
   'Umayyad conquest of Hispania': { ccs: 'ES PT FR AD GI', conts: 'EU' },
   'Reconstruction Era': { ccs: 'US', conts: 'NA', kind: 'event', dropTags: 'operation' },

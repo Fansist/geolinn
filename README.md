@@ -148,6 +148,7 @@ tools/fetch-history.mjs      downloads the raw history data from Wikidata (Engli
 tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
+tools/famous-events.mjs      famous events that Wikidata files too oddly to download as a class (councils, laws, crises, speeches)
 tools/world-heritage.mjs     UNESCO's list as of July 2026: missing sites, other names, sites taken off it
 tools/shipwrecks.mjs         ships lost before 1950, with the year each was lost
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
@@ -291,6 +292,8 @@ To review the history prompts, run `node --max-old-space-size=4096 tools/audit.m
 The translation test report of December 2026 led to more fixes, applied to the snapshot the same way: modern countries for well-known former states (the Ottoman Empire under Turkey, not Greece), and military operations that were not fighting (plans, evacuations, covert and propaganda programmes) filed as events, not battles (`tools/apply-history-audit.mjs`).
 
 World Heritage Sites were checked one by one against UNESCO's list as of July 2026 (`tools/world-heritage.mjs`, applied by `tools/apply-history-audit.mjs`). A site counts by its listing's name, the town it is in when the listing is that town's old centre, and the well-known parts of a joint listing. Words that only say what a place is ("Historic Centre of", "Castle") don't decide a match, and a typing slip has to be in the rest of the name. Sites UNESCO took off its list are recognised but don't count.
+
+An event question about a period ("a historical event of the 1800s") takes what began in it, or had at least half of its length in it: the Industrial Revolution (1760–1840) is of the 1700s and the 1800s. War questions ask when the war began. Events whose category on Wikidata is one of a kind (the Revolutions of 1848, the Berlin Conference, a constitution, a church council) are listed by hand in `tools/famous-events.mjs`, with their everyday names.
 
 Battles include sieges, sacks, raids, landings and offensives, which Wikidata files apart from battles (`EVENT_GROUPS` in `tools/event-lists.mjs`; those only found there need a date, so that hostage sieges and police raids stay out). Players needn't know what a fight is officially called: "Battle of Rome" counts as the Sack of Rome and "Vienna Siege" as the Battle of Vienna, as long as the place, and any year or number given, fit an answer to the question (`battlePlace` in `js/text.js`). Where Wikidata doesn't say which war a battle belonged to, `EVENT_WARS` in `tools/history-extras.mjs` does.
 

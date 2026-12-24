@@ -1,0 +1,260 @@
+// Famous events whose kind on Wikidata is too particular to be downloaded as a
+// class: church councils, conferences, laws, affairs, crises, reforms, fronts.
+// Found by going through everything dated there with 30 or more Wikipedia
+// languages (December 2026).
+//
+// One per line: Wikipedia title (or Wikidata item) | name if different | kind,
+// when not an event | tags | first year | last year | countries | other names,
+// separated by ";" | what it was, when the article is about something else.
+// No countries: Wikidata's. "-": nowhere in particular.
+// A number after a title, "~55", sets how well known the event is, where the
+// article is about something more famous (the opening of a canal).
+const LIST = `
+Babylonian captivity||||-597|-538|IQ IL|Babylonian Exile;Babylonian Captivity
+Death of Alexander the Great ~58||||-323||IQ|Death of Alexander
+Neolithic Revolution||||-10000||-|Agricultural Revolution;First Agricultural Revolution
+Battle of the Allia||battle||||IT|Allia;Gallic Sack of Rome;Sack of Rome by the Gauls
+Nativity of Jesus|Birth of Jesus|||-4||IL|Birth of Christ;Nativity;Nativity of Jesus;Birth of Jesus Christ
+Crucifixion of Jesus||||33||IL|Crucifixion;Death of Jesus;Crucifixion of Christ;Death of Christ;Crucifixion of Jesus Christ
+Edict of Milan||||313||IT|
+First Council of Nicaea||||325||TR|Council of Nicaea;Nicene Council
+Edict of Thessalonica||||380||GR|
+Migration Period||||375|568|-|Barbarian Invasions;Barbarian Migrations;Great Migrations;Völkerwanderung
+First Council of Constantinople||||381||TR|Council of Constantinople
+Council of Ephesus||||431||TR|
+Council of Chalcedon||||451||TR|
+Second Council of Constantinople||||553||TR|
+Hijrah||||622||SA|Hijra;Hegira;Hejira;Migration to Medina
+Taika Reform||||645||JP|Taika Reforms
+Third Council of Constantinople||||680|681|TR|
+Second Council of Nicaea||||787||TR|
+Q1450935 ~45|Coronation of Charlemagne|||800||IT|Crowning of Charlemagne;Charlemagne's Coronation|crowned emperor by the pope in Rome
+Oaths of Strasbourg|||treaty|842||FR|
+Cadaver Synod||||897||IT|Trial of Pope Formosus
+Investiture Controversy||||1076|1122|DE IT|Investiture Contest;Investiture Dispute
+Council of Clermont||||1095||FR|
+Concordat of Worms|||treaty|1122||DE|
+Sicilian Vespers|||rebellion|1282||IT|
+Federal Charter of 1291|||treaty|1291||CH|Federal Charter;Swiss Federal Charter;Founding of Switzerland
+Declaration of Arbroath|||independence|1320||GB|
+Golden Bull of 1356||||1356||DE|Golden Bull
+Council of Constance||||1414|1418|DE|
+Council of Florence||||1431|1449|IT CH|Council of Basel;Council of Ferrara
+Printing press ~60|Invention of the printing press|||1440||DE|Printing Press;Gutenberg Press;Gutenberg Printing Press;Gutenberg's Printing Press|Gutenberg's movable type, in Mainz
+Spanish Inquisition||||1478|1834|ES|The Spanish Inquisition;Inquisition
+Age of Discovery||||1418|1620|-|Age of Exploration
+Discovery of the Americas||||1492|||Discovery of America;Columbus discovers America;Discovery of the New World;Columbus reaches America
+Alhambra Decree||||1492||ES|Expulsion of the Jews from Spain
+Portuguese discovery of the sea route to India ~62|Voyage of Vasco da Gama||expedition|1497|1499|PT IN|Vasco da Gama;Vasco da Gama's Voyage;Vasco da Gama reaches India;Discovery of the Sea Route to India;First Voyage of Vasco da Gama;Vasco da Gama's Voyage to India|first voyage by sea from Europe to India
+Diet of Worms||||1521||DE|Edict of Worms|Martin Luther refuses to recant
+English Reformation||||1534||GB|
+Acts of Supremacy||||1534||GB|Act of Supremacy
+Dissolution of the monasteries||||1536|1541|GB|
+Scientific Revolution||||1543|1687|-|
+Council of Trent||||1545|1563|IT|
+Execution of Mary, Queen of Scots ~50||||1587||GB|Beheading of Mary Queen of Scots;Death of Mary Queen of Scots
+Counter-Reformation||||1545|1648|-|Catholic Reformation
+Union of Brest||||1596||BY|
+Edict of Nantes||||1598||FR|
+Jamestown ~55|Founding of Jamestown|||1607||US|Jamestown;Jamestown Settlement;Settlement of Jamestown;Jamestown Colony|first lasting English settlement in America
+Defenestrations of Prague|Defenestration of Prague||thirtyyears|1618||CZ|Defenestrations of Prague;Second Defenestration of Prague;Third Defenestration of Prague
+Mayflower Compact||||1620||US|
+Tulip mania||||1634|1637|NL|Tulipmania;Tulip Bubble
+Sakoku||||1639|1853|JP|
+Execution of Charles I of England ~60|Execution of Charles I||englishcivil|1649||GB|Beheading of Charles I
+Stuart Restoration||||1660||GB|Restoration;English Restoration;Restoration of the Monarchy
+Edict of Fontainebleau||||1685||FR|Revocation of the Edict of Nantes
+Age of Enlightenment||||1685|1815|-|Enlightenment;The Enlightenment
+Bill of Rights 1689||||1689||GB|English Bill of Rights
+Act of Settlement 1701||||1701||GB|Act of Settlement
+Acts of Union 1707||||1707||GB|Acts of Union;Act of Union;Union of England and Scotland
+Pragmatic Sanction of 1713||||1713||AT|Pragmatic Sanction
+Highland Clearances||||1750|1860|GB|The Clearances
+South Sea Company|South Sea Bubble|||1720||GB||British stock market crash
+Stamp Act 1765|||amrevolution|1765||US GB|Stamp Act
+Atlantic Revolutions|||revolution|1765|1838|-|
+Partitions of Poland||||1772|1795|PL LT BY UA|Partition of Poland
+First Partition of Poland||||1772||PL|
+Second Partition of Poland||||1793||PL|
+Third Partition of Poland||||1795||PL|
+Great Hurricane of 1780||||1780||BB|
+Affair of the Diamond Necklace||||1784|1786|FR|Diamond Necklace Affair
+First Fleet||||1787|1788|AU|
+Constitutional Convention (United States)|Constitutional Convention|||1787||US|Philadelphia Convention
+Constitution of the United States||||1787||US|US Constitution;United States Constitution;American Constitution;Ratification of the US Constitution
+First inauguration of George Washington ~55||||1789||US|Inauguration of George Washington;George Washington's Inauguration;Washington's Inauguration
+Constitution of 3 May 1791||||1791||PL LT|May 3 Constitution;Constitution of May 3
+Declaration of Pillnitz|||frenchrev|1791||DE|
+United States Bill of Rights||||1791||US|Bill of Rights;US Bill of Rights;American Bill of Rights
+Execution of Marie Antoinette ~60|||frenchrev|1793||FR|Beheading of Marie Antoinette;Death of Marie Antoinette|queen of France guillotined
+Acts of Union 1800||||1800||IE GB|
+Coronation of Napoleon ~58||||1804||FR|Coronation of Napoleon I
+Slave Trade Act 1807||||1807||GB|Slave Trade Act;Abolition of the Slave Trade
+Grito de Dolores|||independence latamindependence|1810||MX|Cry of Dolores;Mexican Independence;Independence of Mexico
+Luddites|Luddite riots|||1811|1816|GB|Luddites;Luddite Movement;Luddism
+London Beer Flood||||1814||GB|
+Concert of Europe||||1815|1914|-|
+Independence of Brazil|||independence|1822||BR|Brazilian Independence
+Monroe Doctrine||||1823||US|
+Revolutions of 1830|||revolution|1830|1831|FR BE PL|
+Great Game||||1830|1907|AF|The Great Game
+Slavery Abolition Act 1833||||1833||GB|Slavery Abolition Act;Abolition of Slavery;Abolition of Slavery in the British Empire
+Underground Railroad||||1810|1865|US|
+Revolutions of 1848|||revolution|1848|1849|FR DE AT HU IT CZ DK RO|1848 Revolutions;Springtime of the Peoples;Springtime of Nations;Spring of Nations;European Revolutions of 1848
+Great Exhibition||||1851||GB|Great Exhibition of 1851;Crystal Palace Exhibition
+Great Stink||||1858||GB|
+Emancipation reform of 1861||||1861||RU|Emancipation of the Serfs;Abolition of Serfdom in Russia
+Homestead Acts||||1862||US|Homestead Act
+First transcontinental railroad||||1863|1869|US|Transcontinental Railroad;Golden Spike
+Gettysburg Address|||acw|1863||US|Lincoln's Gettysburg Address
+Thirteenth Amendment to the United States Constitution|Thirteenth Amendment||acw|1865||US|13th Amendment;Abolition of Slavery in the United States;Abolition of Slavery;End of Slavery
+Austro-Hungarian Compromise of 1867|||treaty|1867||AT HU|Austro-Hungarian Compromise;Compromise of 1867;Ausgleich
+Suez Canal ~55|Opening of the Suez Canal|||1869||EG|Suez Canal|first ships through the canal, in Egypt
+First Vatican Council||||1869|1870|VA|Vatican I
+Ems dispatch|||francoprussian|1870||DE|Ems Telegram
+Kulturkampf||||1872|1878|DE|
+Long Depression||||1873|1879|-|
+Congress of Berlin|||treaty|1878||DE|
+Berlin Conference||||1884|1885|DE|Congo Conference;West Africa Conference;Berlin Conference of 1884
+Dreyfus affair||||1894|1906|FR|
+Fashoda Incident||||1898||SS|Fashoda Crisis
+Wright Flyer|First flight of the Wright brothers|||1903||US|First Flight;Wright Brothers;Wright Flyer;Kitty Hawk;First Airplane Flight|first powered flight, at Kitty Hawk
+First Moroccan Crisis||||1905|1906|MA|Tangier Crisis
+Algeciras Conference||||1906||ES|
+Bosnian Crisis||||1908|1909|BA|Bosnian Annexation Crisis
+Tunguska event||||1908||RU|Tunguska;Tunguska Explosion
+Agadir Crisis||||1911||MA|Second Moroccan Crisis
+Panama Canal ~55|Opening of the Panama Canal|||1914||PA|Panama Canal|first ship through the canal, in Panama
+Christmas truce|||ww1|1914||BE FR|Christmas Truce of 1914;World War I Christmas Truce
+July Crisis|||ww1|1914||AT RS|
+Western Front (World War I)|||ww1|1914|1918|FR BE DE|Western Front
+Eastern Front (World War I)|||ww1|1914|1918|PL UA BY LT LV RO|Eastern Front
+Italian front (World War I)|||ww1|1915|1918|IT SI AT|Italian Front;Alpine Front
+Macedonian front|||ww1|1915|1918|GR MK AL RS|Salonika Front;Salonica Front;Salonika Campaign
+Middle Eastern theatre of World War I|||ww1|1914|1918|IQ SY IL TR EG|Middle Eastern Theatre
+Sinai and Palestine campaign||battle|ww1 campaign|1915|1918|EG IL JO SY|Sinai Campaign;Palestine Campaign
+Halifax Explosion||||1917||CA|
+Balfour Declaration|||ww1|1917||GB|
+Revolutions of 1917–1923|||revolution|1917|1923|-|
+Finnish Declaration of Independence|||independence|1917||FI|Independence of Finland;Finnish Independence
+Act of Independence of Lithuania|||independence|1918||LT|Independence of Lithuania;Lithuanian Independence
+Estonian Declaration of Independence|||independence|1918||EE|Independence of Estonia;Estonian Independence
+Paris Peace Conference (1919–1920)|Paris Peace Conference||treaty ww1|1919|1920|FR|Versailles Conference;Paris Peace Conference of 1919
+Great Molasses Flood||||1919||US|Boston Molasses Disaster;Boston Molasses Flood;Great Boston Molasses Flood
+League of Nations ~55|Founding of the League of Nations|||1920||CH|League of Nations;Formation of the League of Nations;Creation of the League of Nations|first worldwide peace organisation
+Nineteenth Amendment to the United States Constitution|Nineteenth Amendment|||1920||US|19th Amendment;Women's Suffrage;Womens Suffrage in the United States
+Prohibition in the United States|Prohibition|||1920|1933|US|US Prohibition;Prohibition Era;American Prohibition
+Great Migration (African American)|Great Migration|||1910|1970|US|
+Treaty of Kars|||treaty|1921||TR|
+Partition of Ireland||||1921||IE GB|Division of Ireland
+Dawes Plan||||1924||DE|
+Scopes trial||||1925||US|Scopes Monkey Trial;Monkey Trial
+Sacco and Vanzetti||||1921|1927|US|Sacco and Vanzetti Trial
+Statute of Westminster 1931||||1931||GB|Statute of Westminster
+1931 China floods||||1931||CN|China Floods;Yangtze Flood
+Mukden incident||||1931||CN|Manchurian Incident;918 Incident
+New Deal||||1933|1939|US|
+Enabling Act of 1933||||1933||DE|Enabling Act
+Remilitarisation of the Rhineland||||1936||DE|Remilitarization of the Rhineland;Rhineland Crisis
+Abdication of Edward VIII||||1936||GB|Abdication Crisis;Edward VIII Abdication
+Anschluss||||1938||AT DE|Annexation of Austria
+Munich Agreement|Munich agreement||treaty|1938||DE CZ|Munich Pact;Munich Conference;Munich Betrayal
+Phoney War|||ww2|1939|1940|FR DE|Phony War;Sitzkrieg
+Western Front (World War II)|||ww2|1939|1945|FR BE NL LU DE|Western Front
+Operation Sea Lion|||ww2|1940||GB DE|Sea Lion;Operation Sealion
+Atlantic Charter|||ww2|1941|||
+Tehran Conference|||ww2|1943||IR|
+Bretton Woods Conference||||1944||US|Bretton Woods;Bretton Woods Agreement
+German Instrument of Surrender|||ww2|1945||DE|German Surrender;Surrender of Germany
+Victory in Europe Day|||ww2|1945||-|VE Day;V-E Day
+Victory over Japan Day|||ww2|1945||-|VJ Day;V-J Day
+Hirohito surrender broadcast|||ww2|1945||JP|Jewel Voice Broadcast
+Potsdam Agreement|||ww2 treaty|1945||DE|
+United Nations Conference on International Organization|Founding of the United Nations|||1945||US|San Francisco Conference;Foundation of the United Nations;Founding of the UN;Creation of the United Nations
+Nuremberg trials|||ww2|1945|1946|DE|Nuremberg Trial;Nuremberg Tribunal
+International Military Tribunal for the Far East|Tokyo Trials||ww2|1946|1948|JP|Tokyo Trial;Tokyo War Crimes Trial
+Division of Korea|||coldwar|1945||KR KP|
+Iron Curtain|||coldwar|1945|1991|-|
+Indian Independence Act 1947||||1947||IN PK|Independence of India;Indian Independence;Indian Independence Act
+Truman Doctrine|||coldwar|1947||US|
+McCarthyism|||coldwar|1950|1957|US|Red Scare;Second Red Scare;McCarthy Era;McCarthy Hearings;Army–McCarthy Hearings
+Israeli Declaration of Independence|||independence|1948||IL|Independence of Israel;Israeli Independence;Creation of Israel;Establishment of Israel;Founding of Israel
+Schuman Declaration||||1950||FR|
+Great Smog of London||||1952||GB|Great Smog;London Smog;Great Smog of 1952
+North Sea flood of 1953||||1953||NL GB BE|North Sea Flood;1953 Flood
+Coronation of Elizabeth II||||1953||GB|Coronation of Queen Elizabeth II;Coronation of Queen Elizabeth;Queen Elizabeth's Coronation
+Brown v. Board of Education||||1954||US|Brown versus Board of Education
+Civil rights movement||||1954|1968|US|American Civil Rights Movement;US Civil Rights Movement
+Montgomery bus boycott||||1955|1956|US|Rosa Parks Bus Boycott;Bus Boycott
+Warsaw Pact|||coldwar treaty|1955||PL|Formation of the Warsaw Pact;Signing of the Warsaw Pact;Creation of the Warsaw Pact
+Hundred Flowers Campaign||||1956|1957|CN|
+Sputnik crisis|||coldwar|1957||US RU|Launch of Sputnik;Sputnik;Sputnik Launch
+Kyshtym disaster||||1957||RU|
+Little Rock Nine||||1957||US||Black students enter a school that had been for whites only
+Great Leap Forward||||1958|1962|CN|
+The Day the Music Died||||1959||US|Day the Music Died
+Dyatlov Pass incident||||1959||RU|
+Greensboro sit-ins||||1960||US|
+1960 U-2 incident|||coldwar|1960||RU|U-2 Incident;U2 Incident
+Berlin Wall ~60|Construction of the Berlin Wall||coldwar|1961||DE|Building of the Berlin Wall;Berlin Wall|East Germany walls off West Berlin
+Apollo program|||coldwar|1961|1972|US|Project Apollo;Apollo Missions
+Second Vatican Council||||1962|1965|VA|Vatican II
+March on Washington||||1963||US|March on Washington for Jobs and Freedom;I Have a Dream;I Have a Dream Speech
+Civil Rights Act of 1964||||1964||US|Civil Rights Act
+Voting Rights Act of 1965||||1965||US|Voting Rights Act
+Selma to Montgomery marches||||1965||US|Selma March;Selma
+Operation Rolling Thunder||battle|vietnam|1965|1968|VN|Rolling Thunder
+Apollo 1||||1967||US|Apollo 1 Fire
+Dagen H||||1967||SE|H Day
+May 68||||1968||FR|May 1968;May 68 Protests;May 1968 Protests
+Protests of 1968||||1968||-|1968 Protests|student and worker protests around the world
+Stonewall riots||||1969||US|Stonewall;Stonewall Uprising
+Woodstock||||1969||US|Woodstock Festival;Woodstock Music Festival
+1970 Bhola cyclone||||1970||BD|Bhola Cyclone
+1973 oil crisis||||1973|1974|-|Oil Crisis;Oil Embargo;1973 Oil Embargo;Oil Shock
+The Rumble in the Jungle|Rumble in the Jungle|||1974||CD|
+Apollo–Soyuz|||coldwar|1975||-|Apollo-Soyuz Test Project
+Seveso disaster||||1976||IT|
+Three Mile Island accident||||1979||US|Three Mile Island;Three Mile Island Disaster
+Iran hostage crisis||||1979|1981|IR|Tehran Hostage Crisis
+Miracle on Ice||||1980||US|
+Solidarity (Polish trade union)|Founding of Solidarity||coldwar|1980||PL|Solidarity;Solidarity Movement;Solidarnosc|free trade union in communist Poland
+Bhopal disaster||||1984||IN|Bhopal Gas Tragedy;Bhopal
+Live Aid||||1985||GB US||charity concerts in London and Philadelphia
+Perestroika|||coldwar|1985|1991|RU|
+Glasnost|||coldwar|1985|1991|RU|
+Iran–Contra affair|||coldwar|1985|1987|US IR NI|Iran Contra;Iran Contra Scandal;Irangate
+Space Shuttle Challenger disaster||||1986||US|Challenger Disaster;Challenger Explosion
+Singing Revolution|||revolution coldwar|1987|1991|EE LV LT|
+Black Monday (1987)|Black Monday|||1987||-|
+Baltic Way|||coldwar|1989||EE LV LT|Baltic Chain
+Exxon Valdez oil spill||||1989||US|Exxon Valdez
+Negotiations to end apartheid in South Africa ~62|End of apartheid|||1990|1994|ZA|Apartheid;Abolition of Apartheid;Fall of Apartheid|talks that ended white minority rule
+Declaration of Independence of Ukraine|||independence|1991||UA|Independence of Ukraine;Ukrainian Independence
+Breakup of Yugoslavia||||1991|1992|RS HR SI BA MK ME|Dissolution of Yugoslavia;Collapse of Yugoslavia;Fall of Yugoslavia
+Dissolution of Czechoslovakia||||1993||CZ SK|Velvet Divorce;Breakup of Czechoslovakia;Split of Czechoslovakia
+Madrid Conference of 1991||||1991||ES|Madrid Conference
+Dot-com bubble||||1995|2000|US|Dot-com Crash;Dotcom Bubble
+Handover of Hong Kong||||1997||HK CN GB|Hong Kong Handover;Transfer of Hong Kong
+Death of Diana, Princess of Wales||||1997||FR GB|Death of Diana;Death of Princess Diana;Princess Diana's Death
+1997 Asian financial crisis||||1997|1998|TH ID KR MY|Asian Financial Crisis
+Space Shuttle Columbia disaster||||2003||US|Columbia Disaster
+Rose Revolution|||revolution|2003||GE|
+Orange Revolution|||revolution|2004|2005|UA|
+Tulip Revolution|||revolution|2005||KG|
+Hurricane Katrina||||2005||US|Katrina
+2008 financial crisis||||2007|2008|-|Global Financial Crisis;Financial Crisis of 2008;Financial Crisis of 2007–2008;2008 Crash
+Great Recession||||2007|2009|-|
+Deepwater Horizon oil spill||||2010||US|BP Oil Spill;Deepwater Horizon
+Fukushima nuclear accident||||2011||JP|Fukushima;Fukushima Disaster;Fukushima Daiichi Nuclear Disaster
+`;
+
+const number = (s) => (s === '' || s == null ? undefined : Number(s));
+const LINES = LIST.trim().split('\n');
+export const MORE_EVENT_LINES = LINES.length;
+export const MORE_EVENTS = Object.fromEntries(LINES.map((line) => {
+  const [head, name, kind, tags, start, end, ccs, aliases, desc] = line.split('|');
+  const [, title, fame] = /^(.*?)(?: ~(\d+))?$/.exec(head);
+  const e = { kind: kind || 'event', name: name || title, tags, start: number(start), end: number(end), only: ccs, fame: number(fame), desc, aliases: aliases ? aliases.split(';') : [] };
+  return [title, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined && v !== ''))];
+}));
