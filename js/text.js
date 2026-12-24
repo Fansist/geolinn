@@ -325,6 +325,29 @@ export function eventShortKeys(name) {
   return out.filter((k) => k.length >= 4);
 }
 
+// Words that say what kind of place a historic site is rather than which one.
+const SITE_WORDS = new Set((
+  'the of at in on and with its near de da do del della la le les el al archaeological archeological ancient historic historical old new town city cities '
+  + 'centre center quarter quarters district area areas zone site sites ensemble complex group monuments monument ruin ruins remains landscape '
+  + 'hill hills cultural natural nature national state provincial park parks reserve reserves sanctuary wildlife biosphere conservation protected strict faunal '
+  + 'game marine wilderness wetland wetlands forest forests rainforest rainforests cave caves grotto grottoes temple temples shrine shrines monastery monasteries '
+  + 'abbey convent priory cathedral basilica church churches chapel mosque castle castles palace palaces fort forts fortress fortifications citadel '
+  + 'kremlin kasbah casbah acropolis necropolis necropolises tomb tombs pyramid pyramids mausoleum lines valley escarpment massif lagoon lagoons '
+  + 'village villages medina walled fortified medieval royal refuge heritage world rock art paintings drawings carvings petroglyphs').split(' '));
+// Left over from a site's name, but too plain to be one.
+const PLAIN_WORDS = new Set((
+  'summer winter heaven peace nativity christ white black red green blue golden great holy forbidden imperial islamic roman greek christian jewish buddhist '
+  + 'hindu classical modern early late upper lower north south east west northern southern eastern western central inner outer sacred stone wooden iron salt '
+  + 'silver coal mine mines sun moon water garden gardens three seven twelve virgin primeval tropical subtropical volcanic painted decorated').split(' '));
+
+/** A site's name without the words that say what it is: "himeji" for Himeji Castle, "preahvihear" for the Temple of Preah Vihear. */
+export function siteKey(label) {
+  const words = normalize(String(label ?? '').replace(/\([^)]*\)/g, ' ')).split(' ').filter((w) => w && !SITE_WORDS.has(w) && !GENERIC_WORDS.has(w));
+  if (!words.length || words.every((w) => PLAIN_WORDS.has(w))) return '';
+  const k = words.join('');
+  return k.length >= 4 ? k : '';
+}
+
 /** Small deterministic PRNG (mulberry32). */
 export function rng(seed) {
   let t = seed >>> 0;
