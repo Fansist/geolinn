@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
+  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, skeleton, surnameKeys, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
@@ -577,6 +577,7 @@ export function compileRule(rule) {
     test: (e, label = e.name) => entityOk(e) && labelOk(e, label) && spellOk(spellOf(e, label)),
     // Whether a typed guess can be judged on spelling before knowing what it names.
     guessOk: (guess) => !spell.length || !isLatinName(guess) || spellOk(guess),
+    bySpelling: spell.length > 0,
   };
 }
 
@@ -607,8 +608,44 @@ const VIA_RANK = { exact: 0, loose: 1, surname: 2, fuzzy: 3 };
 /** A side role (Alexander the Great as pharaoh) is named about 20 times less. */
 const MINOR_ROLE = 0.05;
 
+// "Iraq War" is the one of 2003, though the better known Gulf War is called that too.
+const OWN_NAME = 10;
+const rankOf = (h) => h.e.fame + (EVENT_KINDS.has(h.e.kind) && h.label === h.e.name ? OWN_NAME : 0);
 function pickBest(hits) {
-  return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || (a.second || 0) - (b.second || 0) || b.e.fame - a.e.fame)[0];
+  return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || (a.second || 0) - (b.second || 0) || rankOf(b) - rankOf(a))[0];
+}
+
+const nationCache = new WeakMap();
+/** The words of a name, each with the country it is of, if any: DZ for "Algerian" and "Algeria". */
+function nationsIn(atlas, text) {
+  let map = nationCache.get(atlas);
+  if (!map) {
+    map = new Map();
+    for (const [cc, e] of atlas.countryBy2) for (const k of [e.name, ...e.aliases].map(key)) if (k.length > 3 && !map.has(k)) map.set(k, cc);
+    nationCache.set(atlas, map);
+  }
+  return normalize(text).split(' ').map((word) => ({ word, cc: nationOf(word) || map.get(word) }));
+}
+/**
+ * Two names that no slip can turn into each other, however few letters apart: a
+ * number or a nation is never one. Apollo 13 isn't Apollo 11, "19 years war" the
+ * Eighty Years' War, "Algerian independence" the American, nor Kenya's Texas's.
+ */
+function clash(atlas, guess, label, person = false) {
+  const nums = numbersOf(guess);
+  if (nums.length) {
+    const its = numbersOf(label);
+    // "Apollo 19" isn't the whole Apollo program either, nor "Victoria II" Victoria.
+    // "Peter 1" may be the only Peter.
+    const lacks = () => (person ? nums[0] > 1 : /(?:^|\s)\d{1,2}(?:st|nd|rd|th)?(?:\s|$)/i.test(guess.trim()));
+    if (its.length ? !its.some((n) => nums.includes(n)) : lacks()) return true;
+  }
+  const said = nationsIn(atlas, guess).filter((x) => x.cc);
+  if (!said.length) return false;
+  const its = nationsIn(atlas, label);
+  // "Dominica Republic": a nation in the guess may be a slip itself.
+  const slip = (a, b) => editDistance(a, b, typoAllowance(a.length)) <= typoAllowance(a.length);
+  return !said.some((x) => its.some((y) => (y.cc ? y.cc === x.cc : slip(x.word, y.word))));
 }
 
 /**
@@ -617,9 +654,10 @@ function pickBest(hits) {
  * alias ("Soedan" for Sudan) ranks a quarter step behind a main name, and in a
  * short guess forgives one slip only ("Sierra" isn't Seattle by some old
  * spelling). A slip of 2 or more must keep the first letter: people rarely get
- * that wrong. With `mainOnly`, aliases are skipped.
+ * that wrong. With `mainOnly`, aliases are skipped; `fit` says whether a key so
+ * many slips away may be meant at all.
  */
-function nearest(set, k, sk, max, mainOnly = false) {
+function nearest(set, k, sk, max, { mainOnly = false, fit = null } = {}) {
   const { keys, sks, main } = set;
   let limit = max; // the most slips still worth looking at
   let best = Infinity;
@@ -643,7 +681,7 @@ function nearest(set, k, sk, max, mainOnly = false) {
     if (d >= 2 && k[0] !== fk[0] && sk[0] !== fsk[0]) continue;
     if (d >= 2 && len < 8 && !main[i]) continue;
     const rank = d + (main[i] ? 0 : 0.25);
-    if (rank > best) continue;
+    if (rank > best || (fit && !fit(i, d))) continue;
     if (rank < best) {
       best = rank;
       limit = Math.min(limit, rank);
@@ -651,6 +689,34 @@ function nearest(set, k, sk, max, mainOnly = false) {
     } else found.push(i);
   }
   return found.length ? { rank: best, idx: found } : null;
+}
+
+/**
+ * The keys a longer guess is one slip too far from, when the slips are small
+ * ones: the next key, another vowel, a doubled letter. "Fist qirld war" is the
+ * First World War. Only the longest guesses may start with the wrong letter.
+ */
+function smallSlips({ keys, sks, main }, k, sk, lk, max, fit) {
+  // "River" and the like don't make a name any longer.
+  const len = lk ? Math.min(k.length, lk.length) : k.length;
+  if (len < 8) return [];
+  let best = Infinity;
+  let found = [];
+  for (let i = 0; i < keys.length; i++) {
+    const fk = keys[i];
+    if (Math.abs(fk.length - k.length) > max || (len < 10 && (fk[0] !== k[0] || !main[i]))) continue;
+    if (editDistance(k, fk, max + 1) > max + 1) continue;
+    // A longer name has room for more of them.
+    const room = Math.min(max, 2.5, 0.23 * Math.min(len, fk.length));
+    const cost = Math.min(slipCost(k, fk, max), slipCost(sk, sks[i], max) + 0.25);
+    const rank = cost + (main[i] ? 0 : 0.25);
+    if (cost > room || rank > best || !fit(i, cost, 0.23)) continue;
+    if (rank < best) {
+      best = rank;
+      found = [i];
+    } else found.push(i);
+  }
+  return found;
 }
 
 /** The atlas's well-known names closest to a typed key, whichever part they're in. */
@@ -682,11 +748,11 @@ export function* answerKeySteps(atlas, rule) {
   const cores = new Map();
   // Battles by where they were fought: "Vienna Siege", "Aspern", "Battle of Rome".
   const fields = new Map();
-  const put = (k, e, label, isMain, second) => {
+  const put = (k, e, label, isMain, more) => {
     if (k.length < 4) return;
     let list = map.get(k);
     if (!list) map.set(k, (list = []));
-    if (!list.some((h) => h.e === e)) list.push(second ? { e, label, second } : { e, label });
+    if (!list.some((h) => h.e === e)) list.push({ e, label, ...more });
     if (isMain) mains.add(k);
   };
   let n = 0;
@@ -705,7 +771,7 @@ export function* answerKeySteps(atlas, rule) {
       }
       if (e.kind === 'battle') {
         const add = (at, p) => {
-          if (at.length < 3) return;
+          if (at.length < 3 || nationOf(at)) return;
           const list = fields.get(at);
           const last = list?.[list.length - 1];
           if (last?.e === e) last.names.push(p);
@@ -728,7 +794,7 @@ export function* answerKeySteps(atlas, rule) {
         const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
         if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, own);
       }
-      for (const label of e.placeNames || []) if (rule.labelOk(e, label) && rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, 1);
+      for (const label of e.placeNames || []) if (rule.labelOk(e, label) && rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, { second: 1 });
       // "Elicot" for Ellicott City, "Gallile" for the Sea of Galilee.
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);
       // Names in the player's language, judged on spelling by the English name.
@@ -746,7 +812,10 @@ export function* answerKeySteps(atlas, rule) {
       if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnameKeys(e.name)) put(s, e, s, true);
       // So does what sets a war or event apart: "Algerian" for the Algerian War.
       if (e.kind === 'war' || e.kind === 'event') {
-        for (const label of [e.name, ...e.aliases]) if (rule.spellOk(label)) for (const s of eventShortKeys(label)) put(s, e, e.name, true);
+        for (const label of [e.name, ...e.aliases]) {
+          if (!rule.spellOk(label)) continue;
+          for (const s of eventShortKeys(label)) put(s, e, e.name, true, { word: label });
+        }
       }
     }
   }
@@ -783,7 +852,8 @@ function shortNames(atlas, rule) {
     for (const e of atlas.byKind.get('person') || []) {
       if (!rule.test(e)) continue;
       put(rulerKey(e.name), e);
-      for (const x of numberedKeys(e.name)) put(x, e);
+      // "Constantine XI", whose first name here is Konstantinos.
+      for (const label of [e.name, ...e.aliases]) for (const x of numberedKeys(label)) put(x, e);
       if (e.tags.some((t) => FIRST_NAME_TAGS.has(t)) && FIRST_NAME_TAGS.has(rule.tag)) put(firstNameKey(e.name), e);
     }
   }
@@ -818,6 +888,19 @@ function sameSite(guess, h) {
   const max = answerTypoAllowance(Math.min(own.length, its.length));
   return editDistance(own, its, max) <= max || skeleton(own) === skeleton(its);
 }
+/**
+ * The letters a guess and a name have to themselves, without the words they
+ * share: 6 for "Zainsk Reservoir" and "Rybinsk Reservoir". Words in common don't
+ * leave room for more slips in the others.
+ */
+function ownLetters(guess, label) {
+  const a = normalize(guess).split(' ');
+  const b = normalize(label).split(' ');
+  const left = (x, y) => x.filter((w) => !y.includes(w)).join('').length;
+  return Math.min(left(a, b), left(b, a)) || Math.min(a.join('').length, b.join('').length);
+}
+/** Whether a misspelt guess can be this answer at all. */
+const fits = (atlas, guess, h) => sameSite(guess, h) && !clash(atlas, guess, h.word || h.label, h.e.kind === 'person');
 
 /**
  * The question's battle at the place a guess names: "Vienna Siege", "Battle of
@@ -844,15 +927,133 @@ function battleAt(atlas, rule, guess) {
  */
 export function matchGuess(atlas, rule, guess) {
   const m = matchOnce(atlas, rule, guess);
-  if (m.status !== 'wrong' && m.status !== 'unknown') return m;
+  const right = (x) => x?.status === 'correct';
+  if (m.status === 'empty' || m.status === 'excluded' || (right(m) && m.via !== 'fuzzy')) return m;
   // "N-Djemena": a letter before a hyphen may belong to the name, not mean North or South.
   const joined = String(guess).replace(/(^|\s)([ns])-(?=\p{L})/giu, '$1$2');
-  if (joined === String(guess)) return m;
-  const again = matchOnce(atlas, rule, joined);
-  return again.status === 'correct' ? again : m;
+  const asked = {
+    people: rule.kinds.includes('person'),
+    events: rule.kinds.some((kind) => kind === 'war' || kind === 'event'),
+    states: rule.kinds.some((kind) => kind === 'country' || kind === 'pastcountry'),
+  };
+  const ways = placedIn(atlas, guess);
+  const free = asked.events ? independenceWays(atlas, guess) : [];
+  // Another way to read it word for word comes before a slip: "Pope John Paul 2"
+  // is John Paul II, though it is a letter closer to John Paul I.
+  for (const slips of right(m) ? [false] : [false, true]) {
+    for (const other of [...(joined === String(guess) ? [] : [joined]), ...rewordings(guess, { ...asked, slips }), ...(slips ? [] : free)]) {
+      const again = matchOnce(atlas, rule, other, slips);
+      if (right(again)) return again;
+    }
+    const placed = ways.length ? matchPlaced(atlas, rule, ways, slips) : null;
+    if (right(placed) || (slips && placed && m.status === 'unknown')) return placed;
+  }
+  return m;
 }
 
-function matchOnce(atlas, rule, guess) {
+/** The ways a country's independence is called: "Independence of Algeria" is won in the Algerian War of Independence. */
+function independenceWays(atlas, guess) {
+  const s = normalize(guess).replace(/^the /, '');
+  const m = /^(?:war of )?independence(?: war)? (?:of|for|in) (?:the )?(.+)$/.exec(s) || /^(.+?) (?:war of )?independence(?: war| day)?$/.exec(s);
+  if (!m) return [];
+  const country = atlas.index.get(key(m[1]))?.find((h) => h.e.kind === 'country')?.e;
+  const code = nationOf(m[1]) || [...atlas.countryBy2].find(([, e]) => e === country)?.[0];
+  if (!code) return [];
+  const name = atlas.countryBy2.get(code)?.name;
+  return [
+    ...nationWords(code).flatMap((w) => [`${w} war of independence`, `${w} independence`, `${w} declaration of independence`]),
+    ...(name ? [`independence of ${name}`, `declaration of independence of ${name}`, `${name} war of independence`] : []),
+  ];
+}
+
+// Parts of countries that people name after a place ("London, Ontario").
+const COUNTRY_PARTS = {
+  GB: 'england scotland wales northernireland northireland',
+  CA: 'ontario quebec britishcolumbia alberta manitoba saskatchewan novascotia newbrunswick newfoundland newfoundlandandlabrador labrador '
+    + 'princeedwardisland yukon northwestterritories nunavut on qc bc ab mb sk ns nb nl pei',
+  AU: 'newsouthwales nsw queensland qld victoria tasmania southaustralia westernaustralia northernterritory',
+};
+const CONTINENT_KEYS = { africa: 'AF', asia: 'AS', europe: 'EU', northamerica: 'NA', southamerica: 'SA', oceania: 'OC' };
+const regionCache = new WeakMap();
+/** Countries, US states, provinces and continents by every name and code, each with a test for being there. */
+function regionsOf(atlas) {
+  let map = regionCache.get(atlas);
+  if (map && map.states === atlas.stateByCode.size) return map.by;
+  const by = new Map();
+  const put = (k, test, code) => {
+    if (!k) return;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push({ test, code });
+  };
+  for (const [cc, e] of atlas.countryBy2) {
+    const test = (x) => !!x.ccs?.includes(cc);
+    for (const k of new Set([e.name, ...e.aliases, ...(e.localNames || [])].map(key))) put(k, test);
+    put(cc.toLowerCase(), test, 'country');
+  }
+  for (const [code, e] of atlas.stateByCode) {
+    // Only cities know their state; a lake or a river has to be in the country.
+    const test = (x) => (x.kind === 'city' ? x.cc === 'US' && x.admin1 === code : !!x.ccs?.includes('US'));
+    for (const k of new Set([e.name, ...e.aliases, ...(e.localNames || [])].map(key))) put(k, test);
+    put(code.toLowerCase(), test, 'state');
+  }
+  for (const [cc, parts] of Object.entries(COUNTRY_PARTS)) for (const k of parts.split(' ')) put(k, (x) => !!x.ccs?.includes(cc), k.length < 3 ? 'state' : undefined);
+  for (const [k, c] of Object.entries(CONTINENT_KEYS)) put(k, (x) => !!x.conts?.includes(c));
+  regionCache.set(atlas, { by, states: atlas.stateByCode.size });
+  return by;
+}
+
+/**
+ * A guess that says where the place is: "Athens, Greece", "Cambridge MA",
+ * "London (Ontario)", "Springfield, Illinois, USA". Gives the place's name and
+ * a test for being there, for each way to read it.
+ */
+export function placedIn(atlas, guess) {
+  const regions = regionsOf(atlas);
+  const text = String(guess ?? '').replace(/\s*\(([^()]+)\)\s*$/, ', $1').trim();
+  const inside = (found) => (e) => found.every((any) => any.some((r) => r.test(e)));
+  const parts = text.split(/[,،;]/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const found = parts.slice(1).map((x) => {
+      const k = key(x);
+      if (regions.has(k)) return regions.get(k);
+      const max = k.length < 5 ? 0 : typoAllowance(k.length);
+      const near = max && [...regions.keys()].find((r) => r[0] === k[0] && Math.abs(r.length - k.length) <= max && editDistance(k, r, max) <= max);
+      return near ? regions.get(near) : null;
+    }).filter(Boolean);
+    return found.length ? [{ name: parts[0], inside: inside(found) }] : [];
+  }
+  const words = text.split(/\s+/);
+  const out = [];
+  for (let n = Math.min(4, words.length - 1); n > 0; n--) {
+    const k = key(words.slice(-n).join(' '));
+    // Two letters after a space are a state's code; and Central America is no Central in America.
+    const found = k === 'america' ? null : regions.get(k)?.filter((r) => r.code !== 'country');
+    const name = words.slice(0, -n).join(' ').replace(/\s+in$/i, '');
+    // Something has to be left that is a name: "Lake Victoria" isn't a lake in
+    // Victoria, nor "Independence of Georgia" an Independence in Georgia.
+    if (found?.length && !/\s(?:of|the|and)$/i.test(name) && looseKey(name, atlas.lang).length > 1) out.push({ name, inside: inside([found]) });
+  }
+  return out;
+}
+
+/** Match a guess that says where the place is (placedIn). The place has to be there: "Paris, Texas" isn't a city in France. */
+function matchPlaced(atlas, rule, ways, slips) {
+  let wrong = null;
+  for (const { name, inside } of ways) {
+    const there = [...new Set([key(name), looseKey(name, atlas.lang)])].filter(Boolean)
+      .flatMap((k, i) => [...(atlas.index.get(k) || []).map((h) => ({ ...h, via: i ? 'loose' : 'exact' })), ...(atlas.loose.get(k) || []).map((h) => ({ ...h, via: 'loose' }))])
+      .filter((h) => inside(h.e));
+    const valid = there.filter((h) => rule.test(h.e, h.label));
+    if (valid.length) return { status: 'correct', ...pickBest(valid) };
+    const m = matchOnce(atlas, rule, name, slips);
+    if (m.status === 'correct' && inside(m.e)) return m;
+    if (there.length) wrong ??= { status: 'wrong', ...pickBest(there) };
+  }
+  return wrong;
+}
+
+/** One reading of a guess. Without `slips`, only as it is written. */
+function matchOnce(atlas, rule, guess, slips = true) {
   const k = key(guess);
   if (!k) return { status: 'empty' };
   const lk = looseKey(guess, atlas.lang);
@@ -889,7 +1090,9 @@ function matchOnce(atlas, rule, guess) {
   if (rule.typed?.has(k)) return { status: 'correct', e: typedAnswer(k, guess), label: guess, via: 'exact' };
   if (rule.kinds.includes('person') && k.length >= 4) {
     const short = shortNames(atlas, rule);
-    const e = short.get(k) || (wrong ? null : short.get(`~${skeleton(k)}`));
+    // Two rulers can sound the same: Cleopatra II and III.
+    const sounds = wrong ? null : short.get(`~${skeleton(k)}`);
+    const e = short.get(k) || (sounds && !clash(atlas, guess, sounds.name, true) ? sounds : null);
     if (e) return { status: 'correct', e, label: e.name, via: 'surname' };
   }
   if (wrong && rule.keepKnownNames) return wrong;
@@ -909,7 +1112,7 @@ function matchOnce(atlas, rule, guess) {
     const at = battleAt(atlas, rule, guess);
     if (at) return { status: 'correct', e: at.e, label: at.label, via: at.via };
   }
-  if (k.length < 4) return wrong || { status: 'unknown' };
+  if (k.length < 4 || !slips || AS_TYPED.has(k)) return wrong || { status: 'unknown' };
   const sk = skeleton(k);
   const fuzzy = (list) => list.map((h) => ({ ...h, via: 'fuzzy' }));
 
@@ -924,24 +1127,37 @@ function matchOnce(atlas, rule, guess) {
   if (spelled || slip) {
     const ans = answerKeys(atlas, rule);
     const allow = slip ? Math.min(1, answerTypoAllowance(k.length)) : answerTypoAllowance(k.length);
+    // Two slips are too many for a name of five letters, and for the one word an
+    // event is known by: "Brexit" isn't Brest, or the Treaty of Brest-Litovsk.
+    const may = (h, i, d, share) => {
+      if (d < 0.5) return true;
+      if (!fits(atlas, guess, h) || (h.word && d > 1) || (d >= 2 && ans.keys[i].length < 6 && k.length > 5)) return false;
+      if (d < 1.5) return true;
+      const own = ownLetters(guess, h.word || h.label);
+      return d <= (share ? share * own : Math.max(1, answerTypoAllowance(own)));
+    };
+    const fit = (i, d = 1, share = 0) => ans.hits[i].some((h) => may(h, i, d, share));
     if (wrong) {
       // A real place (or person) was typed, it just doesn't fit. Only a clear
       // slip on an answer's own name overrides it: one letter off, same first
       // letter ("Columbia" for Colombia, not "Bali" for Mali), and better
       // known when it's the same kind of thing.
-      const near = allow >= 1 && nearest(ans, k, sk, 1, true);
+      const near = allow >= 1 && nearest(ans, k, sk, 1, { mainOnly: true, fit });
       if (near) {
         const rival = Math.max(-1, ...hits.filter((h) => rule.kinds.includes(h.e.kind)).map((h) => h.e.fame));
         // A well-known one of the same kind was meant as typed: World War I isn't a slip on World War II.
         const cands = near.idx.filter((i) => ans.keys[i][0] === k[0] && (rival < KNOWN_AS_TYPED || ans.keys[i] === k)).flatMap((i) => ans.hits[i])
-          .filter((h) => h.e.fame > rival && sameSite(guess, h));
+          .filter((h) => h.e.fame > rival && fits(atlas, guess, h));
         if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
       }
     } else {
       // Autocorrect only ever corrects towards the prompt's own answers.
-      const near = nearest(ans, k, sk, allow);
-      const cands = near ? near.idx.filter((i) => !slip || ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i]).filter((h) => sameSite(guess, h)) : [];
+      const near = nearest(ans, k, sk, allow, { fit });
+      const cands = near ? near.idx.filter((i) => !slip || ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i].filter((h) => may(h, i, Math.floor(near.rank)))) : [];
       if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
+      // Not where the question gives letters away: every made-up "-berg" is close to a real one.
+      const small = slip || rule.bySpelling ? [] : smallSlips(ans, k, sk, lk, allow, fit).flatMap((i) => ans.hits[i]).filter((h) => fits(atlas, guess, h));
+      if (small.length) return { status: 'correct', ...pickBest(fuzzy(small)) };
     }
   }
   if (wrong) return wrong;
@@ -955,7 +1171,7 @@ function matchOnce(atlas, rule, guess) {
   // that isn't an answer: that would be guessing what the player meant.
   if (local || rule.guessOk(guess)) {
     const valid = nearestNames(atlas, k, sk, typoAllowance(k.length)).flatMap((name) => atlas.index.get(name))
-      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label) && sameSite(guess, h));
+      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label) && fits(atlas, guess, h));
     if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
   }
   return { status: 'unknown' };
@@ -972,7 +1188,7 @@ function matchOnce(atlas, rule, guess) {
  */
 export function matchLoosely(atlas, rule, guess) {
   const k = key(guess);
-  if (k.length < 7 || !(rule.guessOk(guess) || (atlas.lang && atlas.lang !== 'en'))) return null;
+  if (k.length < 7 || AS_TYPED.has(k) || !(rule.guessOk(guess) || (atlas.lang && atlas.lang !== 'en'))) return null;
   const cons = consonants(skeleton(k));
   const vowel = (c) => /[aeiou]/.test(c);
   const single = (x) => x.replace(/(.)\1+/g, '$1'); // doubled letters aren't slips here
@@ -992,15 +1208,31 @@ export function matchLoosely(atlas, rule, guess) {
     const room = same || nearly ? max : 3;
     const d = editDistance(single(k), single(fk), room);
     if (d > room) continue;
-    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && sameSite(guess, h));
+    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h));
     if (!hits.length || off + d > best) continue;
     if (off + d < best) {
       best = off + d;
       found = hits.slice();
     } else found.push(...hits);
   }
+  if (!found.length && k.length >= 8 && !rule.bySpelling) found = sloppily(ans, k).filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h));
   if (new Set(found.map((h) => h.e.k)).size !== 1) return null;
   return { status: 'correct', ...pickBest(found.map((h) => ({ ...h, via: 'fuzzy' }))) };
+}
+
+/** The answers' own names of nine letters or more that start like a guess and are 2.5 slips from it: "vebuzala" for Venezuela. */
+function sloppily({ keys, main, hits }, k) {
+  let best = 2.5;
+  let found = [];
+  for (let i = 0; i < keys.length; i++) {
+    if (!main[i] || keys[i].length < 9 || keys[i][0] !== k[0] || Math.abs(keys[i].length - k.length) > 2 || editDistance(k, keys[i], 4) > 4) continue;
+    const cost = slipCost(k, keys[i], best);
+    if (cost > best) continue;
+    if (cost < best) found = [];
+    best = cost;
+    found.push(...hits[i]);
+  }
+  return found;
 }
 
 /** Short description of a place, e.g. "city in France" or "river in Germany, Austria…". */

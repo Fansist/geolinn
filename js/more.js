@@ -4,8 +4,8 @@
 // the first letters of their names (data/more/, built by
 // tools/build-gazetteer.mjs), and one is only fetched when a guess isn't in the atlas.
 
-import { key, looseKey, editDistance, skeleton, hash } from './text.js';
-import { cityContinents, weightOf } from './engine.js';
+import { key, looseKey, editDistance, rewordings, skeleton, hash } from './text.js';
+import { cityContinents, placedIn, weightOf } from './engine.js';
 import { fileUrl } from './files.js';
 
 const KINDS = new Set(['city', 'island', 'lake', 'river', 'mountain', 'range', 'waterfall', 'desert', 'peninsula', 'bay', 'strait', 'sea', 'plateau']);
@@ -66,8 +66,9 @@ const biggest = (hits) => hits.sort((a, b) => ownName(b) - ownName(a) || b.e.fam
  * Match a guess against the lines of its shards. 'correct' when a place of that
  * name fits the rule, 'wrong' when the name is only known for something that
  * doesn't, otherwise null. One slip is forgiven in longer names that fit.
+ * With `inside`, only places that pass that test are looked at.
  */
-export function matchPlaces(atlas, rule, guess, lines) {
+export function matchPlaces(atlas, rule, guess, lines, inside = null) {
   const k = key(guess);
   const pk = placeKey(guess, atlas.lang);
   const hits = [];
@@ -83,11 +84,11 @@ export function matchPlaces(atlas, rule, guess, lines) {
       const nk = key(label);
       const npk = placeKey(label, atlas.lang);
       if (nk === k || npk === pk) {
-        for (const e of parsePlace(line, atlas)) hits.push({ e, label });
+        for (const e of parsePlace(line, atlas)) if (!inside || inside(e)) hits.push({ e, label });
         break;
       }
       if (slips && (oneSlip(k, nk) || skeleton(nk) === sk || (pk.length >= 8 && oneSlip(pk, npk)))) {
-        for (const e of parsePlace(line, atlas)) near.push({ e, label });
+        for (const e of parsePlace(line, atlas)) if (!inside || inside(e)) near.push({ e, label });
         break;
       }
     }
@@ -119,13 +120,25 @@ function linesFor(guess, lang, ms) {
   return shards.get(n);
 }
 
+/** The ways to read a guess here: as typed, spelled out ("Marsh Isl"), and as a place and where it is ("Shaver Lake, California"). */
+export const readings = (atlas, guess) => [
+  { name: guess }, ...rewordings(guess).map((name) => ({ name })), ...placedIn(atlas, guess),
+];
+
 /** Look a guess up among the smaller places. Resolves to a match, or null (also when offline). */
 export async function lookUp(atlas, rule, guess, ms = 4000) {
-  try {
-    return matchPlaces(atlas, rule, guess, await linesFor(guess, atlas.lang, ms));
-  } catch {
-    return null;
+  let best = null;
+  for (const { name, inside } of readings(atlas, guess)) {
+    let m = null;
+    try {
+      m = matchPlaces(atlas, rule, name, await linesFor(name, atlas.lang, ms), inside);
+    } catch {
+      return best;
+    }
+    if (m?.status === 'correct') return m;
+    best ||= m;
   }
+  return best;
 }
 
 /** Fetch a guess's file ahead, while the guess is still being typed. */

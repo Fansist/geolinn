@@ -603,8 +603,9 @@ const out = {
   countryTags,
   cityTags,
 };
-applyHistoryAudit(out);
+// First the countries: the corrections name them as the game has them.
 foldHistory(out);
+applyHistoryAudit(out);
 fs.writeFileSync(path.join(dataDir, 'history.json'), JSON.stringify(out));
 const size = fs.statSync(path.join(dataDir, 'history.json')).size;
 console.log(`history.json: ${people.length} people, ${states.length} former states, ${siteRows.length} sites, ${Object.keys(countryTags).length} tagged countries, ${cityTags.length} tagged cities (${formerCount} former capitals), ${(size / 1e6).toFixed(2)} MB`);

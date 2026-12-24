@@ -286,6 +286,185 @@ export function skeleton(k) {
     .replace(/(.)\1+/g, '$1');
 }
 
+// The keys next to each one on a phone's keyboard.
+const NEXT_KEYS = {
+  q: 'wa', w: 'qeas', e: 'wrsd', r: 'etdf', t: 'ryfg', y: 'tugh', u: 'yihj', i: 'uojk', o: 'ipkl', p: 'ol',
+  a: 'qwsz', s: 'awedzx', d: 'serfxc', f: 'drtgcv', g: 'ftyhvb', h: 'gyujbn', j: 'huiknm', k: 'jiolm', l: 'kop',
+  z: 'asx', x: 'zsdc', c: 'xdfv', v: 'cfgb', b: 'vghn', n: 'bhjm', m: 'njk',
+};
+// Half a slip: the key next to it, another vowel, or a letter that sounds the same.
+const NEAR = new Uint8Array(26 * 26);
+{
+  const near = (a, b) => { NEAR[(a.charCodeAt(0) - 97) * 26 + b.charCodeAt(0) - 97] = 1; };
+  for (const [a, row] of Object.entries(NEXT_KEYS)) for (const b of row) near(a, b);
+  for (const group of ['aeiouy', 'ck', 'kq', 'sz', 'cs', 'uw', 'vw', 'gk', 'gj']) for (const a of group) for (const b of group) if (a !== b) near(a, b);
+}
+const nearKey = (a, b) => a > 96 && a < 123 && b > 96 && b < 123 && NEAR[(a - 97) * 26 + b - 97] === 1;
+
+/**
+ * Like editDistance, with the slips people make most counted as half, a letter
+ * doubled or not among them: "qirld" is 1 from "world", "venuzwala" 1.5 from
+ * "venezuela". Anything over `max` comes back as more than `max`.
+ */
+export function slipCost(a, b, max = 2) {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > max) return max + 1;
+  if (rowA.length <= lb) {
+    rowA = new Int32Array(lb + 32);
+    rowB = new Int32Array(lb + 32);
+    rowC = new Int32Array(lb + 32);
+  }
+  let prev2 = rowC;
+  let prev = rowA;
+  let cur = rowB;
+  prev[0] = 0;
+  for (let j = 1; j <= lb; j++) prev[j] = prev[j - 1] + (b[j - 1] === b[j - 2] ? 1 : 2);
+  for (let i = 1; i <= la; i++) {
+    const ca = a.charCodeAt(i - 1);
+    const before = i > 1 ? a.charCodeAt(i - 2) : 0;
+    const drop = ca === before ? 1 : 2;
+    cur[0] = prev[0] + drop;
+    let least = cur[0];
+    for (let j = 1; j <= lb; j++) {
+      const cb = b.charCodeAt(j - 1);
+      const last = j > 1 ? b.charCodeAt(j - 2) : 0;
+      let v = prev[j - 1] + (ca === cb ? 0 : nearKey(ca, cb) ? 1 : 2);
+      if (prev[j] + drop < v) v = prev[j] + drop;
+      const put = cur[j - 1] + (cb === last ? 1 : 2);
+      if (put < v) v = put;
+      if (i > 1 && j > 1 && ca === last && before === cb && prev2[j - 2] + 2 < v) v = prev2[j - 2] + 2;
+      cur[j] = v;
+      if (v < least) least = v;
+    }
+    if (least > max * 2) return max + 1;
+    [prev2, prev, cur] = [prev, cur, prev2];
+  }
+  return prev[lb] / 2;
+}
+
+// Nationality words, by today's country (or by the state's own name, where there is none).
+const NATIONS = new Map((
+  'AF afghan;AL albanian;DZ algerian;AO angolan;AR argentine argentinian;AM armenian;AU australian;AT austrian austro;AZ azerbaijani azeri;BH bahraini;BD bangladeshi;'
+  + 'BY belarusian;BE belgian;BJ beninese;BO bolivian;BA bosnian;BW botswanan;BR brazilian;BG bulgarian;BI burundian;KH cambodian;CM cameroonian;CA canadian;TD chadian;'
+  + 'CL chilean;CN chinese sino;CO colombian;CG congolese;HR croatian croat;CU cuban;CY cypriot;CZ czech;DK danish dano;NL dutch;EC ecuadorian;EG egyptian;ER eritrean;'
+  + 'EE estonian;ET ethiopian;PH philippine filipino;FI finnish;FR french franco;GA gabonese;GM gambian;GE georgian;DE german germanic;GH ghanaian;GR greek greco;GT guatemalan;'
+  + 'GN guinean;GY guyanese;HT haitian;HN honduran;HU hungarian;IS icelandic;IN indian indo;ID indonesian;IR iranian persian;IQ iraqi;IE irish;IL israeli;IT italian italo;'
+  + 'JM jamaican;JP japanese;JO jordanian;KZ kazakh;KE kenyan;KR korean;KW kuwaiti;KG kyrgyz;LA laotian;LV latvian;LB lebanese;LR liberian;LY libyan;LT lithuanian;'
+  + 'MK macedonian;MG malagasy;MW malawian;MY malaysian malayan;ML malian;MT maltese;MR mauritanian;MX mexican;MD moldovan;MN mongolian mongol;ME montenegrin;MA moroccan;'
+  + 'MZ mozambican;MM burmese;NA namibian;NP nepalese;NI nicaraguan;NG nigerian;NO norwegian;OM omani;PK pakistani;PA panamanian;PY paraguayan;PE peruvian;PL polish;'
+  + 'PT portuguese;QA qatari;RO romanian;RU russian russo;RW rwandan;SA saudi;SN senegalese;RS serbian;SK slovak;SI slovenian slovene;SO somali;ES spanish;LK lankan;'
+  + 'SD sudanese;SE swedish;CH swiss;SY syrian;TW taiwanese;TJ tajik;TZ tanzanian;TH thai;TG togolese;TN tunisian;TR turkish turco ottoman;TM turkmen;UG ugandan;'
+  + 'UA ukrainian;GB british english anglo uk;US american us usa;UY uruguayan;UZ uzbek;VE venezuelan;VN vietnamese;YE yemeni;ZM zambian;ZW zimbabwean;'
+  + 'scotland scottish;wales welsh;prussia prussian;rome roman;byzantium byzantine;soviet soviet;athens athenian;sparta spartan;venice venetian;genoa genoese;normandy norman'
+).split(';').map((x) => x.split(' ')).flatMap(([code, ...words]) => words.map((w) => [w, code])));
+/** The country a nationality word is of ("algerian" is DZ), as its two-letter code. */
+export const nationOf = (word) => NATIONS.get(word);
+/** The words for a country's people and things, the plain one first ("greek", "greco"). */
+export const nationWords = (code) => [...NATIONS].filter(([, c]) => c === code).map(([w]) => w);
+
+const ORDINALS = ('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth '
+  + 'seventeenth eighteenth nineteenth twentieth').split(' ');
+const NUMBERS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
+// Wars are called by how long they lasted.
+const MORE_NUMBERS = { thirteen: 13, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, eighty: 80, hundred: 100 };
+const spellNumber = (n) => NUMBERS[n - 1] || Object.keys(MORE_NUMBERS).find((w) => MORE_NUMBERS[w] === n);
+const roman = (n) => {
+  let out = '';
+  for (const [r, v] of [['x', 10], ['ix', 9], ['v', 5], ['iv', 4], ['i', 1]]) for (; n >= v; n -= v) out += r;
+  return out;
+};
+/** The numbers a name mentions, however they are written: 2 for "World War II", "2nd" and "Second". */
+export function numbersOf(text) {
+  const words = normalize(text).split(' ');
+  return words.map((w, i) => {
+    if (/^\d+(?:st|nd|rd|th)?$/.test(w)) return parseInt(w, 10);
+    if (ORDINALS.includes(w)) return ORDINALS.indexOf(w) + 1;
+    if (NUMBERS.includes(w)) return NUMBERS.indexOf(w) + 1;
+    if (MORE_NUMBERS[w]) return MORE_NUMBERS[w];
+    if (/^[a-z]+\d+$/.test(w)) return Number(w.replace(/\D+/, '')); // "apollo13"
+    // "World War I", "Elizabeth I of England"; not the v of "Brown v. Board".
+    const single = i > 0 && (i === words.length - 1 || words[i + 1] === 'of');
+    if (/^[ivx]+$/.test(w) && (w.length > 1 || single)) for (let n = 1; n < 40; n++) if (roman(n) === w) return n;
+    return 0;
+  }).filter(Boolean);
+}
+
+const TITLES = /^(?:the )?(?:king|queen|emperor|empress|pope|tsar|czar|kaiser|sultan|shah|prince|princess|president|prime minister|chancellor|sir|lord|lady|captain|admiral|general|marshal|colonel|doctor|dr|professor) (?=\S)/;
+const OF_WORDS = 'treaty|peace|siege|sack|fall|battle|eruption|sinking|wreck|assassination|congress|council|partition|unification|conquest|invasion|liberation|coronation|edict';
+const STATE_WORDS = 'republic|kingdom|empire|duchy|sultanate|caliphate|principality';
+const SHORT_WORDS = { rep: 'republic', dem: 'democratic', mts: 'mountains', mtns: 'mountains', mtn: 'mountain', natl: 'national', isl: 'island', govt: 'government', emp: 'empire' };
+// Misspellings too far from the name to be a slip. They only count where the name is an answer.
+const MISSPELT = {
+  oakland: 'auckland', raily: 'raleigh', reily: 'raleigh', raley: 'raleigh', yakouskt: 'yakutsk', yakoutsk: 'yakutsk', ishgal: 'ischgl', ishgl: 'ischgl',
+};
+
+// Real events the game leaves out, spelled right, that are two letters from one it has (Operation Brevity).
+export const AS_TYPED = new Set(['brexit']);
+
+// "Titanic sinks", "Berlin Wall coming down", "murder of Lincoln", by the word events go by.
+const HAPPENED = [
+  [/^(.{3,}) (?:sinks|sank|sunk)$/, 'sinking of $1'],
+  [/^(.{3,}) (?:falls|fell|falling|(?:coming|comes|came) down|collapses?|collapsed|collapsing)$/, 'fall of $1'],
+  [/^(?:the )?collapse of (?:the )?(.{3,})$/, 'fall of $1'],
+  [/^(.{3,}?)s? (?:murder|murdered|killed|killing|shot|shooting|assassinated|death|dies|died)$/, 'assassination of $1'],
+  [/^(?:the )?(?:murder|killing|shooting|death) of (.{3,})$/, 'assassination of $1'],
+  [/^(.{3,}) (?:erupts|erupted|erupting)$/, 'eruption of $1'],
+  [/^(?:the )?burning of (.{3,})$/, 'great fire of $1'],
+  // The start, the end or the signing of something is still that thing.
+  [/^(?:the )?(?:start|beginning|outbreak|end|ending|signing) of (?:the )?(.{3,})$/, '$1'],
+  [/^(.{4,}) (?:starts|started|begins|began|ends|ended|ending|breaks out|broke out)$/, '$1'],
+];
+const WORLD_WAR = [
+  [/\bww ?(?:1|i|one)\b|\bworld war (?:1|one)\b|\bfirst world war\b/, 'world war i'],
+  [/\bww ?(?:2|ii|two)\b|\bworld war (?:2|two)\b|\bsecond world war\b/, 'world war ii'],
+];
+
+/**
+ * Other ways to write a guess, for when nothing goes by it as typed: "1st" for
+ * First, "Henry the Eighth", "Versailles Treaty", "Rep of Congo", "Titanic
+ * sinks", "end of WW2".
+ *
+ * `people`, `events` and `states` say what the question asks for: only people
+ * have titles to leave out (General Santos is a city) and numbers, and only
+ * countries are a republic or a kingdom. With `slips`, only the ways that can
+ * be misspelt as well: "Republic of Roman" is two letters from the Republic of Yemen.
+ */
+export function rewordings(guess, { people = false, events = false, states = false, slips = false } = {}) {
+  const s = normalize(guess);
+  const out = new Set();
+  const words = s.split(' ');
+  const head = words.slice(0, -1);
+  const last = words[words.length - 1];
+  const nth = (w) => (/^\d{1,2}(?:st|nd|rd|th)$/.test(w) ? parseInt(w, 10) : ORDINALS.indexOf(w) + 1);
+  let spelled = words.map((w) => (/^\d{1,2}(?:st|nd|rd|th)$/.test(w) ? ORDINALS[parseInt(w, 10) - 1] || w : SHORT_WORDS[w] || w)).join(' ');
+  // "7 years war", "30 years' war".
+  if (events) spelled = spelled.replace(/^(\d+)(?= (?:years?|days?|weeks?|months?)\b)/, (n) => spellNumber(Number(n)) || n);
+  out.add(spelled);
+  if (head.length && last === 'is') out.add([...head, 'islands'].join(' '));
+  if (head.length && last === 'np') out.add([...head, 'national park'].join(' '));
+  if (people && head.length) {
+    // Rulers: "Louis the 14th", "Louis Fourteenth", "Louis 14".
+    const n = nth(last) || (/^\d{1,2}$/.test(last) ? Number(last) : 0);
+    if (n > 0 && n < 30) out.add([...(head[head.length - 1] === 'the' ? head.slice(0, -1) : head), roman(n)].join(' '));
+  }
+  if (events && !slips) {
+    if (head.length && NUMBERS.includes(last)) out.add([...head, NUMBERS.indexOf(last) + 1].join(' '));
+    // One war of several, or several called one.
+    if (/ wars?$/.test(spelled)) out.add(/ war$/.test(spelled) ? `${spelled}s` : spelled.slice(0, -1));
+    const plain = WORLD_WAR.reduce((x, [test, name]) => x.replace(test, name), spelled);
+    out.add(plain);
+    for (const [test, said] of HAPPENED) if (test.test(plain)) out.add(plain.replace(test, said));
+  }
+  const turned = new RegExp(`^(.{3,}) (${states && !slips ? `${OF_WORDS}|${STATE_WORDS}` : OF_WORDS})$`).exec(spelled);
+  if (turned) out.add(`${turned[2]} of ${turned[1]}`);
+  if (people) for (const x of [s, ...out]) if (TITLES.test(x)) out.add(x.replace(TITLES, ''));
+  const meant = MISSPELT[s.replace(/ /g, '')];
+  if (meant) out.add(meant);
+  out.delete(s);
+  return [...out].filter(Boolean);
+}
+
 /** How many typos we forgive for a guess of this (key) length. */
 export function typoAllowance(len) {
   if (len >= 9) return 2;
