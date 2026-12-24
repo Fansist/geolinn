@@ -150,6 +150,7 @@ tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
 tools/world-heritage.mjs     UNESCO's list as of July 2026: missing sites, other names, sites taken off it
+tools/shipwrecks.mjs         ships lost before 1950, with the year each was lost
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
 tools/build-pictures.mjs     builds data/pictures.json: public-domain pictures of History answers, for the picture of the day
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
@@ -295,6 +296,8 @@ To review the history prompts, run `node --max-old-space-size=4096 tools/audit.m
 The translation test report of December 2026 led to more fixes, applied to the snapshot the same way: modern countries for well-known former states (the Ottoman Empire under Turkey, not Greece), and military operations that were not fighting (plans, evacuations, covert and propaganda programmes) filed as events, not battles (`tools/apply-history-audit.mjs`).
 
 World Heritage Sites were checked one by one against UNESCO's list as of July 2026 (`tools/world-heritage.mjs`, applied by `tools/apply-history-audit.mjs`). A site counts by its listing's name, the town it is in when the listing is that town's old centre, and the well-known parts of a joint listing. Words that only say what a place is ("Historic Centre of", "Castle") don't decide a match, and a typing slip has to be in the rest of the name. Sites UNESCO took off its list are recognised but don't count.
+
+Shipwrecks (`tools/shipwrecks.mjs`, about 1,290 ships lost before 1950) carry the year the ship was lost, from Wikidata checked against the fate given in each ship's Wikipedia article; the class downloads only had a date for 46. A wreck by a bare name that could be anything ("Dresden", "Arizona") counts on the shipwreck question only. Ships few would name as a wreck are tagged `ship`: they answer no other question and are scored as rarely named.
 
 How often an answer is expected comes from how widely it is written about, which misjudges some names. The corrections are lists: `SITE_FAME` in `tools/history-extras.mjs` (an old town's listing counts as the town, Chichen Itza as the ruins rather than the village), `KNOWN_OFFICES` there (a chancellor is known as chancellor even when the description only says "German stateswoman"), and `OLYMPIC_LIKELY`, `FORMER_CAPITAL_KNOWN` and `worldWarsBoost` in `tools/history-lists.mjs`, which become a question's `boost`. Boosts, like the 60% cap on one answer, are left alone for the dailies being played.
 

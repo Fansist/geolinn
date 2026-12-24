@@ -602,6 +602,10 @@ export const EVENT_AUDIT = {
   'Battle of Vouille': { name: 'Battle of Vouillé', aliases: ['Vouillé'] },
   'Siege of Odesa 1941': { name: 'Siege of Odesa', aliases: ['Odesa', 'Odessa', 'Siege of Odessa', 'Battle of Odessa', 'Battle of Odesa'], dropAliases: ['Odesa 1941'] },
   'Revolutionary Armed Forces of Colombia': { drop: true },
+  // A liner broken up in 1936 and a school, filed as shipwrecks.
+  'SS Orsova': { drop: true }, 'HMS Conway': { drop: true }, 'Wreck of the RMS Titanic': { drop: true },
+  // A Portuguese liner, not the one torpedoed in 1915.
+  'SS Lusitania': { name: 'Wreck of SS Lusitania (1911)', dropAliases: ['SS Lusitania'] },
   'World War III': { tags: 'never' },
   'Anfal campaign': { exclude: true },
   'Ottoman conquest of Adrianople': {

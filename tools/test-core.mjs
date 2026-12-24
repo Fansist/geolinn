@@ -823,6 +823,21 @@ if (hasHistory && hasEvents) {
     }
   }
   check('h-ev-shipwreck', 'Titanic', 'correct', 'Sinking of the Titanic');
+  // Ships lost before 1950 (tools/shipwrecks.mjs). By a name that could be anything
+  // they answer only this question; the lesser-known ones answer no other.
+  check('h-ev-shipwreck', 'SS Lusitania', 'correct', 'Sinking of the RMS Lusitania');
+  check('h-ev-shipwreck', 'bismark', 'correct', 'Sinking of the Bismarck');
+  check('h-ev-shipwreck', 'Arizona', 'correct', 'Sinking of USS Arizona');
+  check('h-ev-shipwreck', 'U96', 'correct', 'Sinking of U-96');
+  check('h-ev-shipwreck', 'HMS Conway', 'unknown');
+  check('h-ev-era-1900-1945', 'Arizona', 'wrong');
+  check('h-ev-era-1900-1945', 'Sinking of the Yamato', 'correct', 'Sinking of the Yamato');
+  check('h-ev-era-1900-1945', 'U-96', 'wrong');
+  {
+    const rule = compileRule(byId.get('h-ev-shipwreck').rule);
+    const points = (name) => scoreAnswer(atlas, rule, matchGuess(atlas, rule, name).e).points;
+    assert.ok(points('Titanic') < points('Mary Rose') && points('Mary Rose') < points('USS Saratoga'), 'the Titanic is the common answer, the Saratoga a rare one');
+  }
   check('h-bt-cont-OC', 'Battle of Guam (1941)', 'correct', 'Battle of Guam (1941)');
   check('h-bt-cont-OC', 'Pearl Harbor', 'correct', 'Attack on Pearl Harbor');
   check('h-bt-cont-OC', 'Battle of the Philippine Sea', 'correct');

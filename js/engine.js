@@ -274,13 +274,19 @@ const READERS = {
   },
   // Battles, wars and other events (tools/build-events.mjs). `ccs` is where it
   // happened, by today's countries. Names after an empty one are second-hand: a
-  // battle's place by another name ("Beijing" for the Battle of Beiping–Tianjin).
+  // battle's place by another name ("Beijing" for the Battle of Beiping–Tianjin),
+  // or a wrecked ship by a name that could be anything ("Dresden").
   * events(atlas, { rows }, add) {
     for (const [i, [name, al, kind, tags, start, end, ccs, conts, fame, desc]] of rows.entries()) {
       if (i % PAUSE === 0) yield;
       const [own, places] = al.split('||');
       const e = { kind, name, aliases: list(own, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc };
       if (places) e.placeNames = places.split('|');
+      // "shipwreck-" is a ship few would name as a wreck: a minor role, as for people.
+      if (tags.includes('-')) {
+        e.minor = e.tags.filter((t) => t.endsWith('-')).map((t) => t.slice(0, -1));
+        e.tags = e.tags.map((t) => t.replace(/-$/, ''));
+      }
       add(e, 'events', i);
     }
   },
@@ -535,7 +541,7 @@ export function compileRule(rule) {
   if (w.lacks) spell.push((n) => !letters(n).includes(w.lacks));
   if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
   // Tagged "never": known by name, but no question's answer (World War III hasn't happened).
-  const entityOk = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && tests.every((t) => t(e));
+  const entityOk = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && (w.tag === 'shipwreck' || !e.tags?.includes('ship')) && tests.every((t) => t(e));
   const spellOk = (label) => spell.every((t) => t(label));
   // Spelling prompts ask about the English name, in every language: a name in
   // the player's language ("Alemania", "Кения") is judged by the English name.
@@ -544,6 +550,11 @@ export function compileRule(rule) {
     if (label !== e.name && e.localNames?.includes(label)) return e.name;
     return label;
   };
+  // A shipwreck by the ship's bare name ("Dresden", "Arizona") answers only the
+  // question about shipwrecks; one known only for its loss is no answer elsewhere.
+  const shipName = (e, label) => e.placeNames && label !== e.name && !e.aliases.includes(label)
+    && (e.placeNames.includes(label) || !normalize(label).includes(' '));
+  const labelOk = (e, label) => e.kind !== 'event' || w.tag === 'shipwreck' || !e.tags?.includes('shipwreck') || !shipName(e, label);
   const often = (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1);
   return {
     kinds: [...kinds],
@@ -557,7 +568,8 @@ export function compileRule(rule) {
     entityOk,
     spellOk,
     spellOf,
-    test: (e, label = e.name) => entityOk(e) && spellOk(spellOf(e, label)),
+    labelOk,
+    test: (e, label = e.name) => entityOk(e) && labelOk(e, label) && spellOk(spellOf(e, label)),
     // Whether a typed guess can be judged on spelling before knowing what it names.
     guessOk: (guess) => !spell.length || !isLatinName(guess) || spellOk(guess),
   };
@@ -690,7 +702,7 @@ export function* answerKeySteps(atlas, rule) {
         const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
         if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, own);
       }
-      for (const label of e.placeNames || []) if (rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, 1);
+      for (const label of e.placeNames || []) if (rule.labelOk(e, label) && rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, 1);
       // "Elicot" for Ellicott City, "Gallile" for the Sea of Galilee.
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);
       // Names in the player's language, judged on spelling by the English name.
