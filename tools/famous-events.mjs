@@ -14,6 +14,7 @@ Babylonian captivity||||-597|-538|IQ IL|Babylonian Exile;Babylonian Captivity
 Death of Alexander the Great ~58||||-323||IQ|Death of Alexander
 Neolithic Revolution||||-10000||-|Agricultural Revolution;First Agricultural Revolution
 Battle of the Allia||battle||||IT|Allia;Gallic Sack of Rome;Sack of Rome by the Gauls
+Library of Alexandria ~58|Destruction of the Library of Alexandria|||-48||EG|Library of Alexandria;Burning of the Library of Alexandria;Fire of Alexandria;Burning of Alexandria|ancient library burnt in Caesar's war
 Nativity of Jesus|Birth of Jesus|||-4||IL|Birth of Christ;Nativity;Nativity of Jesus;Birth of Jesus Christ
 Crucifixion of Jesus||||33||IL|Crucifixion;Death of Jesus;Crucifixion of Christ;Death of Christ;Crucifixion of Jesus Christ
 Edict of Milan||||313||IT|
@@ -28,6 +29,7 @@ Hijrah||||622||SA|Hijra;Hegira;Hejira;Migration to Medina
 Taika Reform||||645||JP|Taika Reforms
 Third Council of Constantinople||||680|681|TR|
 Second Council of Nicaea||||787||TR|
+Viking Age||||793|1066|-|Vikings;Viking Raids;Viking Invasions;Viking Expansion;Viking Era
 Q1450935 ~45|Coronation of Charlemagne|||800||IT|Crowning of Charlemagne;Charlemagne's Coronation|crowned emperor by the pope in Rome
 Oaths of Strasbourg|||treaty|842||FR|
 Cadaver Synod||||897||IT|Trial of Pope Formosus
@@ -185,7 +187,7 @@ North Sea flood of 1953||||1953||NL GB BE|North Sea Flood;1953 Flood
 Coronation of Elizabeth II||||1953||GB|Coronation of Queen Elizabeth II;Coronation of Queen Elizabeth;Queen Elizabeth's Coronation
 Brown v. Board of Education||||1954||US|Brown versus Board of Education
 Civil rights movement||||1954|1968|US|American Civil Rights Movement;US Civil Rights Movement
-Montgomery bus boycott||||1955|1956|US|Rosa Parks Bus Boycott;Bus Boycott
+Montgomery bus boycott||||1955|1956|US|Rosa Parks;Rosa Parks Bus Boycott;Bus Boycott
 Warsaw Pact|||coldwar treaty|1955||PL|Formation of the Warsaw Pact;Signing of the Warsaw Pact;Creation of the Warsaw Pact
 Hundred Flowers Campaign||||1956|1957|CN|
 Sputnik crisis|||coldwar|1957||US RU|Launch of Sputnik;Sputnik;Sputnik Launch
@@ -198,6 +200,7 @@ Greensboro sit-ins||||1960||US|
 1960 U-2 incident|||coldwar|1960||RU|U-2 Incident;U2 Incident
 Berlin Wall ~60|Construction of the Berlin Wall||coldwar|1961||DE|Building of the Berlin Wall;Berlin Wall|East Germany walls off West Berlin
 Apollo program|||coldwar|1961|1972|US|Project Apollo;Apollo Missions
+Vostok 1|||coldwar|1961||KZ RU|First Man in Space;First Human in Space;First Person in Space;Yuri Gagarin;Gagarin;First Human Spaceflight
 Second Vatican Council||||1962|1965|VA|Vatican II
 March on Washington||||1963||US|March on Washington for Jobs and Freedom;I Have a Dream;I Have a Dream Speech
 Civil Rights Act of 1964||||1964||US|Civil Rights Act
@@ -208,8 +211,10 @@ Apollo 1||||1967||US|Apollo 1 Fire
 Dagen H||||1967||SE|H Day
 May 68||||1968||FR|May 1968;May 68 Protests;May 1968 Protests
 Protests of 1968||||1968||-|1968 Protests|student and worker protests around the world
+Apollo 8|||coldwar|1968||-|First Flight around the Moon
 Stonewall riots||||1969||US|Stonewall;Stonewall Uprising
 Woodstock||||1969||US|Woodstock Festival;Woodstock Music Festival
+Apollo 13|||coldwar|1970||-|Houston We Have a Problem
 1970 Bhola cyclone||||1970||BD|Bhola Cyclone
 1973 oil crisis||||1973|1974|-|Oil Crisis;Oil Embargo;1973 Oil Embargo;Oil Shock
 The Rumble in the Jungle|Rumble in the Jungle|||1974||CD|

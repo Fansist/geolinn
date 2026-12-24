@@ -135,7 +135,8 @@ function fillMissing(family, wanted, fetchPart, chunk) {
     .flatMap((f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8')).map((r) => r.p ?? r.s)));
   const missing = [...new Set(wanted)].filter((id) => !have.has(id)).sort();
   for (let i = 0; i < missing.length; i += chunk) {
-    fetchPart(`${family}-details-m${String(i / chunk).padStart(3, '0')}-${missing[i]}-${missing.length}`, missing.slice(i, i + chunk));
+    const part = missing.slice(i, i + chunk);
+    fetchPart(`${family}-details-m${String(i / chunk).padStart(3, '0')}-${missing[i]}-${missing.length}-${listId(part)}`, part);
   }
 }
 

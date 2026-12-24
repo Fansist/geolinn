@@ -7,7 +7,7 @@ import { emptyPassport, normalizePassport, stamp, summarize as passportSummary, 
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
+import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, matchLoosely, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
@@ -828,6 +828,58 @@ if (hasHistory && hasEvents) {
     'Turco-Egyptian conquest of Sudan', 'Russo-Persian Treaty of Friendship', 'Civil wars of the Tetrarchy', 'Arequito Revolt', 'Wonsan Landing Operation']) {
     assert.ok(atlas.index.get(key(name))?.some((h) => h.e.name === name), `${name} is in the atlas`);
   }
+  // Other ways to write an answer: numbers, short forms, another word order.
+  check('h-war-in-IT', '1st Punic War', 'correct', 'First Punic War');
+  check('h-war-medieval', 'byzantine-sassanid wars', 'correct', 'Byzantine–Sassanid War of 602–628');
+  check('h-p-pope', 'Pope John Paul 2', 'correct', 'John Paul II');
+  check('h-p-engmonarch', 'King Henry the 8th', 'correct', 'Henry VIII of England');
+  check('h-ev-treaty', 'Versailles Treaty', 'correct', 'Treaty of Versailles');
+  check('c-cont-AF', 'Rep of Congo', 'correct', 'Republic of the Congo');
+  check('ci-in-NZ', 'Oakland', 'correct', 'Auckland');
+  check('us-city-NC', 'Raily', 'correct', 'Raleigh');
+  check('ci-regcap-RU', 'Yakouskt', 'correct', 'Yakutsk');
+  // Several small slips in a longer name: the next key, another vowel.
+  check('c-lang-spanish', 'Venuzwala', 'correct', 'Venezuela');
+  assert.equal(matchLoosely(atlas, compileRule(byId.get('c-lang-spanish').rule), 'Vebuzala')?.e.name, 'Venezuela');
+  check('h-war-1900s', 'Fist Qirld War', 'correct', 'World War I');
+  check('h-whs-TR', 'Dobegli Tepe', 'correct', 'Göbekli Tepe');
+  // A place and where it is. It has to be there.
+  check('ci-in-GR', 'Athens, Greece', 'correct', 'Athens');
+  check('ci-in-GR', 'Athens Greece', 'correct', 'Athens');
+  check('ci-in-CA', 'London, Ontario', 'correct', 'London');
+  check('ci-in-CA', 'Vancouver BC', 'correct', 'Vancouver');
+  check('us-city-NC', 'Raleigh, NC', 'correct', 'Raleigh');
+  check('us-city-start-c', 'Cambridge MA', 'correct', 'Cambridge');
+  check('us-city-start-k', 'Kansas City, Missouri, USA', 'correct', 'Kansas City');
+  check('ci-in-FR', 'Paris, Texas', 'wrong', 'Paris');
+  check('ci-in-GR', 'Athens, Georgia', 'wrong', 'Athens');
+  // Things that only look like another way to write an answer.
+  for (const [prompt, guess] of [['ci-in-BR', 'General Santos'], ['ci-in-ZA', 'Prince George'], ['c-cont-AS', 'Roman Republic'], ['us-city-start-c', 'Central America'],
+    ['h-war-1500s', '19 years war'], ['us-city-start-k', 'konisberg'], ['ci-end-berg', 'Keningsberg'], ['ci-in-JP', 'Oakland'], ['c-cont-EU', 'Lévignen'], ['n-lake-any', 'Victoria, Texas']]) {
+    const match = matchGuess(atlas, compileRule(byId.get(prompt).rule), guess);
+    assert.notEqual(match.status, 'correct', `${guess} isn't an answer to ${prompt}, but counted as ${match.e?.name}`);
+  }
+  // What people call an event: "independence", "collapse of", "end of".
+  for (const [guess, name] of [['Algerian independence', 'Algerian War'], ['Independence of Algeria', 'Algerian War'], ['Haitian independence', 'Haitian Revolution'],
+    ['American independence', 'United States Declaration of Independence'], ['Iraq war', 'Iraq War'], ['End of World War 2', 'World War II'], ['7 years war', "Seven Years' War"],
+    ['Titanic sinks', 'Sinking of the Titanic'], ['Death of Caesar', 'Assassination of Julius Caesar'], ['Collapse of Rome', 'Fall of the Western Roman Empire'],
+    ['Burning of Rome', 'Great Fire of Rome'], ['Apollo 13', 'Apollo 13'], ['The plague', 'Black Death'], ['Vikings', 'Viking Age'], ['Mongol invasion', 'Mongol invasions and conquests'],
+    ['First man in space', 'Vostok 1'], ['Library of Alexandria', 'Destruction of the Library of Alexandria']]) check('h-ev-any', guess, 'correct', name);
+  // A number or a nation is never a slip, nor is another real event.
+  for (const guess of ['Brexit', 'Swiss independence', 'Independence of Kenya', 'Independence of Georgia', 'Apollo 19']) {
+    const match = matchGuess(atlas, compileRule(byId.get('h-ev-any').rule), guess);
+    assert.notEqual(match.status, 'correct', `${guess} isn't in the atlas, but counted as ${match.e?.name}`);
+  }
+  // Words in common don't leave room for more slips in the rest.
+  for (const guess of ['Zainsk Reservoir', 'La Mesa Reservoir']) assert.notEqual(matchGuess(atlas, compileRule(byId.get('n-lake-any').rule), guess).status, 'correct', guess);
+  // The person meant, not one with a similar name.
+  check('h-p-inventor-GB', 'Alexander Fleming', 'correct', 'Alexander Fleming');
+  check('h-p-byzantine', 'Constantine XI', 'correct', 'Konstantinos XI Palaiologos');
+  check('h-p-philosopher-CN', 'Zhuangzi', 'correct', 'Zhuang Zhou');
+  check('h-p-pharaoh', 'Cleopatra 2', 'correct', 'Cleopatra II of Egypt');
+  check('h-p-russia', 'Ivan 4', 'correct', 'Ivan the Terrible');
+  check('h-p-uspres', 'Bush Jr', 'correct', 'George W. Bush');
+  for (const guess of ['Edward IX', 'Victoria II', 'Henry 9']) assert.notEqual(matchGuess(atlas, compileRule(byId.get('h-p-engmonarch').rule), guess).status, 'correct', guess);
   // A battle by its place, whatever kind of fight it's called: sieges count too.
   check('h-bt-in-AT', 'Vienna Siege', 'correct', 'Battle of Vienna');
   check('h-bt-in-AT', 'Second Siege of Vienna', 'correct', 'Battle of Vienna');
@@ -1414,8 +1466,7 @@ if (hasHistory && hasEvents) {
 // Guesses real players made that the game used to refuse (December 2026).
 {
   console.log('refused guesses');
-  const { matchPlaces, placeKey, shardOf, moreApplies, SHARDS } = await import('../js/more.js');
-  const { matchLoosely } = await import('../js/engine.js');
+  const { matchPlaces, placeKey, readings, shardOf, moreApplies, SHARDS } = await import('../js/more.js');
   // Misspelt or shortened answers the atlas has.
   check('n-island-AS', 'Kho Tao', 'correct', 'Ko Tao');
   check('n-island-AS', 'Tao', 'correct', 'Ko Tao');
@@ -1493,6 +1544,19 @@ if (hasHistory && hasEvents) {
   look('us-city-WV', 'Davis', 'correct', 'Davis');
   look('ci-in-FR', 'Longlac', 'wrong');
   look('ci-in-FR', 'qwertyuiop', null);
+  // A smaller place with where it is, or badly misspelt, as lookUp reads it.
+  const lookEach = (id, guess) => {
+    for (const { name, inside } of readings(atlas, guess)) {
+      const m = matchPlaces(atlas, compileRule(byId.get(id).rule), name, linesOf(name), inside);
+      if (m?.status === 'correct') return m.e.name;
+    }
+    return null;
+  };
+  assert.equal(lookEach('n-lake-NA', 'Shaver Lake, California'), 'Shaver Lake');
+  assert.equal(lookEach('us-city-CO', 'Winter Park, Colorado'), 'Winter Park');
+  assert.equal(lookEach('ci-in-IT', 'Paluzza Italy'), 'Paluzza');
+  assert.equal(lookEach('ci-in-IT', 'Paluzza, France'), null);
+  assert.equal(lookEach('ci-in-AT', 'Ishgal'), 'Ischgl');
   // Funkstown, Maryland, was once called Jerusalem Town.
   assert.notEqual(matchPlaces(atlas, compileRule(byId.get('us-city-start-j').rule), 'Jerusalem', linesOf('Jerusalem'))?.status, 'correct');
   // A prompt about capitals or hand-picked places never takes a small town.

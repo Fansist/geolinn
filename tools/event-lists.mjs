@@ -110,7 +110,7 @@ export const FAMOUS_EVENTS = {
 export const EXCLUDED_FAMOUS = [
   'The Holocaust', 'Holocaust', 'Shoah', 'Armenian genocide', 'Rwandan genocide', 'Cambodian genocide', 'Bosnian genocide',
   'Srebrenica massacre', 'Srebrenica', 'Nanjing Massacre', 'Nanking Massacre', 'Rape of Nanking', 'Holodomor',
-  'September 11 attacks', '9/11', 'September 11', '9-11', 'Twin Towers attack',
+  'September 11 attacks', '9/11', 'September 11', '9-11', 'Twin Towers attack', 'Twin Towers', 'World Trade Center', 'World Trade Center attack',
   "St. Bartholomew's Day massacre", "Saint Bartholomew's Day massacre", 'Wounded Knee Massacre', 'Wounded Knee',
   'Sand Creek massacre', 'Sand Creek', 'Great Famine', 'Irish Potato Famine', 'Irish Famine', 'Potato Famine', 'Great Irish Famine',
   'Atomic bombings of Hiroshima and Nagasaki', 'Hiroshima', 'Nagasaki', 'Bombing of Hiroshima', 'Hiroshima bombing', 'Atomic bombing of Hiroshima',
