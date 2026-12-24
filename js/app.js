@@ -2635,6 +2635,13 @@ const WRONG_NOTES = {
   },
 };
 
+/** Self-declared states the atlas counts as part of the country they left, as the game's languages spell them. */
+const BROKE_AWAY = new Set(`transnistria|transnístria|transnistrie|transnistrien|pridnestrovie|приднестровье|υπερδνειστερία|ट्रांसनिस्त्रिया|טרנסניסטריה
+abkhazia|abjasia|abecásia|abkhazie|abchasien|абхазия|αμπχαζία|अबखाज़िया|אבחזיה
+south ossetia|osetia del sur|ossétia do sul|ossétie du sud|südossetien|ossetia selatan|южная осетия|νότια οσετία|दक्षिण ओसेशिया|דרום אוסטיה|דרום אוסטייה
+northern cyprus|north cyprus|turkish republic of northern cyprus|trnc|chipre del norte|chipre do norte|chypre du nord|nordzypern|siprus utara|северный кипр|βόρεια κύπρος|उत्तरी साइप्रस|צפון קפריסין
+somaliland|somalilandia|somalilândia|сомалиленд|σομαλιλάνδη|सोमालीलैंड|סומלילנד`.split(/[|\n]/).map(key));
+
 function onGuess(raw) {
   const guess = raw.trim();
   const input = $('#guess');
@@ -2818,7 +2825,9 @@ function rejectGuess(p, guess, m) {
 /** Why a guess doesn't count, in the player's language. */
 function wrongText(p, guess, m) {
   let msg;
-  if (isOutline(p) && m.status === 'wrong') {
+  if (m.status !== 'correct' && p.rule.kinds.includes('country') && BROKE_AWAY.has(key(guess))) {
+    msg = t("“{guess}” broke away, but few or no countries recognise it, so it doesn't count as a country here.", { guess });
+  } else if (isOutline(p) && m.status === 'wrong') {
     const way = wayFrom(p, m.e);
     msg = way ? `${t(way.next ? 'Not {name}, but they share a border.' : 'Not {name}.', { name: shown(m.e) })} ${t(HEAD[way.dir], { km: way.km })}`
       : t('Not {name}. Try again.', { name: shown(m.e) });
@@ -2836,7 +2845,8 @@ function wrongText(p, guess, m) {
     const name = shown(m.e);
     // English puts an article before the description; translations don't need one.
     const what = lang === 'en' ? withArticle(describe(atlas, m.e)) : describeShown(m.e, ', ');
-    if (m.e.kind === 'territory') msg = t('{name} is a territory, not an independent country.', { name });
+    if (m.e.kind === 'territory') msg = t(p.rule.kinds[0] === 'state' ? '{name} is a territory, not a state.' : '{name} is a territory, not an independent country.', { name });
+    else if (p.rule.where?.state === 'GA' && m.e.ccs?.includes('GE')) msg = t('{name} is in the country of Georgia. This question is about the US state.', { name });
     else if (m.via === 'fuzzy') msg = t("Read as {name}, {what}. It doesn't fit this one.", { name, what });
     else msg = t("{name} is {what}. That doesn't fit.", { name, what });
     const note = WRONG_NOTES[p.id]?.[m.e.k];

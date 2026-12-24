@@ -618,6 +618,60 @@ function pickBest(hits) {
   return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || (a.second || 0) - (b.second || 0) || rankOf(b) - rankOf(a))[0];
 }
 
+// What a wrong guess is taken for is the thing of that name nearest to what was
+// asked: on a question about states, "Delaware" is the state, not a town in Ohio.
+const GROUPS = { country: 'land', territory: 'land', state: 'land', city: 'town', pastcountry: 'past', site: 'past', battle: 'event', war: 'event', event: 'event', person: 'person' };
+const groupOf = (kind) => GROUPS[kind] || 'nature';
+/** By the group asked for: how much better known a namesake from another one has to be to come first. */
+const FARTHER = {
+  land: { land: 5, town: 200, nature: 200, past: 210, event: 240, person: 260 },
+  town: { land: 10, nature: 20, past: 45, event: 60, person: 60 },
+  nature: { nature: 5, land: 15, town: 15, past: 35, event: 60, person: 60 },
+  past: { past: 5, land: 15, town: 15, nature: 20, event: 30, person: 40 },
+  event: { event: 0, past: 10, land: 10, town: 10, nature: 15, person: 10 },
+  person: { past: 20, event: 25, land: 20, town: 20, nature: 25 },
+};
+const PLACES = new Set(['land', 'town', 'nature']);
+function describeWrong(atlas, rule, guess, k, hits) {
+  const asked = groupOf(rule.kinds[0]);
+  const words = (s) => normalize(s).split(' ').length;
+  // "Cromwell", on a question about events, is Oliver and not a town in Connecticut.
+  const named = asked === 'event' ? (atlas.surnames.get(k) || []).map((h) => ({ ...h, via: 'surname' })) : [];
+  const likely = [...hits, ...named].filter((h) => {
+    if (rule.kinds.includes(h.e.kind) || h.via === 'surname') return true;
+    const typed = key(h.label);
+    const names = [h.e.k, ...(h.e.local ? [key(h.e.local)] : [])];
+    const own = names.includes(typed) || groupOf(h.e.kind) === 'land';
+    // A place was asked for: nobody means the inventor Richard Drew, or a pope called John.
+    if (h.e.kind === 'person' && PLACES.has(asked)) return own && h.e.fame >= 80;
+    if (own) return true;
+    // Reno was once Lakes Crossing, but "Crossing" isn't Reno; nor is "Tango" Tanggu, by another spelling.
+    const part = names.some((n) => n.includes(typed));
+    return h.e.fame >= (part ? 40 : 60) && !(h.via === 'loose' && words(h.label) > words(guess));
+  });
+  const score = (h) => h.e.fame - (rule.kinds.includes(h.e.kind) ? 0 : FARTHER[asked][groupOf(h.e.kind)] ?? 0)
+    - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0);
+  const best = likely.sort((a, b) => score(b) - score(a))[0];
+  // On a question about countries, "Columbia" is a slip on Colombia and not a city in
+  // South Carolina: right or wrong, that is what it's read as.
+  if (asked === 'land' && k.length >= 5 && groupOf(best?.e.kind) !== 'land') {
+    const sk = skeleton(k);
+    let found = null;
+    for (const kind of rule.kinds) {
+      for (const e of atlas.byKind.get(kind) || []) {
+        if (found && found.e.fame >= e.fame) continue;
+        const label = [e.name, ...e.aliases, ...(e.localNames || [])].find((n) => {
+          const nk = key(n);
+          return nk.length >= 5 && ((nk[0] === k[0] && editDistance(k, nk, 1) <= 1) || skeleton(nk) === sk);
+        });
+        if (label) found = { e, label, via: 'fuzzy' };
+      }
+    }
+    if (found) return { status: 'wrong', ...found };
+  }
+  return best ? { status: 'wrong', ...best } : { status: 'unknown' };
+}
+
 const nationCache = new WeakMap();
 /** The words of a name, each with the country it is of, if any: DZ for "Algerian" and "Algeria". */
 function nationsIn(atlas, text) {
@@ -1070,7 +1124,8 @@ function matchOnce(atlas, rule, guess, slips = true) {
     add(atlas.loose.get(lk), 'loose');
   }
   if (rule.kinds.includes('person')) add(atlas.surnames.get(k), 'surname');
-  let wrong = null;
+  let wrong = false;
+  const told = () => (wrong ? describeWrong(atlas, rule, guess, k, hits) : { status: 'unknown' });
   if (hits.length) {
     const valid = hits.filter((h) => rule.test(h.e, h.label));
     if (valid.length) return { status: 'correct', ...pickBest(valid) };
@@ -1088,7 +1143,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
         .filter((x) => there(x.e.kind) && rule.test(x.e, x.label)).map((x) => ({ ...x, via: 'loose' }));
       if (at.length) return { status: 'correct', ...pickBest(at) };
     }
-    wrong = { status: 'wrong', ...pickBest(hits) };
+    wrong = true;
   }
   if (rule.typed?.has(k)) return { status: 'correct', e: typedAnswer(k, guess), label: guess, via: 'exact' };
   if (rule.kinds.includes('person') && k.length >= 4) {
@@ -1098,7 +1153,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
     const e = short.get(k) || (sounds && !clash(atlas, guess, sounds.name, true) ? sounds : null);
     if (e) return { status: 'correct', e, label: e.name, via: 'surname' };
   }
-  if (wrong && rule.keepKnownNames) return wrong;
+  if (wrong && rule.keepKnownNames) return told();
   // A historic site by the part of its name that counts, whatever kind of
   // place the rest calls it: "Ajanta", "Preah Vihear", "Old Town of Lübeck".
   if (rule.kinds.includes('site') && (local || rule.guessOk(guess))) {
@@ -1115,7 +1170,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
     const at = battleAt(atlas, rule, guess);
     if (at) return { status: 'correct', e: at.e, label: at.label, via: at.via };
   }
-  if (k.length < 4 || !slips || AS_TYPED.has(k)) return wrong || { status: 'unknown' };
+  if (k.length < 4 || !slips || AS_TYPED.has(k)) return told();
   const sk = skeleton(k);
   const fuzzy = (list) => list.map((h) => ({ ...h, via: 'fuzzy' }));
 
@@ -1163,7 +1218,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
       if (small.length) return { status: 'correct', ...pickBest(fuzzy(small)) };
     }
   }
-  if (wrong) return wrong;
+  if (wrong) return told();
   // "Holocost": a slip on something left out on purpose gets the same explanation.
   if (events && k.length >= 6 && atlas.excluded) {
     const max = typoAllowance(k.length + 1);
@@ -1239,9 +1294,15 @@ function sloppily({ keys, main, hits }, k) {
 }
 
 /** Short description of a place, e.g. "city in France" or "river in Germany, Austria…". */
+/** Countries that take "the" in a sentence: "a river in the United States". */
+const TAKES_THE = /^(?:United |Netherlands$|Philippines$|Bahamas$|Gambia$|Maldives$|Seychelles$|Comoros$|Central African|Dominican Rep|DR Congo$|Republic of|Isle of|British )|Islands$/;
+
 export function describe(atlas, e) {
   const kind = KIND_LABELS[e.kind] || e.kind;
-  const countryName = (cc) => atlas.countryBy2.get(cc)?.name || cc;
+  const countryName = (cc) => {
+    const name = atlas.countryBy2.get(cc)?.name || cc;
+    return TAKES_THE.test(name) ? `the ${name}` : name;
+  };
   if (e.desc) return e.desc;
   if (e.kind === 'person') return 'person';
   if (e.kind === 'country') return `country in ${(e.conts || []).map((c) => CONTINENTS[c]).join(' / ') || 'the world'}`;

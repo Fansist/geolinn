@@ -1037,6 +1037,10 @@ if (hasHistory && hasEvents) {
   for (const [guess, name] of [['Азенкур', 'Agincourt'], ['Ватерлоо', 'Waterloo'], ['Полтава', 'Poltava'], ['Бородино', 'Borodino'], ['Курск', 'Kursk'], ['Сталинград', 'Stalingrad'],
     ['Фермопилы', 'Thermopylae'], ['Трафальгар', 'Trafalgar'], ['Канны', 'Cannae']]) checkIn(ru, 'ru', 'h-bt-any', guess, 'correct', `Battle of ${name}`);
   checkIn(ru, 'ru', 'h-bt-any', 'Лондон', 'wrong');
+  for (const [guess, name] of [['Гренландия', 'Greenland'], ['Гонконг', 'Hong Kong'], ['Пуэрто-Рико', 'Puerto Rico']]) {
+    assert.equal(checkIn(ru, 'ru', 'c-start-a', guess, 'wrong', name).e.kind, 'territory', guess);
+  }
+  assert.equal(checkIn(ru, 'ru', 'us-start-a', 'Делавэр', 'wrong', 'Delaware').e.kind, 'state');
   // Places with a namesake elsewhere have their local names too.
   for (const [guess, name] of [['Петра', 'Petra'], ['Ангкор', 'Angkor'], ['Фивы', 'Thebes'], ['Мекка', 'Mecca'], ['Сиракузы', 'Syracuse']]) checkIn(ru, 'ru', 'h-ancient-any', guess, 'correct', name);
   // Spelling prompts ask about the English name, in every language.
@@ -1519,6 +1523,30 @@ if (hasHistory && hasEvents) {
   check('h-ev-any', 'Election of Pope John Paul II', 'correct', 'October 1978 conclave');
   check('h-ev-any', 'Interregnum', 'correct', 'English Interregnum');
   check('n-river-EU', 'sienna', 'correct', 'Seine');
+  // A wrong guess is described as what was asked for, or the nearest thing to it.
+  const taken = (id, guess, kind, name) => {
+    const m = matchGuess(atlas, compileRule(byId.get(id).rule), guess);
+    assert.equal(m.status, 'wrong', `${id} "${guess}"`);
+    assert.equal(`${m.e.kind} ${m.e.name}`, `${kind} ${name}`, `${id} "${guess}"`);
+    return m;
+  };
+  for (const n of ['Delaware', 'New York', 'Missouri', 'Montana', 'Wyoming', 'Indiana']) taken('us-start-a', n, 'state', n);
+  taken('us-start-a', 'Puerto Rico', 'territory', 'Puerto Rico');
+  for (const n of ['Hong Kong', 'Macau', 'Greenland', 'Bermuda', 'Martinique', 'Puerto Rico']) taken('c-start-a', n, 'territory', n);
+  taken('c-start-a', 'Mexico', 'country', 'Mexico');
+  assert.equal(taken('c-start-a', 'Columbia', 'country', 'Colombia').via, 'fuzzy');
+  assert.equal(taken('c-start-a', 'Lichtenstein', 'country', 'Liechtenstein').via, 'fuzzy');
+  taken('ci-regcap-IT', 'Siena', 'city', 'Siena');
+  taken('us-lake', 'Mammoth', 'city', 'Mammoth Lakes');
+  taken('us-city-start-k', 'Italy', 'country', 'Italy');
+  taken('us-lake', 'Beijing', 'city', 'Beijing');
+  taken('h-bt-ww2', 'Munich', 'city', 'Munich');
+  // Nobody asked for a place means the inventor Richard Drew, or a pope called John.
+  taken('us-city-CO', 'Drew', 'city', 'Drew');
+  taken('us-city-CO', 'Ketchum', 'city', 'Ketchum');
+  taken('ci-in-AT', 'Valdez', 'city', 'Valdez');
+  assert.equal(describe(atlas, taken('us-lake', 'John', 'river', 'John').e), 'river in the United States');
+  assert.equal(describe(atlas, taken('us-city-GA', 'Tbilisi', 'city', 'Tbilisi').e), 'city in Georgia');
   // Correcting never reaches for something that doesn't answer the prompt.
   check('c-end-ia', 'Papua New Guinia', 'unknown');
   check('n-river-in-CD', 'Kinshasha', 'unknown');
