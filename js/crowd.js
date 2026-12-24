@@ -58,6 +58,18 @@ export function deviceId() {
   return id;
 }
 
+/**
+ * Give this browser another random id, for when someone else plays on it.
+ * `sent` lists the prompts whose answers that player has already counted in;
+ * left out, the list stays. Returns the id and list it had.
+ */
+export function swapDevice({ id = null, sent = null } = {}) {
+  const had = { id: deviceId(), sent: read(SENT_KEY, []) };
+  write(DEVICE_KEY, id || uuid());
+  if (sent) write(SENT_KEY, sent);
+  return had;
+}
+
 export async function call(fn, body, timeout = 5000) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
@@ -222,8 +234,8 @@ export async function sendReport({ prompt = null, promptText = null, answer = nu
 
 // ------------------------------------------------------------ leaderboards
 
-// Signed in, every device posts under the account's one leaderboard id, so an
-// account has one entry per day. Signed out, each device posts under its own.
+// Logged in, every device posts under the login's one leaderboard id, so a
+// player has one entry per day. Without a login, each device posts under its own.
 let boardDevice = null;
 export function setBoardId(id) {
   boardDevice = typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
@@ -242,23 +254,21 @@ export function fetchBoard(board, day) {
 
 // --------------------------------------------------------------- usernames
 
-// A username belongs to the leaderboard id, so a sync code's devices share it.
+// A username belongs to the leaderboard id, so a login's devices share it.
 /** The id this player's scores, groups and username are kept under. */
 export const memberId = () => boardId();
 /** This player's username: { name }, null if they haven't picked one. */
 export const myUsername = () => call('my_username', { p_member: boardId() }, 6000);
 /**
  * Pick a username, or with `change` swap it for another. `from` is this
- * player's id before they joined a sync code, whose username moves along.
+ * player's id before they linked an old sync code, whose username moves along.
  * Resolves to { name }, { name, already } if they have one, or { error }.
  */
 export const claimUsername = (name, { change = false, from = null } = {}) => call('claim_username', { p_member: boardId(), p_name: name, p_change: change, p_from: from }, 8000);
-/** Let go of this player's username. */
-export const forgetUsername = () => call('forget_username', { p_member: boardId() }, 8000);
 
 // ------------------------------------------------------------ friend groups
 
-// Members are known by the leaderboard id, so a sync code's devices share
+// Members are known by the leaderboard id, so a login's devices share
 // their groups. Each call resolves to the server's JSON, which carries
 // { error } when it refuses (a full group, an unknown code). Members are shown
 // by their username; `nick` is what older groups were joined with.

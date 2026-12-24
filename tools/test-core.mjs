@@ -11,7 +11,8 @@ import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, s
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
-import { mergeProgress, stableJson, streaksOf } from '../js/sync-merge.js';
+import { mergeProgress, stableJson, streaksOf, ownTally } from '../js/sync-merge.js';
+import { passwordProblem, hashPassword } from '../js/login.js';
 import { streakState } from '../js/streaks.js';
 import { LOOKS, SPRITES, lookAt } from '../js/landscape.js';
 import { REGIONS } from '../js/tiers.js';
@@ -1742,6 +1743,54 @@ if (hasHistory && hasEvents) {
   assert.equal(cleanGroupCode('IO1L00'), null);
   assert.equal(showGroupCode('K7M4QX'), 'K7M-4QX');
   console.log('usernames and group names: checked, database rules match');
+}
+
+// Logins: which passwords do, and the hash that stands in for one.
+{
+  for (const p of ['blue tent river', 'paris-fox-soup', 'Tr0ub4dor', 'myDogAte7Maps', 'синий чай лес', 'מפה כלב אורז', 'greece1204rome']) assert.equal(passwordProblem(p, 'Marco Polo'), null, `${p} should do as a password`);
+  for (const p of ['', 'short', 'Password1', 'P@ssw0rd!', '87654321', 'qwerty123', 'aaaaaaaa', '20122010', 'geolinn2026', 'marcopolo', 'Marco Polo 99', 'contraseña', 'motdepasse1']) assert.notEqual(passwordProblem(p, 'Marco Polo'), null, `${JSON.stringify(p)} should not do as a password`);
+  // If this hash ever comes out different, nobody can log in any more.
+  assert.equal(await hashPassword('blue tent river'), '330ebb309460b58da680467448c9210929dc46a15ba3eeb7864ac773fa096822');
+  assert.equal(await hashPassword('caf\u00e9 pi\u00f1ata 9'), await hashPassword('cafe\u0301 pin\u0303ata 9'), 'an accent typed either way is the same password');
+  console.log('logins: password rules and hash checked');
+}
+
+// Logged out from another device, a device keeps its progress under a new id
+// (leaveLogin in js/app.js). When it logs in again nothing counts twice.
+{
+  const [A, B, C] = ['aaaaaaaa-1111', 'bbbbbbbb-2222', 'cccccccc-3333'];
+  const pass = (n) => ({ v: 1, e: {}, n, cats: { cities: n }, perf: {} });
+  const a = mergeProgress({ passport: pass(5) }, null, A);
+  const b = mergeProgress({ passport: pass(7) }, a.state, B);
+  const out = { passport: pass(14), syncFolded: { ...b.folded, [B]: ownTally(b.state.passport, b.folded) } }; // and two answers since
+  const again = mergeProgress(out, b.state, C);
+  assert.equal(again.state.passport.n, 14);
+  assert.equal(again.state.passport.cats.cities, 14);
+  assert.equal(mergeProgress({ passport: again.state.passport, syncFolded: again.folded }, again.state, C).state.passport.n, 14, 'and saving again changes nothing');
+  assert.equal(mergeProgress({ passport: b.state.passport, syncFolded: b.folded }, again.state, B).state.passport.n, 14, 'nor does the old id');
+}
+
+// Every database function the game calls is in supabase/schema.sql, with the
+// same parameters, and open to players.
+{
+  const sql = fs.readFileSync(path.join(root, 'supabase', 'schema.sql'), 'utf8');
+  let n = 0;
+  for (const file of fs.readdirSync(path.join(root, 'js'))) {
+    const src = fs.readFileSync(path.join(root, 'js', file), 'utf8');
+    for (const [, fn, body] of src.matchAll(/\bcall\('(\w+)',\s*\{([\s\S]*?)\}(?:,|\))/g)) {
+      const at = sql.lastIndexOf(`create or replace function public.${fn}(`);
+      assert.ok(at >= 0, `${file} calls ${fn}, which schema.sql doesn't have`);
+      const params = sql.slice(at).split('(')[1].split(/\)\s*returns/)[0].split(/,(?![^(]*\))/).map((p) => p.trim()).filter(Boolean);
+      const names = params.map((p) => p.split(/\s+/)[0]);
+      const sent = [...body.matchAll(/\b(p_\w+)\b\s*(?=:|,|$)/g)].map((m) => m[1]);
+      for (const p of sent) assert.ok(names.includes(p), `${file} sends ${fn} a ${p}, which it doesn't take`);
+      for (const p of params) if (!/\bdefault\b/i.test(p)) assert.ok(sent.includes(p.split(/\s+/)[0]), `${file} calls ${fn} without ${p}`);
+      assert.ok(new RegExp(`grant execute on function public\\.${fn}\\([^)]*\\) to anon`).test(sql), `${fn} isn't open to players`);
+      n++;
+    }
+  }
+  assert.ok(n >= 28, `only ${n} calls found`);
+  console.log(`database: ${n} calls match schema.sql`);
 }
 
 // Tap-the-map prompts: every answer can be tapped, and the dailies get one each from MAP_FROM.

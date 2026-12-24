@@ -4050,7 +4050,8 @@ dialog.dlg-all {
   color: var(--ink-soft);
 }
 
-.account-delete {
+.account-delete,
+.btn-link.account-delete:hover {
   color: var(--accent-deep);
 }
 
@@ -7573,4 +7574,157 @@ button.row:hover {
   max-width: 100%;
   padding-block: 8px;
   white-space: normal;
+}
+
+/* --------------------------------------------------------------- login */
+
+.pass-wrap {
+  position: relative;
+  display: block;
+}
+
+.report-field .pass-wrap input {
+  padding-inline-end: 52px;
+}
+
+.pass-eye {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 46px;
+  display: grid;
+  place-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.pass-eye:hover {
+  color: var(--ink);
+}
+
+.pass-eye:focus-visible {
+  outline: 2px solid var(--sea);
+  outline-offset: -3px;
+}
+
+.pass-eye svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pass-eye .slash {
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+
+.pass-eye[aria-pressed='true'] .slash {
+  opacity: 1;
+}
+
+.report-field input[readonly] {
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  border-style: dashed;
+}
+
+.report-field input[aria-invalid] {
+  border-color: var(--accent);
+}
+
+.login-notice {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line));
+  background: color-mix(in srgb, var(--gold) 12%, var(--card));
+}
+
+.dlg-body .login-warn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.login-warn svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-own {
+  margin: 12px 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.login-own div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+}
+
+.login-own div + div {
+  border-top: 1px solid var(--line-soft);
+}
+
+.login-own dt {
+  color: var(--ink-soft);
+}
+
+.login-own dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.account-body .report-error {
+  min-height: 0;
+  margin: 12px 0 0;
+}
+
+.account-body .report-actions {
+  margin: 14px 0;
+}
+
+.dlg-body .login-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 10px 0 0;
+}
+
+.login-links .btn-link {
+  padding-inline: 0;
+}
+
+.hero p.hero-login {
+  margin-top: 8px;
+  font-size: 0.95rem;
+}
+
+.coach p.coach-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0;
 }

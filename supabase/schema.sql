@@ -2030,3 +2030,393 @@ revoke all on function public.view_profile(text) from public;
 grant execute on function public.view_profile(text) to anon, authenticated;
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Logins: a username and a password open a player's saved progress on any
+-- device. They take the place of sync codes, which still work underneath:
+-- each logged-in device holds a random key in the same format, and only the
+-- key's hash is kept here. When progress saved under an old sync code gets a
+-- login, the code stays as a shared key, so devices linked with it stay linked
+-- until the password changes.
+-- The browser never sends the password, only a slow hash of it (js/login.js);
+-- that is hashed again here with its own salt (bcrypt).
+-- Apply from here through COMMIT on an existing Geolinn project.
+-- ---------------------------------------------------------------------------
+begin;
+
+-- Whose name a taken-down username was, so they can still log in with it.
+alter table private.usernames add column if not exists was uuid;
+
+create table if not exists private.logins (
+  member     uuid        primary key, -- the leaderboard id, which the username belongs to
+  code_hash  text        not null unique references private.sync_progress (code_hash) on delete cascade,
+  pass_hash  text        not null,
+  created_at timestamptz not null default now(),
+  changed_at timestamptz not null default now()
+);
+alter table private.logins enable row level security;
+revoke all on private.logins from public, anon, authenticated;
+
+-- The devices logged in to each login.
+create table if not exists private.login_keys (
+  key_hash   text        primary key,
+  member     uuid        not null references private.logins (member) on delete cascade,
+  shared     boolean     not null default false, -- an old sync code, which several devices may hold
+  created_at timestamptz not null default now(),
+  used_at    timestamptz not null default now()
+);
+create index if not exists login_keys_member on private.login_keys (member);
+alter table private.login_keys enable row level security;
+revoke all on private.login_keys from public, anon, authenticated;
+
+-- Tries at a password: at most 10 in 15 minutes, until the right one.
+create table if not exists private.login_tries (
+  member uuid        primary key references private.logins (member) on delete cascade,
+  n      integer     not null default 0,
+  since  timestamptz not null default now()
+);
+alter table private.login_tries enable row level security;
+revoke all on private.login_tries from public, anon, authenticated;
+
+comment on table private.sync_progress is 'Geolinn: saved progress. code_hash is the SHA-256 of a sync code, or a random id once it has a login.';
+
+-- The progress that a login key or an old sync code opens: its code_hash.
+create or replace function private.sync_row(p_code text)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(
+    (select l.code_hash from private.login_keys k join private.logins l on l.member = k.member
+     where k.key_hash = private.sync_hash(p_code)),
+    private.sync_hash(p_code))
+$$;
+revoke all on function private.sync_row(text) from public, anon, authenticated;
+
+-- A new key for one device of a login.
+create or replace function private.new_login_key(p_member uuid)
+returns text
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_key   text := '';
+  v_bytes bytea := extensions.gen_random_bytes(12);
+begin
+  for i in 0..11 loop
+    v_key := v_key || substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ', 1 + (get_byte(v_bytes, i) & 31), 1);
+  end loop;
+  insert into private.login_keys (key_hash, member) values (private.sync_hash(v_key), p_member);
+  return v_key;
+end;
+$$;
+revoke all on function private.new_login_key(uuid) from public, anon, authenticated;
+
+-- The leaderboard id in saved progress, or null.
+create or replace function private.board_of(p_state jsonb)
+returns uuid
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_state->>'boardId' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    then (p_state->>'boardId')::uuid end
+$$;
+revoke all on function private.board_of(jsonb) from public, anon, authenticated;
+
+-- The saved progress, { state, version, login }, or null if there is none:
+-- a device whose key is gone has been logged out.
+create or replace function public.load_progress(p_code text)
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object('state', p.state, 'version', p.version,
+    'login', exists (select 1 from private.logins l where l.code_hash = p.code_hash))
+  from private.sync_progress p
+  where p.code_hash = private.sync_row(p_code)
+$$;
+revoke all on function public.load_progress(text) from public;
+grant execute on function public.load_progress(text) to anon, authenticated;
+
+-- As before, now also with a login's key. p_version 0 makes a new one.
+create or replace function public.save_progress(p_code text, p_state jsonb, p_version int)
+returns int
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hash text := private.sync_row(p_code);
+  v_hour timestamptz := date_trunc('hour', now());
+  v_count int;
+  v_new int;
+begin
+  if v_hash is null or p_state is null or jsonb_typeof(p_state) <> 'object'
+     or pg_column_size(p_state) > 1000000 or p_version is null or p_version < 0 then
+    raise exception 'invalid progress' using errcode = '22023';
+  end if;
+  if pg_total_relation_size('private.sync_progress') > 150 * 1024 * 1024 then
+    raise exception 'sync storage is full' using errcode = '53100';
+  end if;
+  if p_version = 0 then
+    insert into private.sync_new_codes as c (hour, n) values (v_hour, 1)
+    on conflict (hour) do update set n = c.n + 1
+    returning n into v_count;
+    if v_count > 2000 then
+      raise exception 'too many new logins this hour' using errcode = '54000';
+    end if;
+    delete from private.sync_new_codes where hour < v_hour - interval '1 day';
+    insert into private.sync_progress (code_hash, state) values (v_hash, p_state)
+    on conflict (code_hash) do nothing
+    returning version into v_new;
+  else
+    update private.sync_progress
+    set state = p_state, version = version + 1, updated_at = now()
+    where code_hash = v_hash and version = p_version
+    returning version into v_new;
+    update private.login_keys set used_at = now()
+    where key_hash = private.sync_hash(p_code) and used_at < now() - interval '1 day';
+  end if;
+  return v_new;
+end;
+$$;
+revoke all on function public.save_progress(text, jsonb, int) from public;
+grant execute on function public.save_progress(text, jsonb, int) to anon, authenticated;
+
+create or replace function public.delete_progress(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from private.sync_progress where code_hash = private.sync_row(p_code); -- and its login
+  return found;
+end;
+$$;
+revoke all on function public.delete_progress(text) from public;
+grant execute on function public.delete_progress(text) to anon, authenticated;
+
+-- Give saved progress a login: { ok, key } with this device's own key, or
+-- { error }: no_progress, no_name (pick a username first) or exists.
+create or replace function public.create_login(p_code text, p_pass text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old    text := private.sync_row(p_code);
+  v_new    text := encode(extensions.gen_random_bytes(32), 'hex');
+  v_member uuid;
+begin
+  if coalesce(p_pass !~ '^[0-9a-f]{64}$', true) then
+    return json_build_object('error', 'invalid');
+  end if;
+  select private.board_of(state) into v_member from private.sync_progress where code_hash = v_old;
+  if v_member is null then
+    return json_build_object('error', 'no_progress');
+  end if;
+  if exists (select 1 from private.logins where member = v_member or code_hash = v_old) then
+    return json_build_object('error', 'exists');
+  end if;
+  if not exists (select 1 from private.usernames where member = v_member) then
+    return json_build_object('error', 'no_name');
+  end if;
+  update private.sync_progress set code_hash = v_new where code_hash = v_old;
+  if not found then
+    return json_build_object('error', 'exists'); -- another device got there a moment ago
+  end if;
+  insert into private.logins (member, code_hash, pass_hash)
+  values (v_member, v_new, extensions.crypt(p_pass, extensions.gen_salt('bf', 10)));
+  insert into private.login_keys (key_hash, member, shared) values (v_old, v_member, true);
+  return json_build_object('ok', true, 'key', private.new_login_key(v_member));
+end;
+$$;
+revoke all on function public.create_login(text, text) from public;
+grant execute on function public.create_login(text, text) to anon, authenticated;
+
+-- Log a device in: { key, name }, or { error }: unknown (nobody has that name),
+-- no_login (they haven't made one), wrong, or wait (too many tries).
+create or replace function public.log_in(p_name text, p_pass text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_member uuid;
+  v_hash   text;
+  v_tries  int;
+  v_key    text;
+begin
+  select coalesce(member, was) into v_member from private.usernames where name_key = private.name_key(left(p_name, 40));
+  if v_member is null then
+    return json_build_object('error', 'unknown');
+  end if;
+  select pass_hash into v_hash from private.logins where member = v_member;
+  if v_hash is null then
+    return json_build_object('error', 'no_login');
+  end if;
+  -- Counted before the password is checked, so tries sent all at once count too.
+  insert into private.login_tries as t (member, n) values (v_member, 1)
+  on conflict (member) do update set
+    n = case when t.since < now() - interval '15 minutes' then 1 else t.n + 1 end,
+    since = case when t.since < now() - interval '15 minutes' then now() else t.since end
+  returning n into v_tries;
+  if v_tries > 10 then
+    return json_build_object('error', 'wait');
+  end if;
+  if coalesce(p_pass !~ '^[0-9a-f]{64}$', true) or extensions.crypt(p_pass, v_hash) <> v_hash then
+    return json_build_object('error', 'wrong');
+  end if;
+  delete from private.login_tries where member = v_member;
+  v_key := private.new_login_key(v_member);
+  -- The 20 devices used last stay logged in.
+  delete from private.login_keys where member = v_member and key_hash not in (
+    select key_hash from private.login_keys where member = v_member order by used_at desc, created_at desc limit 20);
+  return json_build_object('key', v_key, 'name', (select name from private.usernames where member = v_member));
+end;
+$$;
+revoke all on function public.log_in(text, text) from public;
+grant execute on function public.log_in(text, text) to anon, authenticated;
+
+-- A device that logs in can bring its own things along: its username, groups,
+-- profile and this week's scores move over where the login has none of its own.
+create or replace function public.bring_along(p_code text, p_from uuid)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_member uuid;
+begin
+  select member into v_member from private.login_keys where key_hash = private.sync_hash(p_code);
+  if v_member is null then
+    return json_build_object('error', 'logged_out');
+  end if;
+  if p_from is null or p_from = v_member or exists (select 1 from private.logins where member = p_from) then
+    return json_build_object('ok', true);
+  end if;
+  if exists (select 1 from private.usernames where member = v_member) then
+    delete from private.usernames where member = p_from; -- free for someone else
+  else
+    update private.usernames set member = v_member where member = p_from;
+  end if;
+  update private.group_members m set member = v_member
+  where m.member = p_from
+    and not exists (select 1 from private.group_members x where x.code = m.code and x.member = v_member);
+  delete from private.group_members where member = p_from;
+  update private.groups set created_by = v_member where created_by = p_from;
+  update private.profiles set member = v_member
+  where member = p_from and not exists (select 1 from private.profiles where member = v_member);
+  delete from private.profiles where member = p_from;
+  insert into private.daily_scores (mode, day, device, score, name, created_at)
+  select mode, day, v_member, score, name, created_at from private.daily_scores where device = p_from
+  on conflict do nothing;
+  delete from private.daily_scores where device = p_from;
+  return json_build_object('ok', true);
+end;
+$$;
+revoke all on function public.bring_along(text, uuid) from public;
+grant execute on function public.bring_along(text, uuid) to anon, authenticated;
+
+-- A new password, from any logged-in device: { ok, key }. Every key stops
+-- working, so the other devices are logged out and this one gets a new key.
+create or replace function public.change_password(p_code text, p_pass text)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_member uuid;
+begin
+  if coalesce(p_pass !~ '^[0-9a-f]{64}$', true) then
+    return json_build_object('error', 'invalid');
+  end if;
+  select member into v_member from private.login_keys where key_hash = private.sync_hash(p_code);
+  if v_member is null then
+    return json_build_object('error', 'logged_out');
+  end if;
+  update private.logins set pass_hash = extensions.crypt(p_pass, extensions.gen_salt('bf', 10)), changed_at = now()
+  where member = v_member;
+  delete from private.login_keys where member = v_member;
+  delete from private.login_tries where member = v_member;
+  return json_build_object('ok', true, 'key', private.new_login_key(v_member));
+end;
+$$;
+revoke all on function public.change_password(text, text) from public;
+grant execute on function public.change_password(text, text) to anon, authenticated;
+
+-- Log this device out. An old sync code stays, for the other devices that
+-- hold it. True if the device was logged in.
+create or replace function public.log_out(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from private.login_keys where key_hash = private.sync_hash(p_code);
+  if not found then
+    return false;
+  end if;
+  delete from private.login_keys where key_hash = private.sync_hash(p_code) and not shared;
+  return true;
+end;
+$$;
+revoke all on function public.log_out(text) from public;
+grant execute on function public.log_out(text) to anon, authenticated;
+
+-- "Delete my login": the login, everything saved in it, the username, the
+-- public profile, the places in groups and this week's scores. True if deleted.
+create or replace function public.delete_account(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row    text := private.sync_row(p_code);
+  v_member uuid;
+begin
+  select private.board_of(state) into v_member from private.sync_progress where code_hash = v_row;
+  if not found then
+    return false;
+  end if;
+  delete from private.sync_progress where code_hash = v_row; -- and with it the login and its devices
+  if v_member is not null then
+    delete from private.usernames where member = v_member;
+    update private.usernames set was = null where was = v_member;
+    delete from private.profiles where member = v_member;
+    delete from private.daily_scores where device = v_member;
+    delete from private.groups g
+    where exists (select 1 from private.group_members m where m.code = g.code and m.member = v_member)
+      and not exists (select 1 from private.group_members m where m.code = g.code and m.member <> v_member);
+    delete from private.group_members where member = v_member;
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.delete_account(text) from public;
+grant execute on function public.delete_account(text) to anon, authenticated;
+
+-- Taking a username down keeps its player's login: they log in with the old
+-- name and can pick another.
+create or replace function private.remove_username(p_name text)
+returns text
+language sql
+set search_path = ''
+as $$
+  update private.usernames set was = coalesce(member, was), member = null
+  where name_key = private.name_key(p_name) returning name
+$$;
+revoke all on function private.remove_username(text) from public, anon, authenticated;
+
+commit;

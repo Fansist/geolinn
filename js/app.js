@@ -15,12 +15,12 @@ import { fileUrl, everyFile, build } from './files.js';
 import { TIERS, TIER_BY_ID, tierOfResult, rankFor, RANKS, regionAt, REGIONS, KM_PER_POINT, fmtKm } from './tiers.js';
 import { tierIcon } from './art.js';
 import { sfx, unlockAudio, setSoundEnabled } from './sound.js';
-import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, deviceId, setBoardId, memberId, myUsername, claimUsername, forgetUsername,
+import { loadCounts, countsFor, submitAnswer, submitRejected, sendReport, submitScore, fetchBoard, deviceId, swapDevice, setBoardId, memberId, myUsername, claimUsername,
   myGroups, createGroup, joinGroup, leaveGroup, groupBoard, acceptedFor, claimAnswer, claimDetails, reviewClaim,
   groupWeek, publishProfile, viewProfile, unpublishProfile } from './crowd.js';
 import { nameProblem, usernameProblem, tidyName, NICK_MAX, GROUP_NAME_MAX, cleanGroupCode, showGroupCode } from './nickname.js';
-import { newCode, cleanCode, showCode, savedCode, rememberCode, loadProgress, saveProgress, deleteProgress } from './sync.js';
-import { mergeProgress, stableJson } from './sync-merge.js';
+import { newCode, cleanCode, savedCode, rememberCode, loadProgress, saveProgress, setAside, takeGuest } from './sync.js';
+import { mergeProgress, ownTally, stableJson } from './sync-merge.js';
 import { randomName, validName } from './names.js';
 import { namesThatFit } from './local-names.js';
 import { loadWorld, worldReady, loadShapes, shapesReady, worldData, mapHtml, timelineHtml, reachedMapHtml, outlineHtml, outlineShape, locatorHtml, zoomLocator, watermarkHtml, statePoint } from './where.js';
@@ -34,6 +34,7 @@ import { streakState, FREEZE_EVERY, FREEZE_MAX } from './streaks.js';
 import { EXPLORER_RANKS, lifetimeKm, explorerRank, rankInsignia } from './ranks.js';
 
 const STORE_KEY = 'geolinn:v1';
+const FLASH_KEY = 'geolinn:flash'; // a message to show once the page has started again
 const ROUND_SECONDS = 30;
 // A map question gets 10 seconds more, for zooming in on small countries.
 const MAP_EXTRA = 10;
@@ -217,8 +218,11 @@ function defaultStore() {
     username: null, // { name, member }: the username, and the leaderboard id it belongs to
     boardSent: {}, // 'daily:3' -> true once that score is on the board
     passport: emptyPassport(), // everything you have named, and badges
-    boardId: null, // with a sync code: the code's leaderboard id, shared by all its devices
-    syncFolded: {}, // with a sync code: other devices' answer tallies already counted in the passport
+    login: false, // whether this browser's key (js/sync.js) belongs to a login, not to an old sync code
+    loginPending: false, // the key was made for a login that couldn't be created yet
+    lastLogin: null, // { member, name }: the login another device logged this one out of
+    boardId: null, // when logged in: the login's leaderboard id, shared by all its devices
+    syncFolded: {}, // when logged in: other devices' answer tallies already counted in the passport
     blitz: {}, // topic -> its high score in Blitz: [points, answers, day]
     blitzSeen: [], // the last questions Blitz asked
   };
@@ -233,43 +237,64 @@ function freeWithNewTopics(base, saved) {
   return { ...base, ...saved, cats: ALL_CATS.filter((c) => cats.includes(c)), known: [...ALL_CATS] };
 }
 
-function loadStore() {
+/** Saved progress, with whatever has been added to the game since. */
+function storeFrom(saved) {
   const base = defaultStore();
+  return {
+    ...base,
+    ...saved,
+    stats: { ...base.stats, ...saved.stats },
+    hstats: { ...base.hstats, ...saved.hstats },
+    tstats: { ...base.tstats, ...saved.tstats },
+    ostats: { ...base.ostats, ...saved.ostats },
+    estats: { ...base.estats, ...saved.estats },
+    free: freeWithNewTopics(base.free, saved.free),
+    daily: saved.daily || {},
+    hdaily: saved.hdaily || {},
+    tdaily: saved.tdaily || {},
+    odaily: saved.odaily || {},
+    edaily: saved.edaily || {},
+    boardSent: saved.boardSent || {},
+    syncFolded: saved.syncFolded || {},
+    blitz: saved.blitz || {},
+    blitzSeen: Array.isArray(saved.blitzSeen) ? saved.blitzSeen : [],
+    passport: normalizePassport(saved.passport),
+  };
+}
+
+function loadStore() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-    return {
-      ...base,
-      ...saved,
-      stats: { ...base.stats, ...saved.stats },
-      hstats: { ...base.hstats, ...saved.hstats },
-      tstats: { ...base.tstats, ...saved.tstats },
-      ostats: { ...base.ostats, ...saved.ostats },
-      estats: { ...base.estats, ...saved.estats },
-      free: freeWithNewTopics(base.free, saved.free),
-      daily: saved.daily || {},
-      hdaily: saved.hdaily || {},
-      tdaily: saved.tdaily || {},
-      odaily: saved.odaily || {},
-      edaily: saved.edaily || {},
-      boardSent: saved.boardSent || {},
-      syncFolded: saved.syncFolded || {},
-      blitz: saved.blitz || {},
-      blitzSeen: Array.isArray(saved.blitzSeen) ? saved.blitzSeen : [],
-      passport: normalizePassport(saved.passport),
-    };
+    return storeFrom(JSON.parse(localStorage.getItem(STORE_KEY) || '{}'));
   } catch {
-    return base;
+    return defaultStore();
   }
 }
 
 const store = loadStore();
 
-// Sync state (see "sync codes" below); declared early because save() uses it.
+/** Someone else plays here now: their saved progress, or a fresh start with this browser's settings. */
+function replaceStore(saved) {
+  const { theme, sound, free, blitzSeen } = store;
+  for (const k of Object.keys(store)) delete store[k];
+  Object.assign(store, storeFrom(saved || { theme, sound, free, blitzSeen }));
+}
+
+let frozen = false; // the page is about to start again for another player: nothing more is saved
+function writeStore() {
+  if (frozen) return;
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    /* private mode: the game still works, it just won't remember */
+  }
+}
+
+// Saving to a login (see "logins" below); declared early because save() uses it.
 const SYNCED = ['name', 'boardId', 'boardSent', 'daily', 'hdaily', 'tdaily', 'odaily', 'edaily', 'stats', 'hstats', 'tstats', 'ostats', 'estats', 'passport', 'blitz'];
 const SYNC_DELAY = 15000;
 let syncTimer = null;
 let syncing = null;
-const syncInfo = { at: 0, error: null, busy: false, notice: '' };
+const syncInfo = { at: 0, error: null, busy: false, held: false };
 
 function save() {
   // Keep only the last couple of weeks of in-progress daily games.
@@ -277,11 +302,7 @@ function save() {
   for (const k of Object.keys(DAILIES)) {
     for (const d of Object.keys(store[k])) if (Number(d) < today - 14) delete store[k][d];
   }
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store));
-  } catch {
-    /* private mode: the game still works, it just won't remember */
-  }
+  writeStore();
   scheduleSync();
 }
 
@@ -771,6 +792,7 @@ const shareModule = later(() => import('./share-image.js'));
 const videoModule = later(() => import('./share-video.js'));
 const postModule = later(() => import('./post-image.js'));
 const blitzModule = later(() => import('./blitz.js'));
+const loginModule = later(() => import('./login.js'));
 let walk = null; // js/journey.js, once it's here
 let tapMap = null;
 let past = null; // js/pastmaps.js, once a Lost empires round needs it
@@ -1231,6 +1253,7 @@ function renderHome() {
       <div class="hero${store.stats.played ? ' slim' : ''}">
         <h1>Take the road <em>less travelled.</em></h1>
         <p>Name a place that fits the prompt. The fewer people who would think of it, the more points you score.</p>
+        ${savedCode() || store.stats.played || ownThings() ? '' : '<p class="hero-login">Played before? <button type="button" class="btn-link" data-action="login" data-view="in">Log in</button></p>'}
       </div>
 
       <p class="offline-note" id="offline-note" ${navigator.onLine ? 'hidden' : ''}>${OFFLINE_NOTE}</p>
@@ -1275,7 +1298,7 @@ function renderHome() {
         ${groupsCardHtml()}
         ${nameRowHtml()}
         ${rankLineHtml()}
-        ${syncLineHtml()}
+        ${loginRowHtml()}
         <div id="install-slot" ${installLineHtml() ? '' : 'hidden'}>${installLineHtml()}</div>
       </div>
 
@@ -1379,7 +1402,7 @@ const USERNAME_ERRORS = {
   busy: 'Lots of explorers are picking names right now. Try again in an hour.',
 };
 
-/** This player's username, or null. It goes with the leaderboard id, so linking a sync code brings the code's. */
+/** This player's username, or null. It goes with the leaderboard id, so logging in brings the login's. */
 function username() {
   return store.username?.member === memberId() ? store.username.name : null;
 }
@@ -1401,7 +1424,7 @@ function redrawName() {
   const row = $('#name-slot');
   if (row) {
     row.outerHTML = nameRowHtml();
-    $('.rank-row')?.replaceWith(document.createRange().createContextualFragment(rankLineHtml()));
+    for (const [cls, html] of [['rank-row', rankLineHtml], ['login-row', loginRowHtml]]) $(`.${cls}`)?.replaceWith(document.createRange().createContextualFragment(html()));
   }
   if ($('#dlg-passport').open) openPassport();
   if (myGroupList().length) refreshGroups();
@@ -1422,7 +1445,7 @@ async function refreshUsername() {
     const res = await myUsername();
     if (member !== memberId() || !res || res.name === undefined) return;
     if (!res.name && had && had.member !== member && had.member === deviceId()) {
-      // This device just joined a sync code whose player has no username yet: its own moves there.
+      // This device just linked an old sync code whose player has no username yet: its own moves there.
       const moved = await claimUsername(had.name, { from: had.member });
       if (moved?.name && member === memberId()) keepUsername(moved.name, member);
     } else keepUsername(res.name, member);
@@ -1431,7 +1454,7 @@ async function refreshUsername() {
   }
 }
 
-/** Use another leaderboard id (a sync code's, or null for this device's own), and its username. */
+/** Use another leaderboard id (a login's, or null for this device's own), and its username. */
 function useBoardId(id) {
   const before = memberId();
   setBoardId(id);
@@ -1448,16 +1471,17 @@ function usernameHtml() {
     return `
       <p class="name-plate">${nameHtml(username() || u.value)}</p>
       <p>That's your name everywhere in Geolinn now. You can change it in your passport.</p>
-      ${alone ? "<p>It's kept in this browser. Make a sync code to use it on your other devices, and to keep it if this browser's data is ever cleared.</p>" : ''}
+      ${alone ? "<p>It's kept in this browser. With a password you can log in on your other devices too, and keep your progress if this browser's data is ever cleared.</p>" : ''}
       <div class="report-actions">
-        <button type="button" class="btn btn-primary" data-action="username-close">${u.then ? 'Continue' : 'Done'}</button>
-        ${alone && !u.then ? '<button type="button" class="btn btn-ghost" data-action="sync">Make a sync code</button>' : ''}
+        ${alone && !u.then ? '<button type="button" class="btn btn-primary" data-action="login" data-view="new">Create a login</button>' : ''}
+        <button type="button" class="btn ${alone && !u.then ? 'btn-ghost' : 'btn-primary'}" data-action="username-close">${u.then ? 'Continue' : alone ? 'Not now' : 'Done'}</button>
       </div>`;
   }
   return `
     <p>${u.change
       ? 'Your new name replaces the old one on leaderboards, in friend groups and on your public profile. Someone else can then take the old one.'
       : 'One name for everything: leaderboards, friend groups, challenges and your public profile. You can change it later.'}</p>
+    ${u.change && loggedIn() ? "<p>From then on you'll log in with your new name.</p>" : ''}
     <label class="report-field">
       <span>Username</span>
       <input type="text" id="username-input" maxlength="${NICK_MAX}" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(u.value)}" required>
@@ -1467,7 +1491,8 @@ function usernameHtml() {
     <div class="report-actions">
       <button type="submit" class="btn btn-primary" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Saving…' : 'Save'}</button>
       <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">${u.change ? 'Cancel' : 'Not now'}</button>
-    </div>`;
+    </div>
+    ${u.change || savedCode() ? '' : '<p class="sync-links">Already have a login? <button type="button" class="btn-link" data-action="login" data-view="in">Log in</button></p>'}`;
 }
 
 function showUsername(patch = {}) {
@@ -2169,7 +2194,7 @@ function rankCardHtml() {
   return `
     <div class="pp-holder">
       <span class="eyebrow">Name</span>
-      ${username() ? `<b translate="no">${esc(username())}</b>` : ''} ${nameButton()}
+      ${username() ? `<b translate="no">${esc(username())}</b>` : ''} ${nameButton()} ${loginButton()}
     </div>
     <section class="rank-card">
       ${rankInsignia(r.level)}
@@ -2283,7 +2308,7 @@ function renderPlay(keepScroll = false) {
       <aside class="coach enter" aria-label="How to play">
         <span class="coach-step">Practice round</span>
         <p><b>Name any country in Europe.</b> Famous answers like <em>France</em> score a few points. The fewer players who would think of yours, the farther it travels and the more it scores.</p>
-        <button class="btn-link" type="button" data-action="practice-skip">Skip practice</button>
+        <p class="coach-links"><button class="btn-link" type="button" data-action="practice-skip">Skip practice</button> <button class="btn-link" type="button" data-action="practice-login">I have a login</button></p>
       </aside>` : ''}
       ${otd ? `
       <aside class="coach otd-note enter" aria-label="On this day">
@@ -4504,8 +4529,8 @@ function openStats(mode = statsMode) {
     <h3>${mode === 'daily' ? 'Daily' : DAILIES[mode].label} scores</h3>
     ${s.played ? `<div class="histogram">${hist}</div>` : `<p class="small">Finish ${DAILIES[mode].one} to start this logbook.</p>`}
     <p class="small" style="margin-top:16px">${savedCode()
-    ? 'Your logbook syncs with your other devices through your sync code.'
-    : 'Your logbook is stored in this browser only. A <button type="button" class="btn-link" data-action="sync">sync code</button> keeps it on more than one device.'}</p>`;
+    ? 'Your logbook is saved, and the same on all your devices.'
+    : 'Your logbook is stored in this browser only. <button type="button" class="btn-link" data-action="login">Log in or create a login</button> to keep it on all your devices.'}</p>`;
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
 }
 
@@ -4538,14 +4563,20 @@ function toggleTheme() {
   save();
 }
 
-// ------------------------------------------------------- sync codes
+// ------------------------------------------------------------- logins
 
-// Linked with a sync code, progress is merged with the saved copy
-// (js/sync-merge.js) when the game opens, when a daily ends, a few seconds
-// after other changes, and when the tab is hidden or shown again. Never during
-// a daily round: the game in play must not change under the player.
+// A username and a password open a player's progress on any device. A device
+// that is logged in saves its progress under a key of its own (js/sync.js),
+// merged with the saved copy (js/sync-merge.js) when the game opens, when a
+// daily ends, a few seconds after other changes, and when the tab is hidden or
+// shown again. Never during a daily round: the game in play must not change
+// under the player. Devices linked with a sync code, from before there were
+// logins, save theirs in the same way.
 
 const roundInProgress = () => liveRound || !!(game && isDaily(game.mode) && game.idx < game.ids.length);
+const loggedIn = () => !!savedCode() && store.login;
+/** Linked with a sync code from before there were logins. */
+const oldCode = () => !!savedCode() && !store.login && !store.loginPending;
 
 function syncedPart() {
   const out = {};
@@ -4565,17 +4596,24 @@ function syncNow({ creating = false } = {}) {
   return syncing;
 }
 
+/** Do something that ends this device's key, with no sync running that would find the key gone. */
+async function holdSync(fn) {
+  syncInfo.held = true;
+  try {
+    await syncing;
+    return await fn();
+  } finally {
+    syncInfo.held = false;
+  }
+}
+
 function applyMerged(state, folded) {
   const before = stableJson(syncedPart());
   for (const k of SYNCED) store[k] = state[k];
   store.passport = normalizePassport(store.passport);
   store.syncFolded = folded;
   useBoardId(store.boardId);
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store));
-  } catch {
-    /* private mode */
-  }
+  writeStore();
   return before !== stableJson(syncedPart());
 }
 
@@ -4583,28 +4621,31 @@ async function runSync(creating) {
   const code = savedCode();
   if (!code) return false;
   clearTimeout(syncTimer);
-  if (roundInProgress()) {
+  if (roundInProgress() || syncInfo.held) {
     scheduleSync();
     return false;
   }
   syncInfo.busy = true;
-  refreshSyncDialog();
+  showSaved();
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
       const cloud = await loadProgress(code);
       if (savedCode() !== code) return false;
-      if (!cloud && !creating) {
-        // The code was deleted from another device: stop syncing here, keep this device's progress.
-        unlinkDevice();
-        syncInfo.notice = 'The progress saved under your sync code was deleted, so this device stopped syncing. Your progress on this device is still here.';
-        return false;
-      }
       if (roundInProgress()) {
         scheduleSync();
         return false;
       }
+      if (!cloud && !creating) {
+        loggedOutElsewhere();
+        return false;
+      }
+      const gotLogin = !!cloud?.login && !store.login; // made on another device
+      if (gotLogin) {
+        Object.assign(store, { login: true, loginPending: false });
+        refreshUsername();
+      }
       const { state, folded } = mergeProgress({ ...syncedPart(), syncFolded: store.syncFolded }, cloud?.state || null, deviceId());
-      if (applyMerged(state, folded)) afterSyncChange();
+      if (applyMerged(state, folded) || gotLogin) afterSyncChange();
       if (cloud && stableJson(cloud.state) === stableJson(state)) return syncDone();
       const version = await saveProgress(code, state, cloud?.version || 0);
       if (version != null) return syncDone();
@@ -4618,7 +4659,7 @@ async function runSync(creating) {
     return false;
   } finally {
     syncInfo.busy = false;
-    refreshSyncDialog();
+    showSaved();
   }
 }
 
@@ -4636,17 +4677,70 @@ function afterSyncChange() {
   if ($('#dlg-passport').open) openPassport();
 }
 
-/** Stop syncing on this device. Its progress stays here, and the saved copy stays under the code. */
-function unlinkDevice() {
+/**
+ * Stop being logged in here. With `keep` the progress stays in this browser;
+ * without, it starts fresh. Whoever played here before the login gets their
+ * own progress back: true if so.
+ */
+function leaveLogin({ keep }) {
   clearTimeout(syncTimer);
-  rememberCode(null);
-  store.boardId = null;
-  store.syncFolded = {};
-  useBoardId(null);
-  syncInfo.at = 0;
-  syncInfo.error = null;
-  save();
+  const last = store.login ? { member: memberId(), name: username() } : null;
+  const guest = takeGuest();
+  rememberCode(guest?.code || null);
+  if (guest) {
+    swapDevice({ id: guest.id, sent: guest.sent || [] });
+    replaceStore(guest.store);
+  } else if (keep) {
+    // A new id, so that this browser no longer speaks for the login. Its own
+    // answers stay counted under the old one, for if it logs in again.
+    store.syncFolded = { ...store.syncFolded, [deviceId()]: ownTally(store.passport, store.syncFolded) };
+    Object.assign(store, { login: false, loginPending: false, lastLogin: last, boardId: null, username: null });
+    delete store.groups;
+    delete store.profile;
+    swapDevice();
+  } else {
+    swapDevice({ sent: [] });
+    replaceStore(null);
+  }
+  setBoardId(savedCode() ? store.boardId : null);
+  Object.assign(syncInfo, { at: 0, error: null });
+  writeStore();
+  return !!guest;
+}
+
+/** The key stopped working: the password was changed, or the login deleted, on another device. */
+function loggedOutElsewhere() {
+  const text = store.login ? 'You were logged out from another device.' : 'Your sync code was deleted on another device.';
+  if (leaveLogin({ keep: true })) {
+    restart(text);
+    return;
+  }
   if (!game && document.querySelector('.screen.home')) renderHome();
+  if ($('#dlg-login').open) openLogin();
+  toast(text);
+}
+
+/** Start the page again for another player, so nothing of the last one stays in memory. */
+function restart(text) {
+  frozen = true;
+  try {
+    sessionStorage.setItem(FLASH_KEY, text);
+  } catch {
+    /* private mode: no message */
+  }
+  scrollTo(0, 0);
+  location.reload();
+}
+
+/** What there was to say when the page started again. */
+function showFlash() {
+  try {
+    const text = sessionStorage.getItem(FLASH_KEY);
+    sessionStorage.removeItem(FLASH_KEY);
+    if (text) toast(text);
+  } catch {
+    /* private mode */
+  }
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -4655,24 +4749,102 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !game && !blitz && dayNumber() !== bootDay && !document.querySelector('dialog[open]')) location.reload();
 });
 
+// Logged in or out in another tab: this one starts again too, before it can
+// save the last player's progress over the next one's.
+window.addEventListener('storage', (ev) => {
+  if ((ev.key === 'geolinn:device' && ev.oldValue) || (ev.key === 'geolinn:sync' && !ev.oldValue !== !ev.newValue)) {
+    frozen = true;
+    location.reload();
+  }
+});
+
 if (savedCode()) setBoardId(store.boardId);
 
-// The sync dialog.
-let sync = { view: 'start', error: '', busy: false, fresh: false };
-
-function syncLineHtml() {
-  return savedCode()
-    ? rowHtml({ action: 'sync', art: DEVICES_SVG, title: 'Sync code', line: 'Syncing with your other devices' })
-    : rowHtml({ action: 'sync', art: DEVICES_SVG, title: 'Play on more than one device?', line: 'Keep your progress on both' });
+/** What someone without a login has done in this browser, as [label, value], or null if nothing. */
+function ownThings() {
+  const days = Object.values(DAILIES).reduce((n, d) => n + Object.keys(store[d.stats].scores).length, 0);
+  const places = Object.keys(store.passport.e || {}).length;
+  if (!days && places < 2 && !username() && !myGroupList().length && !topBlitz()) return null; // one place is the practice round
+  return [
+    username() && ['Username', nameHtml(username())],
+    days && ['Dailies finished', fmt(days)],
+    places && ['Places named', fmt(places)],
+    myKm() && ['Distance', fmtKm(myKm())],
+  ].filter(Boolean);
 }
+
+/**
+ * Log this browser in with the key it was given. `mine`: its own progress
+ * joins the login's. Otherwise that is set aside until they log out.
+ */
+async function joinLogin({ key, name, cloud }, mine) {
+  const { bringAlong } = await loginModule();
+  const own = ownThings();
+  // Its username, groups and scores move first: if that fails, nothing has changed here.
+  if (own && mine && (await bringAlong(key, memberId()))?.error) throw new Error('logged out');
+  if (own && !mine) {
+    const { id, sent } = swapDevice({ sent: [] });
+    try {
+      setAside({ store: { ...store }, code: savedCode(), id, sent });
+    } catch (err) {
+      swapDevice({ id, sent }); // no room to keep it, so it stays
+      throw err;
+    }
+    replaceStore(null);
+  }
+  clearTimeout(syncTimer);
+  rememberCode(key);
+  const { state, folded } = mergeProgress({ ...syncedPart(), syncFolded: store.syncFolded }, cloud.state, deviceId());
+  setBoardId(state.boardId);
+  Object.assign(store, { login: true, loginPending: false, lastLogin: null, username: name ? { name, member: memberId() } : null });
+  delete store.groups;
+  delete store.profile;
+  applyMerged(state, folded);
+  await Promise.race([syncNow(), new Promise((done) => setTimeout(done, 6000))]); // or the next time it opens
+  restart(name ? `Welcome back, ${name}` : 'Welcome back');
+}
+
+// The login window.
+let loginUi = { view: 'in', name: '', notice: '', busy: false, joining: null };
+
+const LOGIN_TITLES = {
+  in: 'Log in', yours: 'Log in', new: 'Create a login', done: 'Your login', account: 'Your login', code: 'Old sync code', password: 'Change password', logout: 'Log out', delete: 'Delete my login',
+};
+// The main button of each view, and what it says while it works.
+const LOGIN_GO = {
+  in: ['Log in', 'Logging in…'], yours: ['Yes, add it to my login', 'Logging in…'], new: ['Create my login', 'Creating your login…'], code: ['Link this device', 'Linking…'],
+  password: ['Change password', 'Saving…'], logout: ['Log out', 'Logging out…'], delete: ['Delete my login', 'Deleting…'],
+};
+const LOGIN_ERRORS = {
+  unknown: 'Nobody has that username. Check how you spelled it.',
+  no_login: 'That username has no login yet. Create one on the device where you picked the name.',
+  wrong: "That password isn't right. Try again.",
+  wait: 'Too many tries. Wait 15 minutes and try again.',
+};
+
+const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="M4.5 4.5l15 15" class="slash"/></svg>';
+
+const KEY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3M13 10.5l2 2"/></svg>';
 
 const PRIVACY_NOTE = `
   <details class="account-privacy">
     <summary>What is saved, and who can see it</summary>
-    <p>Only your game progress: daily results and streaks, your passport stamps and badges, and your name in the game. No email and no account.</p>
-    <p>It is stored with Supabase, the service that runs Geolinn's database, under your sync code. Anyone who has your code can see and add to that progress, so share it only between your own devices.</p>
-    <p><b>Delete my data</b> removes everything saved under your code, for good. Leaderboards show your username, or a made-up name until you pick one.</p>
+    <p>Your username, your password in scrambled form, and your game progress: daily results, streaks, and your passport's stamps and badges. No email.</p>
+    <p>It is stored with Supabase, the service that runs Geolinn's database. Your password is scrambled before it leaves this device, so nobody can read it there. Other players see your username and scores, and your profile if you make it public.</p>
+    <p><b>Delete my login</b> removes all of it, for good.</p>
   </details>`;
+
+/** On the home screen. */
+function loginRowHtml() {
+  const row = (title, line) => rowHtml({ action: 'login', art: DEVICES_SVG, title, line, cls: 'login-row' });
+  if (loggedIn()) return row(username() ? `Logged in as ${nameHtml(username())}` : 'Your login', 'Your progress is saved on all your devices');
+  if (oldCode()) return row('Create a login', 'It takes the place of your sync code');
+  if (store.lastLogin) return row('Log in again', 'You were logged out from another device');
+  return row('Log in or create a login', 'Keep your progress on all your devices');
+}
+
+/** Beside the player's name in the passport. */
+const loginButton = () => `<button type="button" class="btn-link" data-action="login">${loggedIn() ? 'Your login' : oldCode() || username() ? 'Create a login' : 'Log in'}</button>`;
 
 function agoText(ms) {
   const s = Math.round((Date.now() - ms) / 1000);
@@ -4681,165 +4853,375 @@ function agoText(ms) {
   return m < 60 ? `${plural(m, 'minute')} ago` : `${plural(Math.round(m / 60), 'hour')} ago`;
 }
 
-function syncHtml() {
-  const code = savedCode();
-  const err = `<p class="report-error" role="alert">${esc(sync.error)}</p>`;
-  if (code && sync.view === 'delete') {
-    return `
-      <p class="lede">Delete your saved progress?</p>
-      <p>This deletes everything saved under your sync code, for good. Your other devices will stop syncing.</p>
-      ${username() ? '<p>Your username goes too, and someone else can pick it.</p>' : ''}
-      <p class="small">Progress on this device stays in this browser.</p>
-      ${err}
-      <div class="report-actions">
-        <button type="button" class="btn btn-danger" data-action="sync-delete-confirm" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Deleting…' : 'Delete my data'}</button>
-        <button type="button" class="btn btn-ghost" data-action="sync-cancel">Keep it</button>
-      </div>`;
-  }
-  if (code) {
-    const status = syncInfo.busy ? 'Saving…'
-      : syncInfo.error ? "Couldn't reach Geolinn just now. It will try again."
-        : syncInfo.at ? `Saved ${agoText(syncInfo.at)}` : 'Not saved yet on this visit';
-    return `
-      ${sync.fresh ? '<p class="lede">Your progress is saved under this code. Write it down or keep it somewhere safe.</p>' : ''}
-      <p class="sync-code-label"><span class="eyebrow">Your sync code</span></p>
-      <p class="sync-code" id="sync-code">${showCode(code)}</p>
-      <p>To play on another device, open Geolinn there, choose <b>Keep your progress on both</b>, then <b>I have a code</b>, and type this code. Your passport, streaks and daily results will follow you.</p>
-      <p class="account-status" aria-live="polite">${esc(status)}</p>
-      ${err}
-      <div class="report-actions">
-        <button type="button" class="btn btn-ghost" data-action="sync-copy">Copy code</button>
-        <button type="button" class="btn btn-ghost" data-action="sync-now" ${syncInfo.busy ? 'disabled' : ''}>Save now</button>
-      </div>
-      <p class="small">Keep your code private: anyone who has it can see and add to your progress. If you lose it, your progress stays on each device, but new devices can't join.</p>
-      <p class="sync-links"><button type="button" class="btn-link" data-action="sync-unlink">Stop syncing on this device</button> · <button type="button" class="btn-link account-delete" data-action="sync-delete">Delete my data</button></p>
-      ${PRIVACY_NOTE}`;
-  }
-  if (sync.view === 'enter') {
-    return `
-      <p>Type the sync code from your other device. Progress on this device will be added to it.</p>
-      <label class="report-field">
-        <span>Sync code</span>
-        <input type="text" id="sync-input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" required>
-      </label>
-      ${err}
-      <div class="report-actions">
-        <button type="submit" class="btn btn-primary" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Linking…' : 'Link this device'}</button>
-        <button type="button" class="btn btn-ghost" data-action="sync-back">Back</button>
-      </div>`;
-  }
+const loginTabs = (on) => `
+  <div class="segmented" role="group" aria-label="Log in or create a login">
+    ${[['in', 'Log in'], ['new', 'Create a login']].map(([view, label]) => `<button type="button" class="seg ${view === on ? 'on' : ''}" data-action="login-view" data-view="${view}" aria-pressed="${view === on}">${label}</button>`).join('')}
+  </div>`;
+
+/** The username's field, or their username as it is, for the browser to save with the password. */
+function loginNameHtml(name, { fixed = false, hint = '' } = {}) {
   return `
-    ${sync.notice ? `<p class="lede">${esc(sync.notice)}</p>` : ''}
-    <p>A sync code carries your passport, streaks and daily results between devices, such as your phone and a laptop. You don't need an email or an account, and you don't need it to play.</p>
-    ${err}
-    <div class="report-actions">
-      <button type="button" class="btn btn-primary" data-action="sync-make" ${sync.busy ? 'disabled' : ''}>${sync.busy ? 'Making a code…' : 'Make a sync code'}</button>
-      <button type="button" class="btn btn-ghost" data-action="sync-enter">I have a code</button>
-    </div>
-    ${PRIVACY_NOTE}`;
+    <label class="report-field">
+      <span>Username</span>
+      <input type="text" id="login-name" name="username" maxlength="${NICK_MAX}" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(name)}" ${fixed ? 'readonly' : 'required'}>
+      ${hint ? `<small>${hint}</small>` : ''}
+    </label>`;
 }
 
-function showSync(patch = {}) {
-  sync = { ...sync, ...patch };
-  const body = $('#sync-body');
-  const open = !!body.querySelector('details[open]');
-  const typed = $('#sync-input')?.value;
-  body.innerHTML = syncHtml();
-  if (open) body.querySelector('details')?.setAttribute('open', '');
-  if (typed && $('#sync-input')) $('#sync-input').value = typed;
+function loginPassHtml(label, kind) {
+  return `
+    <div class="report-field">
+      <label for="login-pass">${label}</label>
+      <span class="pass-wrap">
+        <input type="password" id="login-pass" name="password" maxlength="100" autocomplete="${kind}-password" autocapitalize="none" spellcheck="false" required>
+        <button type="button" class="pass-eye" data-action="login-eye" aria-pressed="false" aria-label="Show password">${EYE_SVG}</button>
+      </span>
+      ${kind === 'new' ? '<small>At least 8 characters. Three random words work well.</small>' : ''}
+    </div>`;
 }
 
-function refreshSyncDialog() {
-  if ($('#dlg-sync').open && !sync.busy) showSync();
+function loginHtml() {
+  const u = loginUi;
+  const name = username();
+  const notice = u.notice ? `<p class="login-notice">${esc(u.notice)}</p>` : '';
+  const err = '<p class="report-error" id="login-error" role="alert"></p>';
+  const go = (cls = 'btn-primary') => `<button type="submit" class="btn ${cls}" id="login-go">${LOGIN_GO[u.view][0]}</button>`;
+  const to = (view, label, cls = 'btn-link') => `<button type="button" class="${cls}" data-action="login-view" data-view="${view}">${label}</button>`;
+  const old = oldCode();
+  switch (u.view) {
+    case 'yours':
+      return `
+        <p class="lede">Is the progress on this device yours?</p>
+        <p>Someone played here without logging in:</p>
+        <dl class="login-own">${ownThings().map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+        <p class="small">If you leave it out, it comes back when you log out.</p>
+        ${err}
+        <div class="report-actions">
+          ${go()}
+          <button type="button" class="btn btn-ghost" data-action="login-not-mine">No, leave it out</button>
+        </div>`;
+    case 'new':
+      return `
+        ${old ? '' : loginTabs('new')}
+        ${notice}
+        <p>${old
+          ? 'Your login takes the place of your sync code. Devices already linked with the code stay linked.'
+          : "Keep your passport, streaks and daily results on all your devices, and safe if this browser's data is ever cleared. You don't need a login to play."}</p>
+        ${name ? loginNameHtml(name, { fixed: true }) : loginNameHtml(u.name, { hint: "2 to 16 characters. Everyone can see it, so don't use your full name." })}
+        ${loginPassHtml('Password', 'new')}
+        <p class="login-warn">${KEY_SVG}<span>There's no email, so a forgotten password can't be reset. Let your browser save it, or write it down.</span></p>
+        ${err}
+        <div class="report-actions">${go()}</div>
+        ${old ? `<p class="login-links">${to('in', 'I already have a login')} ${to('delete', 'Delete my data', 'btn-link account-delete')}</p>` : ''}
+        ${PRIVACY_NOTE}`;
+    case 'done':
+      return `
+        <p class="lede">Your login is ready.</p>
+        <p class="name-plate">${nameHtml(name)}</p>
+        <p>On your other devices, open geolinn.com, choose <b>Log in</b>, and type this username and your password. Your passport, streaks and daily results come along.</p>
+        <div class="report-actions"><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Done</button></div>`;
+    case 'account':
+      return `
+        ${notice}
+        ${name ? `<p class="name-plate">${nameHtml(name)}</p>` : `<p>You don't have a username any more. ${nameButton()}</p>`}
+        <p>Log in with this username and your password on any device, and your progress comes along.</p>
+        <p class="account-status" id="login-status" aria-live="polite"></p>
+        <div class="report-actions login-account">
+          <button type="button" class="btn btn-ghost" data-action="login-save" id="login-save">Save now</button>
+          ${to('logout', 'Log out', 'btn btn-ghost')}
+        </div>
+        <p class="login-links">${name ? nameButton() : ''} ${to('password', 'Change password')} ${to('delete', 'Delete my login', 'btn-link account-delete')}</p>
+        ${PRIVACY_NOTE}`;
+    case 'code':
+      return `
+        <p>Type the sync code from your other device. Progress on this device will be added to it.</p>
+        <label class="report-field">
+          <span>Sync code</span>
+          <input type="text" id="sync-input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" required>
+        </label>
+        ${err}
+        <div class="report-actions">${go()}${to('in', 'Back', 'btn btn-ghost')}</div>`;
+    case 'password':
+      return `
+        <p>Your other devices will be logged out.</p>
+        <input type="text" name="username" autocomplete="username" value="${esc(name || '')}" class="sr-only" tabindex="-1" aria-hidden="true" readonly>
+        ${loginPassHtml('New password', 'new')}
+        ${err}
+        <div class="report-actions">${go()}${to('account', 'Cancel', 'btn btn-ghost')}</div>`;
+    case 'logout':
+      return `
+        <p class="lede">Log out on this device?</p>
+        <p>Your progress is saved in your login. It leaves this device until you log in again.</p>
+        ${err}
+        <div class="report-actions">${go()}${to('account', 'Stay logged in', 'btn btn-ghost')}</div>`;
+    case 'delete':
+      return `
+        ${store.login ? `
+        <p class="lede">Delete your login?</p>
+        <p>This deletes your login, username, public profile, leaderboard scores and saved progress, for good. Your other devices will be logged out.</p>` : `
+        <p class="lede">Delete your saved progress?</p>
+        <p>This deletes everything saved under your sync code, for good. Your other devices will stop syncing.</p>
+        ${name ? '<p>Your username goes too, and someone else can pick it.</p>' : ''}`}
+        <p class="small">Progress on this device stays in this browser.</p>
+        ${err}
+        <div class="report-actions">
+          <button type="submit" class="btn btn-danger" id="login-go">${store.login ? 'Delete my login' : 'Delete my data'}</button>
+          ${to(store.login ? 'account' : 'new', 'Keep it', 'btn btn-ghost')}
+        </div>`;
+    default:
+      return `
+        ${old ? '' : loginTabs('in')}
+        ${notice}
+        ${loginNameHtml(u.name)}
+        ${loginPassHtml('Password', 'current')}
+        ${err}
+        <div class="report-actions">${go()}${old ? to('new', 'Back', 'btn btn-ghost') : ''}</div>
+        <details class="account-privacy">
+          <summary>Forgot your password?</summary>
+          <p>There's no email to reset it with. If you're still logged in on another device, open <b>Your login</b> there and choose <b>Change password</b>.</p>
+        </details>
+        ${old ? '' : `<p class="login-links">${to('code', 'I have an old sync code')}</p>`}`;
+  }
 }
 
-function openSync() {
-  sync = { view: savedCode() ? 'linked' : 'start', error: '', busy: false, fresh: false, notice: syncInfo.notice || '' };
-  syncInfo.notice = '';
-  showSync();
-  if (!$('#dlg-sync').open) $('#dlg-sync').showModal();
+function showLogin(patch = {}) {
+  const field = $('#login-name:not([readonly])');
+  loginUi = { ...loginUi, ...(field ? { name: field.value } : {}), busy: false, notice: '', ...patch };
+  $('#login-title').textContent = loginUi.view === 'delete' && !store.login ? 'Delete my data' : LOGIN_TITLES[loginUi.view];
+  $('#login-body').innerHTML = loginHtml();
+  $('#login-body').scrollTop = 0;
+  showSaved();
+}
+
+/** Say how the last save went, in the open window. */
+function showSaved() {
+  const line = $('#login-status');
+  if (!line) return;
+  line.textContent = syncInfo.busy ? 'Saving…'
+    : syncInfo.error ? "Couldn't reach Geolinn just now. It will try again."
+      : syncInfo.at ? `Saved ${agoText(syncInfo.at)}` : 'Not saved yet on this visit';
+  $('#login-save').disabled = syncInfo.busy;
+}
+
+/** Open the window: on `view`, or on what this browser needs. */
+function openLogin({ view = null } = {}) {
+  loginModule().catch(() => {}); // so it's here when they press the button
+  const back = !savedCode() && store.lastLogin;
+  const best = savedCode() || (!back && ownThings()) ? 'new' : 'in';
+  loginUi = { ...loginUi, name: back?.name || '', joining: null };
+  $('#login-body').textContent = '';
+  showLogin({
+    view: loggedIn() ? 'account' : view || best,
+    notice: back ? 'This device was logged out, because the password was changed or the login was deleted on another device. The progress here is still yours.' : '',
+  });
+  if (!$('#dlg-login').open) $('#dlg-login').showModal();
+  // A keyboard would cover half of a phone's screen, so there they tap the field themselves.
+  if (matchMedia('(hover: hover)').matches) setTimeout(() => $('#login-body input:not([readonly])')?.focus(), 50);
+}
+
+function loginBusy() {
+  loginUi.busy = true;
+  $('#login-error').textContent = '';
+  for (const el of $('#login-body').querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
+  const go = $('#login-go');
+  go.disabled = true;
+  go.textContent = LOGIN_GO[loginUi.view][1];
+}
+
+/** Say what went wrong, without touching what they typed. */
+function loginProblem(text, field = null) {
+  loginUi.busy = false;
+  const go = $('#login-go');
+  if (!go) return;
+  go.disabled = false;
+  go.textContent = loginUi.view === 'delete' && !store.login ? 'Delete my data' : LOGIN_GO[loginUi.view][0];
+  $('#login-error').textContent = text;
+  const el = field && $(field);
+  if (!el) return;
+  el.setAttribute('aria-invalid', 'true');
+  el.focus();
+}
+
+$('#dlg-login').addEventListener('close', () => {
+  const { joining, busy } = loginUi;
+  loginUi.joining = null;
+  // Closed at "is it yours?": the key they were given is let go.
+  if (joining && !busy) loginModule().then((m) => m.logOut(joining.key)).catch(() => {});
+});
+
+/** Whether this browser keeps what is saved: some private windows don't. */
+function canRemember() {
+  try {
+    localStorage.setItem('geolinn:try', '1');
+    localStorage.removeItem('geolinn:try');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const offlineText = "Couldn't reach Geolinn. Check your connection and try again.";
-
 const finishRoundText = 'Finish the daily you are playing first, then try again.';
 
-async function makeCode() {
-  if (roundInProgress()) return showSync({ error: finishRoundText });
-  showSync({ busy: true, error: '' });
-  syncInfo.error = null;
-  for (let i = 0; i < 3; i++) {
-    rememberCode(newCode());
-    store.boardId = null; // this device becomes the code's leaderboard explorer
-    store.syncFolded = {};
-    const ok = await syncNow({ creating: true });
-    if (ok) {
-      showSync({ view: 'linked', busy: false, fresh: true });
-      return;
-    }
-    rememberCode(null);
-    if (syncInfo.error?.message !== 'code taken') break;
-  }
-  useBoardId(null);
-  showSync({ busy: false, error: offlineText });
-}
-
-$('#sync-form').addEventListener('submit', async (ev) => {
+$('#login-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  if (sync.busy || savedCode() || sync.view !== 'enter') return;
-  if (roundInProgress()) return showSync({ error: finishRoundText });
-  const code = cleanCode($('#sync-input')?.value);
-  if (!code) {
-    showSync({ error: 'A sync code has 12 letters and numbers, like 7KQ2-M9XD-4TRB.' });
-    $('#sync-input')?.focus();
+  if (loginUi.busy) return;
+  const work = {
+    in: submitLogin, yours: () => finishLogin(true), new: submitNewLogin, code: submitCode, password: submitPassword, logout: submitLogout, delete: submitDelete,
+  }[loginUi.view];
+  if (!work) return;
+  if (roundInProgress()) {
+    loginProblem(finishRoundText);
     return;
   }
-  showSync({ busy: true, error: '' });
+  if (!canRemember()) {
+    loginProblem("This browser doesn't let Geolinn save anything, so it can't stay logged in.");
+    return;
+  }
   try {
-    if (!(await loadProgress(code))) {
-      showSync({ busy: false, error: 'Nothing is saved under that code. Check it and try again.' });
-      $('#sync-input')?.focus();
-      return;
-    }
+    await work();
   } catch {
-    showSync({ busy: false, error: offlineText });
-    return;
+    loginProblem(offlineText);
   }
-  rememberCode(code);
-  store.boardId = null;
-  store.syncFolded = {};
-  const ok = await syncNow();
-  showSync({ view: 'linked', busy: false, error: ok ? '' : offlineText });
-  if (ok) toast('Linked. Your progress now follows you on this device.');
-  if (!game) renderHome();
 });
 
-async function copyCode() {
+async function submitLogin() {
+  const name = tidyName($('#login-name').value);
+  const pass = $('#login-pass').value;
+  if (!name) return loginProblem('Type your username.', '#login-name');
+  if (!pass) return loginProblem('Type your password.', '#login-pass');
+  loginBusy();
+  const { logIn, logOut } = await loginModule();
+  const res = await logIn(name, pass);
+  if (!res?.key) return loginProblem(LOGIN_ERRORS[res?.error] || GROUP_ERRORS.invalid, res?.error === 'wrong' || res?.error === 'wait' ? '#login-pass' : '#login-name');
+  const letGo = () => logOut(res.key).catch(() => {});
+  let cloud = null;
   try {
-    await navigator.clipboard.writeText(showCode(savedCode()));
-    toast('Sync code copied.');
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents($('#sync-code'));
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
-    toast('Select the code and copy it.');
+    cloud = await loadProgress(res.key);
+  } catch (err) {
+    letGo();
+    throw err;
   }
+  if (!$('#dlg-login').open || !cloud) return letGo(); // closed meanwhile
+  loginUi.joining = { key: res.key, name: res.name, cloud };
+  // Progress that came from this very login needs no question.
+  if (!ownThings() || store.lastLogin?.member === cloud.state.boardId) return finishLogin(true);
+  return showLogin({ view: 'yours' });
 }
 
-async function deleteSynced() {
-  const code = savedCode();
-  showSync({ busy: true, error: '' });
-  try {
-    await deleteProgress(code);
-    if (username()) await forgetUsername();
-    store.username = null;
-    unlinkDevice();
-    $('#dlg-sync').close();
-    toast('Everything saved under your sync code is deleted.');
-  } catch {
-    showSync({ busy: false, error: offlineText });
+async function finishLogin(mine) {
+  loginBusy();
+  await joinLogin(loginUi.joining, mine);
+}
+
+/** Progress has to be saved before it can have a login. */
+async function saveFirst() {
+  await syncing;
+  if (savedCode()) return syncNow();
+  for (let i = 0; i < 3; i++) {
+    rememberCode(newCode());
+    store.loginPending = true;
+    if (await syncNow({ creating: true })) return true;
+    rememberCode(null);
+    store.loginPending = false;
+    if (syncInfo.error?.message !== 'code taken') break;
   }
+  return false;
+}
+
+async function submitNewLogin() {
+  const pass = $('#login-pass').value;
+  const name = username() || tidyName($('#login-name').value);
+  const problem = username() ? null : usernameProblem(name);
+  if (problem) return loginProblem(problem, '#login-name');
+  if (!pass) return loginProblem('Type a password.', '#login-pass');
+  const { passwordProblem, createLogin } = await loginModule();
+  const weak = passwordProblem(pass, name);
+  if (weak) return loginProblem(weak, '#login-pass');
+  loginBusy();
+  if (!username()) {
+    const member = memberId();
+    const res = await claimUsername(name);
+    if (!res?.name) return loginProblem(USERNAME_ERRORS[res?.error] || GROUP_ERRORS.invalid, '#login-name');
+    keepUsername(res.name, member);
+  }
+  const linked = !!savedCode();
+  if (!(await saveFirst())) return linked && !savedCode() ? null : loginProblem(offlineText); // null: logged out just now
+  const res = await createLogin(savedCode(), pass);
+  if (res?.error === 'no_name') {
+    // Taken down since this browser last asked.
+    keepUsername(null);
+    showLogin({ view: 'new' });
+    return loginProblem('Pick a username first.', '#login-name');
+  }
+  if (!res?.ok && res?.error !== 'exists') return loginProblem(GROUP_ERRORS.invalid);
+  if (res.key) rememberCode(res.key);
+  Object.assign(store, { login: true, loginPending: false, lastLogin: null });
+  save();
+  if (!game && document.querySelector('.screen.home')) renderHome();
+  if ($('#dlg-passport').open) openPassport();
+  return res.ok ? showLogin({ view: 'done' })
+    : showLogin({ view: 'account', notice: 'You already made a login on another device. If you forgot its password, change it here.' });
+}
+
+async function submitPassword() {
+  const pass = $('#login-pass').value;
+  if (!pass) return loginProblem('Type a password.', '#login-pass');
+  const { passwordProblem, changePassword } = await loginModule();
+  const weak = passwordProblem(pass, username() || '');
+  if (weak) return loginProblem(weak, '#login-pass');
+  loginBusy();
+  const res = await holdSync(async () => {
+    const done = await changePassword(savedCode(), pass);
+    if (done?.key) rememberCode(done.key);
+    return done;
+  });
+  if (res?.error === 'logged_out') return loggedOutElsewhere();
+  if (!res?.ok) return loginProblem(GROUP_ERRORS.invalid);
+  showLogin({ view: 'account' });
+  return toast('Password changed. Your other devices are logged out.');
+}
+
+async function submitLogout() {
+  loginBusy();
+  await syncing;
+  const saved = await syncNow();
+  if (!savedCode()) return null; // logged out from another device just now
+  const { logOut } = await loginModule();
+  const out = saved && (await holdSync(() => logOut(savedCode()).then(() => true, () => false)));
+  if (!out) return loginProblem("Couldn't save your latest progress, so you're still logged in. Check your connection and try again.");
+  leaveLogin({ keep: false });
+  return restart("You're logged out.");
+}
+
+async function submitDelete() {
+  loginBusy();
+  const { deleteAccount } = await loginModule();
+  await holdSync(() => deleteAccount(savedCode()));
+  const text = store.login ? 'Your login and everything saved in it are deleted.' : 'Everything saved under your sync code is deleted.';
+  const guest = leaveLogin({ keep: true });
+  store.lastLogin = null;
+  if (guest) return restart(text);
+  save();
+  $('#dlg-login').close();
+  if (!game && document.querySelector('.screen.home')) renderHome();
+  if ($('#dlg-passport').open) openPassport();
+  return toast(text);
+}
+
+/** Link this browser with a sync code from before there were logins. */
+async function submitCode() {
+  const code = cleanCode($('#sync-input').value);
+  if (!code) return loginProblem('A sync code has 12 letters and numbers, like 7KQ2-M9XD-4TRB.', '#sync-input');
+  loginBusy();
+  const cloud = await loadProgress(code);
+  if (!cloud) return loginProblem('Nothing is saved under that code. Check it and try again.', '#sync-input');
+  rememberCode(code);
+  store.login = cloud.login === true;
+  if (await syncNow()) toast('Linked. Your progress now follows you on this device.');
+  if (!savedCode()) return null;
+  if (!game) renderHome();
+  return showLogin({ view: store.login ? 'account' : 'new' });
 }
 
 // ---------------------------------------------------------------- events
@@ -4868,7 +5250,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const action = el.dataset.action;
-  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('sync')) return;
+  if (!atlas && !['help', 'stats', 'theme', 'sound', 'passport'].includes(action) && !action.startsWith('login')) return;
   switch (action) {
     case 'home':
       persist();
@@ -4993,8 +5375,10 @@ document.addEventListener('click', (ev) => {
       }
       break;
     case 'practice-skip':
+    case 'practice-login':
       liveRound = false;
       renderHome();
+      if (action === 'practice-login') openLogin({ view: 'in' });
       break;
     case 'practice-done':
       if (journey) journey.skip();
@@ -5082,39 +5466,27 @@ document.addEventListener('click', (ev) => {
     case 'theme':
       toggleTheme();
       break;
-    case 'sync':
+    case 'login':
       $('#dlg-install').close();
       $('#dlg-username').close();
-      openSync();
+      openLogin({ view: el.dataset.view });
       break;
-    case 'sync-make':
-      makeCode();
+    case 'login-view':
+      if (!loginUi.busy) showLogin({ view: el.dataset.view });
       break;
-    case 'sync-enter':
-      showSync({ view: 'enter', error: '' });
-      $('#sync-input')?.focus();
+    case 'login-eye': {
+      const field = $('#login-pass');
+      const show = field.type === 'password';
+      field.type = show ? 'text' : 'password';
+      el.setAttribute('aria-pressed', String(show));
+      el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
       break;
-    case 'sync-back':
-    case 'sync-cancel':
-      showSync({ view: savedCode() ? 'linked' : 'start', error: '' });
+    }
+    case 'login-not-mine':
+      if (!loginUi.busy) finishLogin(false).catch(() => loginProblem(offlineText));
       break;
-    case 'sync-copy':
-      copyCode();
-      break;
-    case 'sync-now':
+    case 'login-save':
       syncNow();
-      showSync();
-      break;
-    case 'sync-unlink':
-      unlinkDevice();
-      showSync({ view: 'start', error: '', fresh: false });
-      toast('This device stopped syncing. Its progress stays here.');
-      break;
-    case 'sync-delete':
-      showSync({ view: 'delete', error: '' });
-      break;
-    case 'sync-delete-confirm':
-      deleteSynced();
       break;
     default:
   }
@@ -5392,6 +5764,7 @@ function readPlayLink() {
       renderHome();
       noticeFreezes();
     }
+    showFlash();
     loadAhead();
     startWorker();
     flushScores();
