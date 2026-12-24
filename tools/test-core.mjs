@@ -1547,6 +1547,12 @@ if (hasHistory && hasEvents) {
   taken('ci-in-AT', 'Valdez', 'city', 'Valdez');
   assert.equal(describe(atlas, taken('us-lake', 'John', 'river', 'John').e), 'river in the United States');
   assert.equal(describe(atlas, taken('us-city-GA', 'Tbilisi', 'city', 'Tbilisi').e), 'city in Georgia');
+  // Wars between two countries, whichever comes first and however they are said.
+  for (const [guess, name] of [['Italian-Ethiopian War', 'Second Italo-Ethiopian War'], ['ethiopian-italian', 'Second Italo-Ethiopian War'], ['Prussian French War', 'Franco-Prussian War'],
+    ['Japanese Russian War', 'Russo-Japanese War'], ['war between Russia and Japan', 'Russo-Japanese War'], ['American Spanish War', 'Spanish–American War'], ['Persian Greek Wars', 'Greco-Persian Wars'],
+    ['Iranian Iraqi War', 'Iran–Iraq War'], ['Second Japanese Chinese War', 'Second Sino-Japanese War']]) check('h-war-any', guess, 'correct', name);
+  taken('h-bt-cont-AF', 'ethiopian-italian', 'war', 'Second Italo-Ethiopian War');
+  taken('h-bt-cont-AF', '1st Punic War', 'war', 'First Punic War');
   // Correcting never reaches for something that doesn't answer the prompt.
   check('c-end-ia', 'Papua New Guinia', 'unknown');
   check('n-river-in-CD', 'Kinshasha', 'unknown');
