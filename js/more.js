@@ -82,6 +82,8 @@ export function matchPlaces(atlas, rule, guess, lines, inside = null) {
     for (const a of split(rest.slice(0, rest.indexOf('\t')), '|')) names.push(a.replace(/^[a-z]{2}:/, ''));
     for (const label of names) {
       const nk = key(label);
+      // Å is a village in Norway, but "a" isn't an answer.
+      if (nk.length === 1 && guess.trim().toLowerCase() !== label.toLowerCase()) continue;
       const npk = placeKey(label, atlas.lang);
       if (nk === k || npk === pk) {
         for (const e of parsePlace(line, atlas)) if (!inside || inside(e)) hits.push({ e, label });

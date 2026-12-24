@@ -173,6 +173,14 @@ export const spellsEnglish = (rule) => SPELLING_KEYS.some((k) => rule?.where?.[k
 const PART_ORDER = ['base', 'cities', 'physical', 'history', 'events'];
 const PAUSE = 64; // entries between two pauses of a long job
 
+/** "shipwreck-" is a ship few would name as a wreck, "ancient-" a site few think of as ancient: minor roles, as people have. */
+function minorTags(e) {
+  if (!e.tags.some((t) => t.endsWith('-'))) return e;
+  e.minor = e.tags.filter((t) => t.endsWith('-')).map((t) => t.slice(0, -1));
+  e.tags = e.tags.map((t) => t.replace(/-$/, ''));
+  return e;
+}
+
 const newPart = (file) => ({ file, entities: [], byKind: new Map(), index: new Map(), loose: new Map(), surnames: new Map(), typos: null });
 
 /** What a name table holds under a key, as a list. A lone { e, label } is stored bare, which saves a lot of memory. */
@@ -210,7 +218,7 @@ const READERS = {
     for (const c of countries) {
       const e = {
         kind: c.kind, name: c.name, aliases: c.aliases, fame: c.fame, a2: c.a2, a3: c.a3, conts: c.continents,
-        ccs: [c.a2], subregion: c.subregion, borders: c.borders, landlocked: c.landlocked, languages: c.languages,
+        ccs: [c.a2], subregion: c.subregion, alsoIn: c.alsoIn, borders: c.borders, landlocked: c.landlocked, languages: c.languages,
         currencies: c.currencies, capital: c.capital, area: c.area, pop: c.pop, lat: c.lat, lon: c.lon, eu: c.eu, tags: NO_TAGS,
       };
       add(e, 'countries', c.a3);
@@ -269,7 +277,7 @@ const READERS = {
     }
     for (const [i, [name, al, tags, ccs, conts, fame, desc]] of sites.rows.entries()) {
       if (n++ % PAUSE === 0) yield;
-      add({ kind: 'site', name, aliases: list(al, '|'), tags: list(tags), ccs: list(ccs), conts: list(conts), fame, desc }, 'sites', i);
+      add(minorTags({ kind: 'site', name, aliases: list(al, '|'), tags: list(tags), ccs: list(ccs), conts: list(conts), fame, desc }), 'sites', i);
     }
   },
   // Battles, wars and other events (tools/build-events.mjs). `ccs` is where it
@@ -282,12 +290,7 @@ const READERS = {
       const [own, places] = al.split('||');
       const e = { kind, name, aliases: list(own, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc };
       if (places) e.placeNames = places.split('|');
-      // "shipwreck-" is a ship few would name as a wreck: a minor role, as for people.
-      if (tags.includes('-')) {
-        e.minor = e.tags.filter((t) => t.endsWith('-')).map((t) => t.slice(0, -1));
-        e.tags = e.tags.map((t) => t.replace(/-$/, ''));
-      }
-      add(e, 'events', i);
+      add(minorTags(e), 'events', i);
     }
   },
 };
@@ -491,7 +494,7 @@ export function compileRule(rule) {
   if (w.borders) tests.push((e) => e.borders.includes(w.borders));
   if (w.language) tests.push((e) => e.languages.includes(w.language));
   if (w.currency) tests.push((e) => w.currency.some((c) => e.currencies.includes(c)));
-  if (w.subregion) tests.push((e) => e.subregion === w.subregion);
+  if (w.subregion) tests.push((e) => e.subregion === w.subregion || e.alsoIn === w.subregion);
   if (w.in) {
     const set = new Set(w.in);
     tests.push((e) => set.has(e.a3 || e.code));

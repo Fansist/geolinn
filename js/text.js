@@ -397,6 +397,7 @@ const SHORT_WORDS = { rep: 'republic', dem: 'democratic', mts: 'mountains', mtns
 // Misspellings too far from the name to be a slip. They only count where the name is an answer.
 const MISSPELT = {
   oakland: 'auckland', raily: 'raleigh', reily: 'raleigh', raley: 'raleigh', yakouskt: 'yakutsk', yakoutsk: 'yakutsk', ishgal: 'ischgl', ishgl: 'ischgl',
+  sienn: 'seine', sienna: 'seine', siene: 'seine',
 };
 
 // Real events the game leaves out, spelled right, that are two letters from one it has (Operation Brevity).

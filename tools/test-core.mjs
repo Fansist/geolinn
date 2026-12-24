@@ -885,6 +885,7 @@ if (hasHistory && hasEvents) {
   check('h-bt-in-AT', 'Siege of Vienna 1529', 'correct', 'First Turkish Siege of Vienna');
   check('h-bt-italianwars', 'Battle of Rome', 'correct', 'Sack of Rome (1527)');
   check('h-bt-italianwars', 'Battle of Genoa', 'correct', 'Siege of Genoa');
+  check('h-bt-italianwars', 'Battle of Milan', 'correct', 'Siege of Milan');
   check('h-bt-northafrica', 'Battle of Tunis', 'correct', 'Run for Tunis');
   check('h-bt-mongol', 'huihe river', 'correct', 'Battle of Yehuling');
   check('h-bt-pacificwar', 'battle of manila', 'correct', 'Battle of Manila');
@@ -892,7 +893,7 @@ if (hasHistory && hasEvents) {
   check('h-war-civil', 'Bar Confederation', 'correct', 'War of the Bar Confederation');
   // But not another year's, another number's, or another war's.
   check('h-bt-in-AT', 'Third Siege of Vienna', 'unknown');
-  for (const [prompt, guess] of [['h-bt-in-AT', 'Siege of Vienna 1914'], ['h-bt-italianwars', 'Battle of Milan'], ['h-bt-italianwars', 'Battle of Paris'],
+  for (const [prompt, guess] of [['h-bt-in-AT', 'Siege of Vienna 1914'], ['h-bt-italianwars', 'Battle of Solferino'], ['h-bt-italianwars', 'Battle of Paris'],
     ['h-bt-naval', 'Siege of Tyre'], ['h-bt-in-AT', 'Battle of Austerlitz'], ['h-bt-crusades', 'Fall of Constantinople'], ['h-bt-ww2', 'Battle of Vukovar'],
     ['h-bt-pacificwar', 'Battle of Stalingrad'], ['h-bt-any', 'Ruby Ridge'], ['h-bt-any', 'Berlin Blockade'], ['h-bt-in-US', 'Battle of Guam (1944)']]) {
     const match = matchGuess(atlas, compileRule(byId.get(prompt).rule), guess);
@@ -1035,6 +1036,8 @@ if (hasHistory && hasEvents) {
   for (const [guess, name] of [['Азенкур', 'Agincourt'], ['Ватерлоо', 'Waterloo'], ['Полтава', 'Poltava'], ['Бородино', 'Borodino'], ['Курск', 'Kursk'], ['Сталинград', 'Stalingrad'],
     ['Фермопилы', 'Thermopylae'], ['Трафальгар', 'Trafalgar'], ['Канны', 'Cannae']]) checkIn(ru, 'ru', 'h-bt-any', guess, 'correct', `Battle of ${name}`);
   checkIn(ru, 'ru', 'h-bt-any', 'Лондон', 'wrong');
+  // Places with a namesake elsewhere have their local names too.
+  for (const [guess, name] of [['Петра', 'Petra'], ['Ангкор', 'Angkor'], ['Фивы', 'Thebes'], ['Мекка', 'Mecca'], ['Сиракузы', 'Syracuse']]) checkIn(ru, 'ru', 'h-ancient-any', guess, 'correct', name);
   // Spelling prompts ask about the English name, in every language.
   checkIn(ru, 'ru', 'c-start-g', 'Германия', 'correct', 'Germany');
   checkIn(ru, 'ru', 'c-start-a', 'Германия', 'wrong');
@@ -1498,6 +1501,23 @@ if (hasHistory && hasEvents) {
   check('h-war-1800s', 'World War I', 'wrong', 'World War I');
   check('h-bt-any', 'Catalaunian Plains', 'correct', 'Battle of the Catalaunian Plains');
   check('h-bt-any', 'Anfal', 'excluded');
+  // Regions as the African Union draws them count beside the UN's, and the Alps reach Hungary.
+  for (const [id, names] of Object.entries({
+    'c-reg2-SAfrica': 'Zambia|Zimbabwe|Angola|Mozambique|Malawi|Namibia', 'c-reg-EAfrica': 'Sudan|Zambia|Kenya',
+    'c-reg-NAfrica': 'Mauritania|Sudan', 'c-reg2-MAfrica': 'Burundi|Angola', 'c-range-alps': 'Hungary|Monaco', 'm-c-range-alps': 'Hungary',
+  })) for (const n of names.split('|')) check(id, n, 'correct', n);
+  check('c-reg2-SAfrica', 'Kenya', 'wrong');
+  check('c-range-alps', 'Croatia', 'wrong');
+  check('h-formercap-AS', 'Tel Aviv', 'correct', 'Tel Aviv');
+  // Cities that have passed a million since GeoNames counted them.
+  for (const n of ['Doha', 'Asmara', 'Austin', 'San Jose', 'Bishkek', 'Jerusalem', 'Marrakesh', 'Freetown', 'Muscat']) check('ci-million', n, 'correct', n);
+  check('ci-million', 'Boston', 'wrong');
+  for (const [guess, name] of [['Yathrib', 'Medina'], ['Makkah', 'Mecca'], ['Al Ula', 'Dadan']]) check('h-anc2-SA', guess, 'correct', name);
+  check('h-ancient-TR', 'Hagia Sophia', 'correct', 'Hagia Sophia');
+  check('h-bt-italianwars', 'Milan', 'correct', 'Siege of Milan');
+  check('h-ev-any', 'Election of Pope John Paul II', 'correct', 'October 1978 conclave');
+  check('h-ev-any', 'Interregnum', 'correct', 'English Interregnum');
+  check('n-river-EU', 'sienna', 'correct', 'Seine');
   // Correcting never reaches for something that doesn't answer the prompt.
   check('c-end-ia', 'Papua New Guinia', 'unknown');
   check('n-river-in-CD', 'Kinshasha', 'unknown');
@@ -1541,6 +1561,15 @@ if (hasHistory && hasEvents) {
   look('us-river', 'San Dieguitto', 'correct', 'San Dieguito River'); // a longer one is
   look('us-city-CO', 'Winter Park', 'correct', 'Winter Park');
   look('us-city-WV', 'Davis', 'correct', 'Davis');
+  look('n-lake-in-CN', 'Yao', 'correct', 'Yaohu Lake');
+  look('ci-in-IN', 'Goa', 'correct', 'Old Goa');
+  // Towns GeoNames has as areas with nobody in them.
+  look('us-city-MA', 'Blandford', 'correct', 'Blandford');
+  look('us-city-MA', 'Dartmouth', 'correct', 'Dartmouth');
+  look('us-city-PA', 'Lower Merion', 'correct', 'Lower Merion');
+  // The village of Å, but not the letter a.
+  look('ci-in-NO', 'Å', 'correct', 'Å');
+  look('ci-in-NO', 'a', null);
   look('ci-in-FR', 'Longlac', 'wrong');
   look('ci-in-FR', 'qwertyuiop', null);
   // A smaller place with where it is, or badly misspelt, as lookUp reads it.
@@ -1556,8 +1585,9 @@ if (hasHistory && hasEvents) {
   assert.equal(lookEach('ci-in-IT', 'Paluzza Italy'), 'Paluzza');
   assert.equal(lookEach('ci-in-IT', 'Paluzza, France'), null);
   assert.equal(lookEach('ci-in-AT', 'Ishgal'), 'Ischgl');
-  // Funkstown, Maryland, was once called Jerusalem Town.
-  assert.notEqual(matchPlaces(atlas, compileRule(byId.get('us-city-start-j').rule), 'Jerusalem', linesOf('Jerusalem'))?.status, 'correct');
+  // Funkstown, Maryland, was once called Jerusalem Town. New York has a real one.
+  assert.notEqual(matchPlaces(atlas, compileRule(byId.get('us-city-MD').rule), 'Jerusalem', linesOf('Jerusalem'))?.status, 'correct');
+  look('us-city-start-j', 'Jerusalem', 'correct', 'Jerusalem');
   // A prompt about capitals or hand-picked places never takes a small town.
   assert.ok(!moreApplies(byId.get('ci-regcap-BR')));
   assert.ok(!moreApplies(byId.get('h-p-roman')));

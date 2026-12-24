@@ -365,7 +365,10 @@ add('us', 'us-state-geo', 'us-no-coast', 'Name a state with no ocean coastline',
 for (const r of ['Northeast', 'Midwest', 'South', 'West']) add('us', 'us-region', `us-region-${r}`, `Name a state in the ${r}`, { kinds: S, where: { region: r } }, { hint: 'US Census Bureau regions' });
 add('us', 'us-capital', 'us-capital', 'Name a US state capital', { kinds: CITY, where: { stateCapital: true } });
 add('us', 'us-city', 'us-city-any', 'Name a US city', USC, { hint: CITY_HINT });
-for (const s of raw.states) add('us', 'us-city-state', `us-city-${s.code}`, `Name a city in ${s.name}`, { kinds: CITY, where: { country: 'US', state: s.code } }, { hint: CITY_HINT, min: 30 });
+// States that share their name with a country or a bigger city.
+const SHARED_NAME = new Set(['GA', 'NY', 'WA']);
+const STATE_HINT = 'The US state. Small towns count too';
+for (const s of raw.states) add('us', 'us-city-state', `us-city-${s.code}`, `Name a city in ${s.name}`, { kinds: CITY, where: { country: 'US', state: s.code } }, { hint: SHARED_NAME.has(s.code) ? STATE_HINT : CITY_HINT, min: 30 });
 for (const l of LETTERS) add('us', 'us-city-start', `us-city-start-${l}`, `Name a US city starting with ${U(l)}`, { kinds: CITY, where: { country: 'US', start: l } }, { hint: CITY_HINT, min: 60 });
 add('us', 'us-city', 'us-city-100k', 'Name a US city with over 100,000 people', { kinds: CITY, where: { country: 'US', minPop: 100000 } }, { hint: 'City proper' });
 for (const e of ['ville', 'ton', 'burg', 'field', 'wood', 'port', 'dale', 'land', 'view', 'ford', 'city']) {
@@ -596,7 +599,7 @@ if (raw.events) {
   const warsIn = tally('war');
   for (const c of countries) {
     if ((battlesIn.get(c.a2) || 0) >= 25 && settledIn(c.a2)) {
-      add('history', 'h-battle-place', `h-bt-in-${c.a2}`, `Name a battle fought in ${countryNameIn(c)}`, { kinds: B, where: { country: c.a2 } }, ev({ hint: `Within its borders today` }));
+      add('history', 'h-battle-place', `h-bt-in-${c.a2}`, `Name a battle fought in ${countryNameIn(c)}`, { kinds: B, where: { country: c.a2 } }, ev({ hint: c.a2 === 'GE' ? 'The country, within its borders today' : 'Within its borders today' }));
     }
   }
   for (const ct of CONT_LIST) add('history', 'h-battle-place', `h-bt-cont-${ct}`, `Name a battle fought in ${CONTINENTS[ct]}`, { kinds: B, where: { continent: ct } }, ev({ hint: BH }));
@@ -987,9 +990,17 @@ const final = [
       out.rule = { ...d.rule };
       delete out.oldGem;
     }
+    const d = defined.get(b.id);
+    // A corrected list may add countries (the Alps reach Hungary): more answers
+    // count, and none that did stops counting.
+    const list = d?.rule.where?.in;
+    const had = out.rule.where?.in;
+    if (list && had && list.length > had.length && had.every((a3) => list.includes(a3))) {
+      console.log(`${b.id}: ${list.filter((a3) => !had.includes(a3)).join(' ')} count too`);
+      out.rule = { ...out.rule, where: { ...out.rule.where, in: list } };
+    }
     // `boost` only tunes the rarity estimate: it follows the definition for any
     // prompt that isn't being played today.
-    const d = defined.get(b.id);
     if (d && !beingPlayed.has(b.id) && JSON.stringify(out.rule.boost) !== JSON.stringify(d.rule.boost)) {
       if (d.rule.boost) out.rule.boost = d.rule.boost;
       else delete out.rule.boost;

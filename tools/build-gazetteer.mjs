@@ -3,7 +3,8 @@
 // first letters of its names. js/more.js fetches one when a guess isn't found.
 //   node tools/build-gazetteer.mjs --gnc <geonamescache data folder> --nature <raw nature folder> --borders <ne_10m_admin_0_countries.geojson>
 // Towns come from GeoNames (500 people and up), natural features from Wikidata
-// (tools/fetch-nature.mjs). Run it after tools/build-data.mjs.
+// (tools/fetch-nature.mjs), as do the towns of the Northeastern US
+// (tools/fetch-towns.mjs). Run it after tools/build-data.mjs.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +55,14 @@ for (const c of Object.values(read(path.join(gnc, 'cities500.json')))) {
     name, aliases: [...latin, ...other], kinds: ['city'], ccs: [cc], admin1: cc === 'US' ? c.admin1code || '' : '', conts: [],
     size: c.population || 0, lat: c.latitude, lon: c.longitude, volcano: false, fame: 1,
   });
+}
+for (const f of fs.readdirSync(nature).filter((n) => /^towns-[A-Z]{2}\.json$/.test(n))) {
+  for (const [name, state, pop, lat, lon] of read(path.join(nature, f))) {
+    const at = `US:${state}:${key(name)}`;
+    if (haveCity.has(at) || /\d/.test(name)) continue;
+    haveCity.add(at);
+    rows.push({ name, aliases: [], kinds: ['city'], ccs: ['US'], admin1: state, conts: [], size: pop, lat, lon, volcano: false, fame: pop >= 5000 ? 2 : 1 });
+  }
 }
 const towns = rows.length;
 
@@ -111,7 +120,7 @@ for (const r of rows) {
   for (const a of [r.name, ...r.aliases]) {
     const m = /^([a-z]{2}):(.+)$/.exec(a);
     const k = placeKey(m ? m[2] : a, m ? m[1] : null);
-    if (k.length >= 2) shards[shardOf(k)].add(line);
+    if (k.length >= 2 || a.length === 1) shards[shardOf(k)].add(line);
   }
 }
 fs.rmSync(OUT, { recursive: true, force: true });

@@ -146,7 +146,7 @@ export function applyHistoryAudit(history) {
   const fame = history.sites.cols.indexOf('fame');
   for (const row of history.sites.rows) if (row[0] in SITE_FAME) row[fame] = SITE_FAME[row[0]];
   const have = new Set(history.sites.rows.map((row) => row[0]));
-  history.sites.rows.push(...ADDED_SITES.filter((row) => !have.has(row[0])).map((row) => [...row]));
+  history.sites.rows.push(...ADDED_SITES.filter((row) => !have.has(row[0])).map((row) => row.slice(0, 7)));
   const countries = JSON.parse(fs.readFileSync(new URL('../data/countries.json', import.meta.url), 'utf8'));
   worldHeritage(history.sites, new Map(countries.map((c) => [c.a2, c])));
 }
