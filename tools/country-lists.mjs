@@ -82,7 +82,7 @@ export const RIVERS = {
 };
 // The Alps as the Alpine Convention defines them.
 export const RANGES = {
-  Alps: codes('AUT FRA DEU ITA LIE MCO SVN CHE'),
+  Alps: codes('AUT FRA DEU HUN ITA LIE MCO SVN CHE'),
   Andes: codes('VEN COL ECU PER BOL CHL ARG'),
   Himalayas: codes('IND NPL BTN CHN PAK'),
   Carpathians: codes('CZE SVK POL HUN UKR ROU SRB'),

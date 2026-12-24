@@ -40,6 +40,23 @@ const NOT_OFFICIAL = {
 const POP_FIXES = { DJI: 1170000, EGY: 116500000, COD: 109300000, VNM: 101000000, COL: 52900000 };
 // South Sudan is in Eastern Africa in the UN's regions.
 const SUBREGION_FIXES = { SSD: 'Eastern Africa' };
+// The African Union draws its regions differently: a country is in both.
+const ALSO_IN = {
+  MRT: 'Northern Africa', SDN: 'Eastern Africa', BDI: 'Middle Africa',
+  ...Object.fromEntries(['AGO', 'MWI', 'MOZ', 'ZMB', 'ZWE'].map((a3) => [a3, 'Southern Africa'])),
+};
+// Cities GeoNames still has under a million that the latest census or official
+// estimate has over it, in thousands: Doha's figure there is from 2004. Only the
+// number changes, not how well known they count as.
+const CITY_POPS = `
+QA:Doha:1186 KG:Bishkek:1121 TJ:Dushanbe:1228 MN:Ulan Bator:1796 PK:Islamabad:1109 IL:Jerusalem:1050 MA:Marrakesh:1015 BR:São Luís:1089
+CO:Cartagena:1029 NI:Managua:1061 GT:Guatemala City:1222 TR:Mersin:1085 SL:Freetown:1348 SO:Hargeysa:1200 HN:Tegucigalpa:1326
+PA:Panama City:1087 IR:Qom:1201 IR:Ahvaz:1185 AR:Rosario:1038 RU:Perm:1028 RU:Krasnodar:1155 KR:Hwaseong-si:1004 LA:Vientiane:1003
+MM:Nay Pyi Taw:1160 OM:Muscat:1720 BF:Bobo-Dioulasso:1129 CD:Bukavu:1133 CD:Tshikapa:1006 NG:Enugu:1029 MY:Klang:1089
+DO:Santo Domingo Este:1029 ER:Asmara:1073 US:San Jose:1013 US:Austin:1003
+IN:Chandigarh:1055 IN:Guwahati:1116 IN:Hubballi:1160 IN:Mysuru:1290 IN:Solapur:1030 IN:Salem:1110 IN:Jalandhar:1060 IN:Gurugram:1150
+IN:Bhubaneswar:1280 IN:Bhiwandi:1070 IN:Tiruppur:1100 IN:Bareilly:1250 IN:Moradabad:1250 IN:Aligarh:1230
+`; // India last counted its people in 2011: UN estimates for 2025
 // Made official after the source was written.
 const MORE_OFFICIAL = { RWA: ['Swahili'], MKD: ['Albanian'], BDI: ['English'] };
 // Currencies the source gets wrong: Zimbabwe uses the US dollar and the ZiG,
@@ -227,6 +244,7 @@ const countries = wc
       kind: isCountry ? 'country' : 'territory',
       continents: COUNTRY_CONTINENTS[c.cca2] || (CONT[c.cca2] ? [CONT[c.cca2]] : []),
       subregion: SUBREGION_FIXES[c.cca3] || c.subregion || '',
+      ...(ALSO_IN[c.cca3] ? { alsoIn: ALSO_IN[c.cca3] } : {}),
       borders: withOverseasBorders(c.cca3, c.borders || []),
       landlocked: !!c.landlocked,
       languages: officialLanguages(c),
@@ -496,12 +514,17 @@ const WATERS = ['sea', 'ocean', 'bay', 'strait'];
 let added = 0;
 for (const p of loadNature(args.nature, { countries, borders: path.join(args.ne, 'ne_10m_admin_0_countries.geojson') })) {
   for (const type of p.kinds) {
-    const same = (name) => findSame(type, name, p.ccs, p.conts);
+    // A little-known one of the same name in another country is another lake:
+    // Montana has its own Arrow Lakes.
+    const same = (name) => {
+      const f = findSame(type, name, p.ccs, p.conts);
+      return f && (p.sl >= 3 || overlaps(f.ccs, p.ccs)) ? f : null;
+    };
     const found = same(p.name) || (p.sl >= 10 && p.aliases.map(same).find(Boolean));
     if (found) {
       if (found.sl) continue; // a better-known namesake came first
       Object.assign(found, { sl: p.sl, q: p.q, lat: p.lat, lon: p.lon });
-      if (!curated.has(found)) found.fame = fameFrom(p.sl);
+      if (!curated.has(found)) found.fame = p.sl >= 3 ? fameFrom(p.sl) : Math.max(found.fame, fameFrom(p.sl));
       found.aliases.push(p.name, ...p.aliases.slice(0, 5));
       found.elev ||= p.elev;
       found.volcano ||= p.volcano;
@@ -751,6 +774,12 @@ write('physical.json', packTable(
   ['name', 'aliases', 'type', 'countries', 'continents', 'fame', 'elevation', 'volcano', 'lat', 'lon'],
   foldPhysical({ rows: physicalRows }).rows,
 ));
+for (const [, cc, name, pop] of CITY_POPS.matchAll(/([A-Z]{2}):([^:]+):(\d+)/g)) {
+  const row = cityRows.filter((r) => r[2] === cc && [r[0], ...r[1].split('|')].some((n) => key(n) === key(name))).sort((a, b) => b[4] - a[4])[0];
+  if (!row) throw new Error(`CITY_POPS: no city called ${name} in ${cc}`);
+  if (row[4] >= 1e6) console.log(`CITY_POPS: ${name} has ${row[4]} people already`);
+  else row[4] = pop * 1000;
+}
 for (const r of cityRows) r[4] = threeDigits(r[4]);
 write('cities.json', packTable(
   ['name', 'aliases', 'country', 'admin1', 'population', 'lat', 'lon', 'fame', 'flags'],

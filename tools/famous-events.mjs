@@ -36,6 +36,7 @@ Cadaver Synod||||897||IT|Trial of Pope Formosus
 Investiture Controversy||||1076|1122|DE IT|Investiture Contest;Investiture Dispute
 Council of Clermont||||1095||FR|
 Concordat of Worms|||treaty|1122||DE|
+1268–1271 papal election||||1268|1271|IT|Longest Papal Election;Longest Conclave
 Sicilian Vespers|||rebellion|1282||IT|
 Federal Charter of 1291|||treaty|1291||CH|Federal Charter;Swiss Federal Charter;Founding of Switzerland
 Declaration of Arbroath|||independence|1320||GB|
@@ -47,8 +48,10 @@ Spanish Inquisition||||1478|1834|ES|The Spanish Inquisition;Inquisition
 Age of Discovery||||1418|1620|-|Age of Exploration
 Discovery of the Americas||||1492|||Discovery of America;Columbus discovers America;Discovery of the New World;Columbus reaches America
 Alhambra Decree||||1492||ES|Expulsion of the Jews from Spain
+1492 conclave||||1492||VA|Election of Alexander VI;Election of Pope Alexander VI;1492 papal conclave
 Portuguese discovery of the sea route to India ~62|Voyage of Vasco da Gama||expedition|1497|1499|PT IN|Vasco da Gama;Vasco da Gama's Voyage;Vasco da Gama reaches India;Discovery of the Sea Route to India;First Voyage of Vasco da Gama;Vasco da Gama's Voyage to India|first voyage by sea from Europe to India
 Diet of Worms||||1521||DE|Edict of Worms|Martin Luther refuses to recant
+Q110473265|Siege of Milan|battle|italianwars siege|1523||IT|Siege of Milan (1523)|French siege during the Italian War of 1521–1526
 English Reformation||||1534||GB|
 Acts of Supremacy||||1534||GB|Act of Supremacy
 Dissolution of the monasteries||||1536|1541|GB|
@@ -64,6 +67,7 @@ Mayflower Compact||||1620||US|
 Tulip mania||||1634|1637|NL|Tulipmania;Tulip Bubble
 Sakoku||||1639|1853|JP|
 Execution of Charles I of England ~60|Execution of Charles I||englishcivil|1649||GB|Beheading of Charles I
+Q2558636|English Interregnum|||1649|1660|GB IE|Interregnum;The Interregnum;Interregnum (England)
 Stuart Restoration||||1660||GB|Restoration;English Restoration;Restoration of the Monarchy
 Edict of Fontainebleau||||1685||FR|Revocation of the Edict of Nantes
 Age of Enlightenment||||1685|1815|-|Enlightenment;The Enlightenment
@@ -120,12 +124,14 @@ Congress of Berlin|||treaty|1878||DE|
 Berlin Conference||||1884|1885|DE|Congo Conference;West Africa Conference;Berlin Conference of 1884
 Dreyfus affair||||1894|1906|FR|
 Fashoda Incident||||1898||SS|Fashoda Crisis
+1903 conclave||||1903||VA|Election of Pius X;Election of Pope Pius X;1903 papal conclave
 Wright Flyer|First flight of the Wright brothers|||1903||US|First Flight;Wright Brothers;Wright Flyer;Kitty Hawk;First Airplane Flight|first powered flight, at Kitty Hawk
 First Moroccan Crisis||||1905|1906|MA|Tangier Crisis
 Algeciras Conference||||1906||ES|
 Bosnian Crisis||||1908|1909|BA|Bosnian Annexation Crisis
 Tunguska event||||1908||RU|Tunguska;Tunguska Explosion
 Agadir Crisis||||1911||MA|Second Moroccan Crisis
+1914 conclave||||1914||VA|Election of Benedict XV;Election of Pope Benedict XV;1914 papal conclave
 Panama Canal ~55|Opening of the Panama Canal|||1914||PA|Panama Canal|first ship through the canal, in Panama
 Christmas truce|||ww1|1914||BE FR|Christmas Truce of 1914;World War I Christmas Truce
 July Crisis|||ww1|1914||AT RS|
@@ -201,7 +207,9 @@ Greensboro sit-ins||||1960||US|
 Berlin Wall ~60|Construction of the Berlin Wall||coldwar|1961||DE|Building of the Berlin Wall;Berlin Wall|East Germany walls off West Berlin
 Apollo program|||coldwar|1961|1972|US|Project Apollo;Apollo Missions
 Vostok 1|||coldwar|1961||KZ RU|First Man in Space;First Human in Space;First Person in Space;Yuri Gagarin;Gagarin;First Human Spaceflight
+1958 conclave||||1958||VA|Election of John XXIII;Election of Pope John XXIII;1958 papal conclave
 Second Vatican Council||||1962|1965|VA|Vatican II
+1963 conclave||||1963||VA|Election of Paul VI;Election of Pope Paul VI;1963 papal conclave
 March on Washington||||1963||US|March on Washington for Jobs and Freedom;I Have a Dream;I Have a Dream Speech
 Civil Rights Act of 1964||||1964||US|Civil Rights Act
 Voting Rights Act of 1965||||1965||US|Voting Rights Act
@@ -220,6 +228,8 @@ Apollo 13|||coldwar|1970||-|Houston We Have a Problem
 The Rumble in the Jungle|Rumble in the Jungle|||1974||CD|
 Apollo–Soyuz|||coldwar|1975||-|Apollo-Soyuz Test Project
 Seveso disaster||||1976||IT|
+August 1978 conclave||||1978||VA|Election of John Paul I;Election of Pope John Paul I;August 1978 papal conclave
+October 1978 conclave||||1978||VA|Election of John Paul II;Election of Pope John Paul II;Election of Pope Saint John Paul II;1978 Conclave;1978 Papal Conclave;October 1978 papal conclave
 Three Mile Island accident||||1979||US|Three Mile Island;Three Mile Island Disaster
 Iran hostage crisis||||1979|1981|IR|Tehran Hostage Crisis
 Miracle on Ice||||1980||US|
@@ -245,6 +255,7 @@ Death of Diana, Princess of Wales||||1997||FR GB|Death of Diana;Death of Princes
 1997 Asian financial crisis||||1997|1998|TH ID KR MY|Asian Financial Crisis
 Space Shuttle Columbia disaster||||2003||US|Columbia Disaster
 Rose Revolution|||revolution|2003||GE|
+2005 conclave||||2005||VA|Election of Benedict XVI;Election of Pope Benedict XVI;2005 papal conclave
 Orange Revolution|||revolution|2004|2005|UA|
 Tulip Revolution|||revolution|2005||KG|
 Hurricane Katrina||||2005||US|Katrina

@@ -557,7 +557,8 @@ export const HISTORY_AUDIT = {
     'Kourion@-1050': { ccs: 'CY', conts: 'EU AS' }, 'Soli@-1050.5': { ccs: 'CY', conts: 'EU AS' }, 'Marion@-449': { ccs: 'CY', conts: 'EU AS' },
   },
   sites: {
-    'Hagia Sophia@TR': { conts: 'EU' },
+    // Built in 537, where a church had stood since 360.
+    'Hagia Sophia@TR': { conts: 'EU', tags: 'ancient-' },
     // A place's plain name means its best-known site, not a park or a church there.
     'Galápagos National Park': { dropAliases: ['Galápagos'] }, 'Galapagos Islands': { aliases: ['Galápagos'] },
     'Shahr-e Zuhak, Bamyan': { dropAliases: ['Bamyan', 'Bāmyān', 'Bamian', 'Bamiyan', 'Bámiján'] }, 'Buddhas of Bamiyan': { aliases: ['Bamiyan', 'Bamyan'] },
@@ -598,8 +599,12 @@ export const HISTORY_AUDIT = {
 
 // Sites added by hand to the checked-in data (and to every later build, unless
 // the download brings them): name, aliases, tags, ccs, conts, fame, desc.
+// The last column is the Wikidata item its names in other languages come from.
 export const ADDED_SITES = [
   ['Second Temple', EXTRA_SITE_ALIASES['Second Temple'].join('|'), 'ancient', 'IL', 'AS', 62, 'Jewish temple in Jerusalem, destroyed by the Romans in 70'],
+  ['Mecca', 'Makkah|Mekka|La Mecque|Mecque|Kaaba|Macoraba', 'ancient', 'SA', 'AS', 64, 'holy city of Islam, a place of pilgrimage before it', 'Q5806'],
+  ['Medina', 'Madinah|Al-Madinah|Yathrib|Médine', 'ancient', 'SA', 'AS', 60, 'holy city of Islam, known as Yathrib in ancient times', 'Q35484'],
+  ['Dadan', 'Dedan|Al-Ula|AlUla|Al Ula|Lihyan', 'ancient', 'SA', 'AS', 46, 'capital of the ancient kingdom of Lihyan, at Al-Ula', 'Q27242'],
   ["Solomon's Temple", EXTRA_SITE_ALIASES["Solomon's Temple"].join('|'), 'ancient', 'IL', 'AS', 60, 'first temple in Jerusalem, destroyed by Babylon in 587 BC'],
 ];
 
@@ -691,6 +696,8 @@ export const EVENT_AUDIT = {
   'Perry Expedition': { aliases: ['Opening of Japan'] },
   'Great Fire of London': { aliases: ['Great Fire of 1666', 'Fire of London'] },
   'Great Fire of Rome': { aliases: ['Burning of Rome', 'Fire of Rome'] },
+  'Siege of Tyre@-332': { aliases: ['Tyr', 'Siege of Tyr'] },
+  'War against Sigismund': { aliases: ['War of the Swedish Succession', 'War of Swedish Succession'] },
   'Black Death': { aliases: ['The Plague', 'Black Plague', 'Bubonic Plague'] },
   '1918–1920 flu pandemic': { aliases: ['Spanish Influenza'] },
   'Apollo 11': { aliases: ['Man on the Moon', 'First Man on the Moon', 'Landing on the Moon', 'Neil Armstrong'] },

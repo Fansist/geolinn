@@ -23,8 +23,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { key } from '../js/text.js';
 import { rowsOf, threeDigits } from '../js/columns.js';
-import { yearOf, useRoughDates } from './wiki-helpers.mjs';
+import { fameOf, yearOf, useRoughDates } from './wiki-helpers.mjs';
 import { HERITAGE_ADDED } from './world-heritage.mjs';
+import { ADDED_SITES } from './history-extras.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -216,6 +217,19 @@ for (const c of data('countries')) {
   }
 }
 
+// Known by another label there than here, or with a namesake as well known.
+const ITEMS = {
+  people: {
+    'Lou Andreas-Salomé': 'Q38873', 'Alexander Glazunov': 'Q25872', 'Lázaro Cárdenas': 'Q296718', 'Henryk Wieniawski': 'Q272184',
+    'Pavel Sukhoi': 'Q310347', 'Bernal Díaz del Castillo': 'Q315795', "Juan O'Gorman": 'Q1378325',
+  },
+  pastcountries: { 'Olmec civilization': 'Q135364', 'New Kingdom of Egypt': 'Q180568', 'Mamluk dynasty of Delhi': 'Q847420' },
+  sites: {
+    'Syracuse@IT': 'Q13670', 'Gela@IT': 'Q39971', 'Tyre@LB': 'Q82070', 'Larissa@GR': 'Q178405', 'Side@TR': 'Q152405', 'Edessa@TR': 'Q1190403',
+    'Sebastia@IL': 'Q2918480', 'Golden Gate@IL': 'Q1367167', 'Stećci': 'Q63724', 'The Dolomites': 'Q1283', 'Hiraizumi': 'Q1203004',
+    'Old Town of Prague': 'Q748211', 'Old Town of Edinburgh': 'Q591133', 'Historic Quarter of Valparaíso': 'Q33986', 'Heard and McDonald Islands': 'Q131198',
+  },
+};
 // People, former countries and sites: by their label in the downloads.
 {
   const raw = (prefix) => fs.readdirSync(rawDir).filter((f) => f.startsWith(prefix) && f.endsWith('.json'))
@@ -230,36 +244,44 @@ for (const c of data('countries')) {
       if (!QID.test(q || '') || !r.label) continue;
       const k = key(r.label);
       if (!m.has(k)) m.set(k, []);
-      if (!m.get(k).some((x) => x.q === q)) m.get(k).push({ q, y: when(r) });
+      if (!m.get(k).some((x) => x.q === q)) m.get(k).push({ q, y: when(r), ccs: String(r.ccs || '').split(' ').filter(Boolean), fame: fameOf(r.sl) });
     }
     return m;
   };
-  const pick = (m, name, y) => {
+  // Several of one name (Petra in Jordan and in Georgia): the one of that year,
+  // or else the one there that is about as well known.
+  const pick = (m, name, y, fame, ccs = '') => {
     const list = m.get(key(name)) || [];
     if (list.length === 1) return list[0].q;
     const same = list.filter((x) => y != null && x.y === y);
-    return same.length === 1 ? same[0].q : null;
+    if (same.length === 1) return same[0].q;
+    const there = String(ccs).split(' ').filter(Boolean);
+    const off = (x) => Math.abs(x.fame - fame);
+    const near = (same.length ? same : list).filter((x) => off(x) <= 8 && (!there.length || !x.ccs.length || x.ccs.some((cc) => there.includes(cc)))).sort((a, b) => off(a) - off(b));
+    return near.length && (near.length === 1 || off(near[0]) < off(near[1])) ? near[0].q : null;
   };
   useRoughDates(rawDir);
   const history = data('history');
   const people = index(raw('people-details-'), (r) => r.p, (r) => yearOf(r.born, r.p));
   for (const r of raw('people-extra-')) if (r.title && QID.test(r.s || '')) people.set(key(r.title), [{ q: r.s, y: null }]);
   history.people.rows.forEach((r, i) => {
-    const q = pick(people, r[0], r[3]);
-    if (q) ids.people[i] = q;
+    const q = pick(people, r[0], r[3], r[5]);
+    if (ITEMS.people[r[0]] || q) ids.people[i] = ITEMS.people[r[0]] || q;
   });
   const states = index([...raw('states-details-'), ...raw('clio-details-')], (r) => r.s, (r) => yearOf(r.start, r.s));
   for (const r of raw('states-extra-')) if (r.title && QID.test(r.s || '')) states.set(key(r.title), [{ q: r.s, y: null }]);
   history.states.rows.forEach((r, i) => {
-    const q = pick(states, r[0], r[3]);
-    if (q) ids.pastcountries[i] = q;
+    const q = pick(states, r[0], r[3], r[7], r[5]);
+    if (ITEMS.pastcountries[r[0]] || q) ids.pastcountries[i] = ITEMS.pastcountries[r[0]] || q;
   });
   const sites = index(['ancient-details-', 'heritage-details-', 'heritagex-details-', 'sitesx-details-'].flatMap(raw), (r) => r.s, () => null);
   for (const r of raw('sites-extra-')) if (r.title && QID.test(r.s || '') && !sites.has(key(r.title))) sites.set(key(r.title), [{ q: r.s, y: null }]);
   for (const [, name, , , , , , q] of HERITAGE_ADDED) if (QID.test(q) && !sites.has(key(name))) sites.set(key(name), [{ q, y: null }]);
+  for (const [name, , , , , , , q] of ADDED_SITES) if (q) sites.set(key(name), [{ q, y: null }]);
   history.sites.rows.forEach((r, i) => {
-    const q = pick(sites, r[0], null);
-    if (q) ids.sites[i] = q;
+    const q = pick(sites, r[0], null, r[5], r[3]);
+    const known = ITEMS.sites[`${r[0]}@${r[3]}`] || ITEMS.sites[r[0]];
+    if (known || q) ids.sites[i] = known || q;
   });
 }
 

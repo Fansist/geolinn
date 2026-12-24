@@ -149,6 +149,7 @@ export function worldWarsBoost(place) {
 export const FORMER_CAPITALS_TOO = [
   ['Ho Chi Minh City', 'VN'], // South Vietnam, as Saigon
   ['Quezon City', 'PH'], ['Chongqing', 'CN'], ['Wuhan', 'CN'], ['Anyang', 'CN'], ['Busan', 'KR'], ['Gongju', 'KR'], ['Buyeo', 'KR'], ['Sukhothai', 'TH'],
+  ['Tel Aviv', 'IL'], // from May to December 1948
   ['Malacca', 'MY'], ['Taiz', 'YE'], ['İznik', 'TR'], ['Ar Raqqah', 'SY'],
   ['Veliko Tŭrnovo', 'BG'], ['Meknes', 'MA'], ['Trondheim', 'NO'], ['Bergen', 'NO'], ['Dunfermline', 'GB'], ['Perth', 'GB'], ['Stirling', 'GB'], ['Colchester', 'GB'],
   ['Kingston', 'CA'], ['Montréal', 'CA'], ['Toronto', 'CA'], ['Québec', 'CA'],
