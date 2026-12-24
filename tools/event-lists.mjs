@@ -5,6 +5,15 @@ export const EVENT_GROUPS = [
   ['battle', 'Q178561', 3], // battles, sieges, naval battles
   ['invasion', 'Q467011', 3],
   ['campaign', 'Q831663', 4],
+  // Wikidata files none of these as battles.
+  ['siege', 'Q188055', 3],
+  ['sack', 'Q19841484', 3],
+  ['storming', 'Q104708121', 3],
+  ['blockade', 'Q273976', 3],
+  ['offensive', 'Q2001676', 3],
+  ['landing', 'Q646740', 3],
+  ['raid', 'Q476807', 3],
+  ['conquest', 'Q1361229', 3],
   ['operation', 'Q645883', 10], // only well-known military operations
   ['war', 'Q198', 3],
   ['revolution', 'Q10931', 3],

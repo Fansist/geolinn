@@ -58,6 +58,12 @@ const ATROCITY = /\b(massacres?|genocide|holocaust|pogroms?|atrocit(y|ies)|shoot
 const POLITICAL = ['rebellion', 'coup', 'assassination', 'revolution', 'mutiny'];
 const MILITARY = /\b(battles?|siege|attack|raids?|offensive|operation|landings?|assault|invasion|bombardment|strike|campaign|blockade|evacuation|airlift|engagement|skirmish|ambush|expedition|incursion|counter-?offensive|breakout|sortie|capture|conquest|defen[cs]e|liberation)\b/i;
 const RECENT = 2000;
+// Fights that Wikidata doesn't file as battles. Only the siege is also a tag.
+const FIGHTS = ['siege', 'sack', 'storming', 'blockade', 'offensive', 'landing', 'raid', 'conquest'];
+const FIGHT_NAME = /\b(?:sieges?|sack|storming|blockade|bombardment|offensives?|landings?|raids?|(?:re)?capture|fall|assault|attack|burning|relief|defen[cs]e)\b/i;
+// Filed with them, but no battle: police raids, hostage sieges, protests, strikes from the air.
+const NO_FIGHT = new RegExp('\\b(?:police|hostages?|gunm[ae]n|cult|sect|standoff|prison(?:ers)? (?:siege|riot|escape)|protest\\w*|activists?|gay|nightclub|bar raid|polygam\\w*|kidnap\\w*|robbery|suspects?|'
+  + 'drones?|missiles?|air ?strikes?|rockets?|shelling|friendly fire|shootdown|hospital|embassy|consulate|church|mosque|masjid|university|airport|bomber offensive|blitz|klan|paramilitar\\w*|incursion into)\\b', 'i');
 // Human disasters within living memory are not game answers either.
 const DISASTER_CUTOFF = { fire: 1950, shipwreck: 1950 };
 
@@ -268,7 +274,9 @@ for (const r of readRaw('events-details-')) {
   }
   // Undated, but named with its year: "Fall of Mocha (2026)".
   const namedYear = /\((\d{4})\)$/.exec(name);
-  let start = extra?.start ?? yearOf(r.start, r.s) ?? yearOf(r.time, r.s) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : null);
+  // "1863 cavalry raid during the Vicksburg campaign": the description opens with the year.
+  const toldYear = FIGHTS.some((g) => groups.has(g)) ? /^(?:the )?(\d{3,4})\b(?! ?(?:BC|AD))|\((\d{4})(?:[–-]\d{2,4})?\)/.exec(r.desc || '') : null;
+  let start = extra?.start ?? yearOf(r.start, r.s) ?? yearOf(r.time, r.s) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : toldYear ? Number(toldYear[1] || toldYear[2]) : null);
   const end = extra?.end ?? (extra?.start != null ? null : yearOf(r.end, r.s));
   if (start != null && end != null && end < start) start = end;
   // A wrecked ship's own dates run from its launch to its loss: the loss is the event.
@@ -282,7 +290,11 @@ for (const r of readRaw('events-details-')) {
   // (Transnistria): an operation has to sound like one.
   const text = `${name} ${r.desc || ''}`;
   const opLike = groups.has('operation') && !political && MILITARY.test(text);
-  const military = ['battle', 'invasion', 'campaign'].some((g) => groups.has(g)) || opLike;
+  // One that is filed as something else besides has to sound like a fight as well.
+  const alone = ![...groups].some((g) => !FIGHTS.includes(g) && g !== 'extra');
+  const fight = !political && !/^Sinking of |\beconomic\b/.test(name) && FIGHTS.some((g) => groups.has(g)) && (alone || FIGHT_NAME.test(name));
+  if (!fight) for (const g of FIGHTS) groups.delete(g);
+  const military = ['battle', 'invasion', 'campaign'].some((g) => groups.has(g)) || opLike || fight;
   // "Battle of …" or "Sinking of …" is never a whole war, whatever it is filed under.
   const sinking = /^Sinking of /.test(name);
   const notWar = sinking || /^(Battle|Siege|Operation|Invasion|Raid|Attack|Capture|Fall|Sack)\b/.test(name);
@@ -290,7 +302,9 @@ for (const r of readRaw('events-details-')) {
   const warNamed = WAR_NAMED.test(bareName) && !SET_IN_WAR.test(bareName);
   const warLike = !notWar && (groups.has('war') || warNamed || (!military && groups.has('operation') && /\bwar\b/i.test(r.desc || '')));
   // "Battle of Athens" is a battle, whatever Wikidata files it under.
-  const kind = extra?.kind || (warLike ? 'war' : military || /^(?:Battle|Siege) of\b/.test(bareName) ? 'battle' : 'event');
+  // A conquest that took years was a war: the Norman conquest of Sicily.
+  const conquest = groups.has('conquest') && !groups.has('battle') && /\b[Cc]onquests?\b/.test(name) && start != null && end != null && end - start >= 2;
+  const kind = extra?.kind || (warLike || conquest ? 'war' : military || /^(?:Battle|Siege) of\b/.test(bareName) ? 'battle' : 'event');
   if (!extra && kind === 'event' && groups.has('expedition') && UNIT.test(name)) {
     skipped.name++;
     continue;
@@ -300,8 +314,14 @@ for (const r of readRaw('events-details-')) {
     continue;
   }
   // Recent political events and strikes stay out; recent wars and battles are kept.
-  if (!extra && kind !== 'war' && year != null && year >= RECENT && (political || groups.has('war') || (kind === 'battle' && !groups.has('battle') && !groups.has('invasion')))) {
+  if (!extra && kind !== 'war' && year != null && year >= RECENT && (political || groups.has('war') || (kind === 'battle' && !['battle', 'invasion', 'siege'].some((g) => groups.has(g))))) {
     skipped.recent++;
+    continue;
+  }
+  // Only in a class of its own: it needs a date, and to be a fight between armies.
+  const minor = !extra && FIGHTS.some((g) => groups.has(g)) && ![...EVENT_GROUPS.map(([g]) => g), 'famous'].some((g) => groups.has(g) && !FIGHTS.includes(g));
+  if (minor && (year == null || (year >= 1900 && NO_FIGHT.test(text)) || (year >= RECENT && !/^(?:Siege|Battle|Fall) of /.test(name)))) {
+    skipped[year == null ? 'nodetail' : 'recent']++;
     continue;
   }
   if (!extra && Object.entries(DISASTER_CUTOFF).some(([g, y]) => groups.has(g) && !groups.has('war') && (year == null || year >= y))) {
@@ -314,7 +334,7 @@ for (const r of readRaw('events-details-')) {
     skipped.nodetail++;
     continue;
   }
-  const tags = new Set([...groups].filter((g) => g !== 'partof' && g !== 'famous' && g !== 'extra'));
+  const tags = new Set([...groups].filter((g) => !['partof', 'famous', 'extra', ...FIGHTS].includes(g)));
   for (const t of String(extra?.tags || '').split(' ')) if (t) tags.add(t);
   for (const t of String(FAMOUS_EVENTS[r.s] || '').split(' ')) if (t) tags.add(t);
   for (const t of types) if (TYPE_TAGS[t]) tags.add(TYPE_TAGS[t]);
@@ -364,6 +384,8 @@ for (const r of readRaw('events-details-')) {
   if (when && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${when})`;
   const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc];
   row.q = r.s;
+  // A raid on the coast doesn't make a country one the war was fought in.
+  row.minor = !['battle', 'invasion', 'campaign', 'operation'].some((g) => groups.has(g));
   rows.push(row);
   if (kind === 'war' && ANCESTORS[r.s]) warTagOf.set(row, ANCESTORS[r.s]);
 }
@@ -372,7 +394,7 @@ for (const r of readRaw('events-details-')) {
 // Belgium, though Wikidata only places it "in Europe".
 const battlesOf = new Map();
 for (const row of rows) {
-  if (row[2] !== 'battle') continue;
+  if (row[2] !== 'battle' || row.minor) continue;
   for (const t of row[3].split(' ')) {
     if (!battlesOf.has(t)) battlesOf.set(t, new Set());
     for (const cc of row[6].split(' ').filter(Boolean)) battlesOf.get(t).add(cc);

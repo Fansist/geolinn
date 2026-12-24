@@ -134,6 +134,65 @@ export function battlePlaceKeys(label, lang) {
   return [place];
 }
 
+// Words in the English name of a battle that aren't its place.
+const BATTLE_WORDS = new Set((
+  'the of at in on for to near off against by from and or battle battles naval sea siege sieges blockade capture recapture fall sack conquest '
+  + 'reconquest assault attack attacks raid raids bombardment bombing landing landings invasion liberation storming relief campaign campaigns '
+  + 'offensive counteroffensive operation operations action actions skirmish engagement clash combat defence defense defeat destruction '
+  + 'occupation surrender burning crossing retreat run race advance expedition track trail uprising '
+  + 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth ad bc bce ce').split(' '));
+const NTH = new Set('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth'.split(' '));
+const FIGHT = new Map(('siege blockade capture fall sack conquest assault raid bombardment landing invasion liberation relief campaign offensive '
+  + 'operation battle').split(' ').flatMap((w) => [[w, w], [`${w}s`, w]]));
+const NO_PARTS = [];
+const PAIR = /(?:^|\s)(\p{Lu}[\p{L}'’]{3,})(?:\s?[-–—/]\s?| and )(\p{Lu}[\p{L}'’]{3,})$/u;
+// Half of a double name that is no name by itself ("Saint-Denis", "Port-Royal").
+const HALVES = new Set('saint sainte santa port fort mont monte castle great little north south east west upper lower royal grand middle'.split(' '));
+
+/**
+ * Where a battle was fought and what kind of fight it was, from its name or a
+ * guess: "Vienna Siege", "Siege of Vienna" and "Second Siege of Vienna" are all
+ * at "vienna". `parts` are the halves of a double name ("Aspern-Essling").
+ */
+export function battlePlace(label) {
+  let bare = String(label ?? '');
+  let year = null;
+  if (bare.includes('(')) {
+    year = Number(/\(\D*(\d{3,4})\b/.exec(bare)?.[1]) || null;
+    bare = bare.replace(/\([^)]*\)/g, ' ');
+  }
+  let nth = null;
+  let fight = null;
+  // Its place, falling back on words that are only generic names, then on a number.
+  let place = '';
+  let generic = '';
+  let digits = '';
+  let dated = false; // the word before was a year
+  for (const w of normalize(bare).split(' ')) {
+    if (!w) continue;
+    const c = w.charCodeAt(0);
+    const number = c < 58 && c > 47 && /^\d+$/.test(w);
+    // A year says when, not where, and so does the end of "1944-45". Other numbers are part of the name ("Hill 60").
+    if (number && (w.length === 3 || w.length === 4 || (dated && w.length === 2))) {
+      if (w.length > 2) year ??= Number(w);
+      digits += w;
+      dated = w.length > 2;
+      continue;
+    }
+    dated = false;
+    if (BATTLE_WORDS.has(w)) {
+      if (!nth && NTH.has(w)) nth = w;
+      fight ??= FIGHT.get(w) || null;
+    } else {
+      generic += w;
+      if (!GENERIC_WORDS.has(w)) place += w;
+    }
+  }
+  const pair = /[-–—/]| and /.test(bare) && PAIR.exec(bare.trim());
+  const parts = pair ? [key(pair[1]), key(pair[2])].filter((x) => x.length >= 4 && !HALVES.has(x) && !BATTLE_WORDS.has(x)) : NO_PARTS;
+  return { k: place || generic || digits, parts, nth, fight, year };
+}
+
 /** A name's key and its key without generic words, in one go. The second is '' when it adds nothing. */
 export function bothKeys(input, lang = null) {
   const s = normalize(input);
