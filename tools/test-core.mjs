@@ -11,6 +11,8 @@ import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, s
 import { key, rng, normalize, looseKey } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
+import { FAMOUS_SITES } from './must-accept-more.mjs';
+import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST } from './world-heritage.mjs';
 import { mergeProgress, stableJson, streaksOf, ownTally } from '../js/sync-merge.js';
 import { passwordProblem, hashPassword } from '../js/login.js';
 import { streakState } from '../js/streaks.js';
@@ -764,13 +766,32 @@ if (hasHistory) {
   check('h-ancient-TR', 'Phrygia', 'wrong');
 }
 
+// UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
+if (hasHistory) {
+  for (const name of FAMOUS_SITES) check('h-whs-any', name, 'correct');
+  for (const [at, names] of Object.entries(HERITAGE_NAMES)) for (const name of names.split('|')) if (name) check('h-whs-any', name, 'correct');
+  for (const [, name, names] of HERITAGE_ADDED) for (const n of [name, ...names.split('|')]) if (n) check('h-whs-any', n, 'correct');
+  // The place itself decides, not the words around it.
+  check('h-whs-any', 'Historic Centre of Rome', 'correct', 'Historic Centre of Rome');
+  check('h-whs-any', 'Historic Centre of Prague', 'correct', 'Old Town of Prague');
+  check('h-whs-any', 'Red Fort', 'correct', 'Red Fort');
+  check('h-whs-DE', 'Old Town of Lübeck', 'correct', 'Hanseatic City of Lübeck');
+  check('h-whs-IN', 'Ajnta', 'correct', 'Ajanta Caves');
+  check('h-ancient-IQ', 'Babylon', 'correct', 'Babylon');
+  // Off the list, never on it, or only the country a site is in.
+  for (const name of [...Object.keys(HERITAGE_LOST), 'Santorini', 'Jerash', 'London', 'Mecca', 'Historic Centre of Milan', 'Guatemala', 'Belize']) {
+    const m = matchGuess(atlas, compileRule(byId.get('h-whs-any').rule), name);
+    if (m.status === 'correct') { failures++; console.log(`FAIL "${name}" counts as a World Heritage Site (${m.e.name})`); }
+  }
+}
+
 // Reviewed answers that looked plausible but had the wrong place, role or era.
 if (hasHistory && hasEvents) {
   check('h-p-mxpres', 'Cárdenas', 'correct', 'Lázaro Cárdenas');
   for (const [prompt, guess] of [
     ['h-p-roman', 'Julius Caesar'], ['h-p-roman', 'Desiderius'],
     ['h-lost-OC', 'French Indochina'], ['h-empire-EU', 'Assyrian Empire'], ['h-empire-EU', 'Tang dynasty'],
-    ['h-whs-AS', 'Hagia Sophia'], ['h-whs-EU', 'Kerguelen Islands'], ['h-whs-GR', 'Mount Olympus'],
+    ['h-whs-AS', 'Hagia Sophia'], ['h-whs-EU', 'Kerguelen Islands'],
     ['h-whs-US', 'Bethlehem, Pennsylvania'], ['h-whs-PL', 'Monowitz'],
     ['h-ancient-TN', 'Jebil National Park'], ['h-ancient-PK', 'Rigvedic rivers'],
     ['h-war-any', 'Cold War'], ['h-war-civil', 'Arab Spring'], ['h-war-in-FR', 'American Civil War'],
@@ -938,6 +959,8 @@ if (hasHistory && hasEvents) {
   checkIn(es, 'es', 'us-state-any', 'Nueva York', 'correct', 'New York');
   checkIn(es, 'es', 'c-start-g', 'Alemania', 'correct', 'Germany');
   checkIn(es, 'es', 'h-bt-any', 'Termópilas', 'correct', 'Battle of Thermopylae');
+  checkIn(es, 'es', 'h-whs-any', 'Florencia', 'correct', 'Historic Centre of Florence');
+  checkIn(es, 'es', 'h-whs-IT', 'Dolomitas', 'correct', 'The Dolomites');
   checkIn(es, 'es', 'c-start-a', 'Alemania', 'wrong');
   assert.equal(es.countryBy2.get('DE').local, 'Alemania');
 

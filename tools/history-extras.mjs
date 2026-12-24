@@ -554,10 +554,10 @@ export const HISTORY_AUDIT = {
     'Dubrovnik Cathedral': { dropAliases: ['Dubrovnik', 'Ragusa', 'Dubrownik'] }, 'Cathedral of Évora': { dropAliases: ['Évora', 'Evora'] },
     // What "Caesarea" usually means; Kayseri's ancient name is kept as another.
     'Caesarea Maritima': { aliases: ['Caesarea', 'Caesaria', 'Cesarea'] },
+    'Agra Fort': { dropAliases: ['Red Fort'] }, // people mean the one in Delhi
     'Kerguelen Islands': { ccs: 'FR TF', conts: 'AN' },
     'Jebil National Park': { dropTags: 'ancient' },
     'Rigvedic rivers': { dropTags: 'ancient' },
-    'Mount Olympus': { dropTags: 'whs' }, // Tentative List, not inscribed
     'Bethlehem@US': { dropTags: 'whs' }, // Its Moravian Church Settlement is inscribed
     'Auschwitz III Monowitz concentration camp': { dropTags: 'whs' }, // Inscription covers Auschwitz I and Auschwitz II
     // December 2026 fact check against UNESCO's list: places that are not

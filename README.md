@@ -149,6 +149,7 @@ tools/fetch-history.mjs      downloads the raw history data from Wikidata (Engli
 tools/build-history.mjs      builds data/history.json from it
 tools/cliopatria.mjs         turns Cliopatria's map of past states into dates and countries for build-history
 tools/history-extras.mjs     hand fixes for history (extra people and sites, Cliopatria states, aliases)
+tools/world-heritage.mjs     UNESCO's list as of July 2026: missing sites, other names, sites taken off it
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
 tools/build-pictures.mjs     builds data/pictures.json: public-domain pictures of History answers, for the picture of the day
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
@@ -292,6 +293,8 @@ Years in the data are negative for BC and there is no year 0. Wikidata's query s
 To review the history prompts, run `node --max-old-space-size=4096 tools/audit.mjs history`. For the December 2026 audit, corrections were applied to the checked-in atlas snapshot so that unrelated changes from Wikidata did not affect released expeditions. The full history and event builders apply the same corrections. A second check by hand, also in December 2026, read every prompt's answers against UNESCO's list, constitutions and each battle's location; its fixes are in the same audit tables and `tools/build-data.mjs`. Prompts no daily has used yet can be retired (`RETIRE`) or kept from an arguable treasure (`NOT_GEM`) in `tools/build-prompts.mjs`. A prompt's `boost` raises answers players reach for more than their fame says (Norway as a Winter Olympics host); it only tunes the rarity estimate, so it may change on any prompt no daily has used.
 
 The translation test report of December 2026 led to more fixes, applied to the snapshot the same way: modern countries for well-known former states (the Ottoman Empire under Turkey, not Greece), and military operations that were not fighting (plans, evacuations, covert and propaganda programmes) filed as events, not battles (`tools/apply-history-audit.mjs`).
+
+World Heritage Sites were checked one by one against UNESCO's list as of July 2026 (`tools/world-heritage.mjs`, applied by `tools/apply-history-audit.mjs`). A site counts by its listing's name, the town it is in when the listing is that town's old centre, and the well-known parts of a joint listing. Words that only say what a place is ("Historic Centre of", "Castle") don't decide a match, and a typing slip has to be in the rest of the name. Sites UNESCO took off its list are recognised but don't count.
 
 How often an answer is expected comes from how widely it is written about, which misjudges some names. The corrections are lists: `SITE_FAME` in `tools/history-extras.mjs` (an old town's listing counts as the town, Chichen Itza as the ruins rather than the village), `KNOWN_OFFICES` there (a chancellor is known as chancellor even when the description only says "German stateswoman"), and `OLYMPIC_LIKELY`, `FORMER_CAPITAL_KNOWN` and `worldWarsBoost` in `tools/history-lists.mjs`, which become a question's `boost`. Boosts, like the 60% cap on one answer, are left alone for the dailies being played.
 

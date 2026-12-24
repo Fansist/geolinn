@@ -24,6 +24,7 @@ import crypto from 'node:crypto';
 import { key } from '../js/text.js';
 import { rowsOf, threeDigits } from '../js/columns.js';
 import { yearOf, useRoughDates } from './wiki-helpers.mjs';
+import { HERITAGE_ADDED } from './world-heritage.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -255,6 +256,7 @@ for (const c of data('countries')) {
   });
   const sites = index(['ancient-details-', 'heritage-details-', 'heritagex-details-', 'sitesx-details-'].flatMap(raw), (r) => r.s, () => null);
   for (const r of raw('sites-extra-')) if (r.title && QID.test(r.s || '') && !sites.has(key(r.title))) sites.set(key(r.title), [{ q: r.s, y: null }]);
+  for (const [, name, , , , , , q] of HERITAGE_ADDED) if (QID.test(q) && !sites.has(key(name))) sites.set(key(name), [{ q, y: null }]);
   history.sites.rows.forEach((r, i) => {
     const q = pick(sites, r[0], null);
     if (q) ids.sites[i] = q;

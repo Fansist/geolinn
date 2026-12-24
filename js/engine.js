@@ -4,7 +4,7 @@
 
 import {
   key, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
-  rulerKey, numberedKeys, firstNameKey, consonants, rng, hash, shuffle,
+  rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 import { columnsOf } from './columns.js';
@@ -659,6 +659,8 @@ export function* answerKeySteps(atlas, rule) {
   if (answerKeyCache.has(rule)) return answerKeyCache.get(rule);
   const map = new Map();
   const mains = new Set();
+  // Historic sites by what sets their name apart: "Himeji" for Himeji Castle.
+  const cores = new Map();
   const put = (k, e, label, isMain, second) => {
     if (k.length < 4) return;
     let list = map.get(k);
@@ -670,7 +672,19 @@ export function* answerKeySteps(atlas, rule) {
   for (const kind of rule.kinds) {
     for (const e of atlas.byKind.get(kind) || []) {
       if (n++ % PAUSE === 0) yield;
-      if (e.fame < answerFuzzyFame(e) || !rule.entityOk(e)) continue;
+      if (!rule.entityOk(e)) continue;
+      if (e.kind === 'site') {
+        for (const label of [e.name, ...e.aliases]) {
+          const c = siteKey(label);
+          if (!c || !rule.spellOk(rule.spellOf(e, label))) continue;
+          const list = cores.get(c);
+          if (!list) cores.set(c, [{ e, label }]);
+          else if (!list.some((h) => h.e === e)) list.push({ e, label });
+        }
+      }
+      if (e.fame < answerFuzzyFame(e)) continue;
+      // "Ajnta" for the Ajanta Caves: a slip on the short name counts as well.
+      if (e.kind === 'site' && rule.spellOk(rule.spellOf(e, e.name))) put(siteKey(e.name), e, e.name, false);
       for (const label of [e.name, ...e.aliases]) {
         // A battle's place is as good as its name: "Pearl Harbour" for the attack on Pearl Harbor.
         const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
@@ -704,7 +718,7 @@ export function* answerKeySteps(atlas, rule) {
     if (sks.length % PAUSE === 0) yield;
     sks.push(skeleton(k));
   }
-  const c = { keys, sks, main: Uint8Array.from(keys, (k) => (mains.has(k) ? 1 : 0)), hits: keys.map((k) => map.get(k)) };
+  const c = { keys, sks, main: Uint8Array.from(keys, (k) => (mains.has(k) ? 1 : 0)), hits: keys.map((k) => map.get(k)), cores };
   answerKeyCache.set(rule, c);
   return c;
 }
@@ -755,6 +769,19 @@ export function isNameOf(e, guess, slips = false) {
 }
 
 /**
+ * Whether a slip leaves a site's own name alone: "Historic Centre of Rome" is
+ * three letters from "Historic Centre of Lima", all of them the ones that count.
+ */
+function sameSite(guess, h) {
+  if (h.e.kind !== 'site') return true;
+  const own = siteKey(guess);
+  const its = own && siteKey(h.label);
+  if (!its) return true;
+  const max = answerTypoAllowance(Math.min(own.length, its.length));
+  return editDistance(own, its, max) <= max || skeleton(own) === skeleton(its);
+}
+
+/**
  * Match a typed guess against the atlas for a compiled rule.
  * Returns { status: 'correct' | 'wrong' | 'unknown' | 'excluded' | 'empty', e, label, via }.
  * 'excluded': on a prompt about events, something the game leaves out on purpose.
@@ -794,10 +821,12 @@ function matchOnce(atlas, rule, guess) {
     if (twins.length) return { status: 'correct', ...pickBest(twins) };
     // A battle's name in another language may bend the place's, or be formed
     // differently: "Фермопилы" and «битва при Фермопилах». English has it plain.
-    if (local && rule.kinds.includes('battle')) {
-      const fought = hits.flatMap((h) => [h.e.k, looseKey(h.e.name)]).flatMap((n) => atlas.index.get(n) || [])
-        .filter((x) => x.e.kind === 'battle' && rule.test(x.e, x.label)).map((x) => ({ ...x, via: 'loose' }));
-      if (fought.length) return { status: 'correct', ...pickBest(fought) };
+    // A site goes by its town's name, whichever way that is written: "Firenze".
+    const there = (kind) => (kind === 'battle' && local) || kind === 'site';
+    if (rule.kinds.some(there)) {
+      const at = hits.flatMap((h) => [h.e.k, looseKey(h.e.name)]).flatMap((n) => atlas.index.get(n) || [])
+        .filter((x) => there(x.e.kind) && rule.test(x.e, x.label)).map((x) => ({ ...x, via: 'loose' }));
+      if (at.length) return { status: 'correct', ...pickBest(at) };
     }
     wrong = { status: 'wrong', ...pickBest(hits) };
   }
@@ -808,6 +837,12 @@ function matchOnce(atlas, rule, guess) {
     if (e) return { status: 'correct', e, label: e.name, via: 'surname' };
   }
   if (wrong && rule.keepKnownNames) return wrong;
+  // A historic site by the part of its name that counts, whatever kind of
+  // place the rest calls it: "Ajanta", "Preah Vihear", "Old Town of Lübeck".
+  if (rule.kinds.includes('site') && (local || rule.guessOk(guess))) {
+    const sites = answerKeys(atlas, rule).cores.get(siteKey(guess));
+    if (sites) return { status: 'correct', ...pickBest(sites.map((h) => ({ ...h, via: 'loose' }))) };
+  }
   const events = rule.kinds.some((kind) => kind === 'battle' || kind === 'war' || kind === 'event');
   if (events && atlas.excluded?.has(k)) return { status: 'excluded' };
   if (k.length < 4) return wrong || { status: 'unknown' };
@@ -835,13 +870,13 @@ function matchOnce(atlas, rule, guess) {
         const rival = Math.max(-1, ...hits.filter((h) => rule.kinds.includes(h.e.kind)).map((h) => h.e.fame));
         // A well-known one of the same kind was meant as typed: World War I isn't a slip on World War II.
         const cands = near.idx.filter((i) => ans.keys[i][0] === k[0] && (rival < KNOWN_AS_TYPED || ans.keys[i] === k)).flatMap((i) => ans.hits[i])
-          .filter((h) => h.e.fame > rival);
+          .filter((h) => h.e.fame > rival && sameSite(guess, h));
         if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
       }
     } else {
       // Autocorrect only ever corrects towards the prompt's own answers.
       const near = nearest(ans, k, sk, allow);
-      const cands = near ? near.idx.filter((i) => !slip || ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i]) : [];
+      const cands = near ? near.idx.filter((i) => !slip || ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i]).filter((h) => sameSite(guess, h)) : [];
       if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
     }
   }
@@ -856,7 +891,7 @@ function matchOnce(atlas, rule, guess) {
   // that isn't an answer: that would be guessing what the player meant.
   if (local || rule.guessOk(guess)) {
     const valid = nearestNames(atlas, k, sk, typoAllowance(k.length)).flatMap((name) => atlas.index.get(name))
-      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label));
+      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label) && sameSite(guess, h));
     if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
   }
   return { status: 'unknown' };
@@ -893,7 +928,7 @@ export function matchLoosely(atlas, rule, guess) {
     const room = same || nearly ? max : 3;
     const d = editDistance(single(k), single(fk), room);
     if (d > room) continue;
-    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME);
+    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && sameSite(guess, h));
     if (!hits.length || off + d > best) continue;
     if (off + d < best) {
       best = off + d;

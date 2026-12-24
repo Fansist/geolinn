@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url';
 import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES, SITE_FAME, KNOWN_OFFICES, BRIEF_OFFICE, KNOWN_RULERS } from './history-extras.mjs';
 import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
+import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST, SITE_COUNTRIES } from './world-heritage.mjs';
 import { span } from './wiki-helpers.mjs';
+import { key } from '../js/text.js';
 
 // Each row's Wikidata item, kept through the corrections (not written to the data).
 const QID = Symbol('qid');
@@ -69,6 +71,69 @@ function moreFormerCapitals(cityTags) {
   }
 }
 
+// UNESCO's list (tools/world-heritage.mjs): the names its sites go by, the ones
+// the downloads lack, and those struck off.
+function worldHeritage(sites, countries) {
+  const col = Object.fromEntries(sites.cols.map((c, i) => [c, i]));
+  const tag = (row, t) => { row[col.tags] = [...new Set([...row[col.tags].split(' '), t])].filter(Boolean).sort().join(' '); };
+  const named = new Map();
+  for (const row of sites.rows) {
+    const k = key(row[col.name]);
+    if (!named.has(k)) named.set(k, []);
+    named.get(k).push(row);
+  }
+  for (const [cc, names] of Object.entries(SITE_COUNTRIES)) {
+    for (const row of sites.rows) {
+      if (row[col.ccs] || !names.includes(row[col.name])) continue;
+      row[col.ccs] = cc;
+      row[col.conts] = countries.get(cc).continents.join(' ');
+    }
+  }
+  const inCountry = (row, ccs) => !row[col.ccs] || !ccs || row[col.ccs].split(' ').some((cc) => ccs.split(' ').includes(cc));
+  // Names for `row` (or, without one, for a new entry): a name that is an entry
+  // of its own is a part of the listing, which gets the tag; the rest are aliases.
+  const others = (row, names, ccs) => names.split('|').filter((n) => {
+    if (!n) return false;
+    const own = (named.get(key(n)) || []).filter((r) => r !== row && inCountry(r, ccs));
+    own.forEach((r) => tag(r, 'whs'));
+    return !own.length;
+  });
+  const nameAlso = (row, names) => {
+    tag(row, 'whs');
+    const has = new Set([row[col.name], ...row[col.aliases].split('|')].map(key));
+    const more = others(row, names, row[col.ccs]).filter((n) => !has.has(key(n)));
+    if (more.length) row[col.aliases] = [...row[col.aliases].split('|').filter(Boolean), ...more].join('|');
+  };
+  for (const [at, names] of Object.entries(HERITAGE_NAMES)) {
+    const i = at.lastIndexOf('@');
+    const ccs = at.slice(i + 1);
+    const row = (named.get(key(at.slice(0, i))) || []).find((r) => r[col.name] === at.slice(0, i) && (!ccs || r[col.ccs].split(' ').includes(ccs)));
+    if (!row) throw new Error(`tools/world-heritage.mjs: no site called ${at}`);
+    nameAlso(row, names);
+  }
+  for (const [, name, names, tags, ccs, conts, fame] of HERITAGE_ADDED) {
+    const there = (named.get(key(name)) || []).find((r) => r[col.name] === name && inCountry(r, ccs));
+    if (there) {
+      nameAlso(there, names);
+      continue;
+    }
+    const row = [];
+    row[col.name] = name;
+    row[col.aliases] = others(null, names, ccs).join('|');
+    row[col.tags] = tags;
+    row[col.ccs] = ccs;
+    row[col.conts] = conts;
+    row[col.fame] = fame;
+    row[col.desc] = `World Heritage Site in ${ccs.split(' ').slice(0, 2).map((cc) => countries.get(cc)?.name || cc).join(', ')}`;
+    sites.rows.push(row);
+  }
+  for (const row of sites.rows) {
+    if (!(row[col.name] in HERITAGE_LOST)) continue;
+    row[col.tags] = 'never';
+    row[col.desc] = HERITAGE_LOST[row[col.name]];
+  }
+}
+
 export function applyHistoryAudit(history) {
   if (history.cityTags) moreFormerCapitals(history.cityTags);
   corrected(history.people, HISTORY_AUDIT.people, (r) => r.born);
@@ -81,6 +146,8 @@ export function applyHistoryAudit(history) {
   for (const row of history.sites.rows) if (row[0] in SITE_FAME) row[fame] = SITE_FAME[row[0]];
   const have = new Set(history.sites.rows.map((row) => row[0]));
   history.sites.rows.push(...ADDED_SITES.filter((row) => !have.has(row[0])).map((row) => [...row]));
+  const countries = JSON.parse(fs.readFileSync(new URL('../data/countries.json', import.meta.url), 'utf8'));
+  worldHeritage(history.sites, new Map(countries.map((c) => [c.a2, c])));
 }
 
 // Operations that were not fighting (plans, evacuations, covert, propaganda
