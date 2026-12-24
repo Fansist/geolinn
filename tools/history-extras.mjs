@@ -328,6 +328,10 @@ export const STATE_CONTINENTS = {
 // name: a display name for one Wikidata files under a ship's name.
 // These are kept even when an automatic filter would drop them.
 export const EXTRA_EVENTS = {
+  'Bar Confederation': {
+    kind: 'war', name: 'War of the Bar Confederation', tags: 'civilwar', start: 1768, end: 1772, ccs: 'PL UA',
+    aliases: ['Bar Confederation', 'Confederation of Bar', 'Konfederacja barska'],
+  },
   'Battle of Tsushima': { kind: 'battle', tags: 'naval russojapanese' },
   'Spanish Armada': { kind: 'battle', tags: 'naval', start: 1588, aliases: ['Defeat of the Spanish Armada', 'Armada'] },
   'Indian Rebellion of 1857': { kind: 'war', tags: 'rebellion mutiny', aliases: ['Indian Mutiny', 'Sepoy Mutiny', 'Sepoy Rebellion'] },
@@ -593,6 +597,61 @@ export const ADDED_SITES = [
 ];
 
 // `drop` takes a row out; the tag `never` keeps it known by name but never an answer.
+// Battles whose war Wikidata doesn't name, by the war's tag.
+export const EVENT_WARS = {
+  ww2: `German invasion of Hungary@1944;Operation Tidal Wave;Battle of Rotterdam;German occupation of Latvia during World War II;Silesian Offensives;Battle of the Kerch Peninsula@1941;
+Operation Alphabet;Oranienbaum Bridgehead;Operation Birke;Winter Campaign of 1941–1942;Kirovograd Offensive;Battle for Alytus;Battle of Dompaire;Orsha offensives;
+Second Battle of Târgu Frumos;Attack on Šabac;Battle of La Réunion;Battle of the Mons Pocket;Second Battle of the Alps;Attack on Kruševac;Battle of the Nijmegen Salient;Gorodok Offensive;
+Harbin–Kirin Operation;Operation Southwind;Yelets Operation;Attack on Rajlovac airport;Battle for Glinu;Battle of Culqualber;Battle of Geel;Battle of Glina@1942;Battle of Kautla;
+Battle of Pointe du Hoc;Battle of Serbia;Battle of Travnik@1944;Battle of Zelengora;Kalinkovichi–Mozyr Operation;Rogachev-Zhlobin Offensive;Apatin-Kaposvarer Operation;Battle for Ivanjica;
+Battle for Valjevo;Battle for Vlasenica@1943;Battle for Vlasenica@1942;Battle of Boratycze;Battle of Grčarice;Battle of Lagarde@1940;Battle of Lypovec;Battle of Meritsa;Battle of Otterlo;Battle of Paderborn;
+Battle of Porytowe Wzgórze;Battle of Steamroller Farm;Battle of Višegrad@1943;Battle of Vyborg (1941);Battle of the Drina@1943;Carpathian-Uzhgorod Operation;Battle of Fort Driant;
+Italian invasion of Kosovo;Izyum-Barvenkovo Offensive;Partisan offensive in Montenegro (1943);Syrmian Front Breakthrough`,
+  pacificwar: `Battle of Guam (1944);Battle of Manila@1945;Battle of Savo Island;Battle of the Eastern Solomons;Battle of Cape Esperance;Battle of Sunda Strait;Battle of Timor@1942;
+Operation Cottage;Operation Hailstone;Battle of Cape St. George@1943;Battle of Vella Gulf;Raid at Cabanatuan;Invasion of Tulagi@1942;Second Battle of the Java Sea;Battle of Cape Gloucester;
+Battle of Makassar Strait@1942;New Georgia Campaign;Battle of Ambon@1942;Battle of Empress Augusta Bay;Operation I-Go;Attack on Sydney Harbour;Battle of Dutch Harbor;Battle of Sagami Bay;
+Operation Tiderace;Battle of Corregidor@1945;Battle of Muar;Battle of Talasea;Battle of Tarakan@1942;Aitape–Wewak campaign;Battle of Bataan@1945;Land Battle of Vella Lavella;
+Battle of Goodenough Island;Battle of Gemas;Battle of Sio;Battle of Wakde;Bombardment of Fort Stevens;Lookout Air Raids;Battle of Noemfoor;Battle of Wide Bay;Easter Sunday Raid;
+Finisterre Range campaign;Battle of Finschhafen;Battle of Kaiapit;Battle of Mogaung;Battle of Samarinda;Battle of Sansapor;Landing at Lae;Operation Dexterity;Battle of Isurava;Battle of Mubo;
+Battle of Tanlwe Chaung;Raid on Darwin;Soviet invasion of Manchuria;Kuril Islands landing operation;Soviet invasion of South Sakhalin;Battle of Shumshu;Battle of Mutanchiang;
+Khingan-Mukden Offensive Operation;Operation Meridian;Operation Outflank;Operation Jaywick;Battle of Surigao Strait;Battle of the Coconut Grove;Fall of the Riau Islands;Battle of Banjarmasin;
+Battle of Kalijati;Battle of Maguindanao`,
+  ww1: `German occupation of Estonia during World War I;Urfa Resistance;1915 Serbian Invasion;Battle of Taif@1916;Defense of Azakh;Battle of Matz;Crimea Operation;Battle of Nagyszeben;
+Battle of Trindade;Aerial combat of 5 October 1914;Battle of Binagadi;Battle of Brassó;Battle of Fismes and Fismette;Battle of Krechowce;Battle of Mołotków;Battle of Wadi Marsit;
+Defence of Iwardo;First Battle of the Jiu Valley;Second Battle of the Jiu Valley;Silesian Offensive;Battle of Doss Alto;Battle of Dragoslavele;Battle of Laski and Anielin;
+Battle of Predeal Pass;Battle of Rasna;Battle of the Col Basson;Second Battle of Oituz@1917;Second Battle of Oituz@1916;Siege of Najaf@1918;Battle of the Terron;Zeitun Resistance@1914`,
+  italianwars: `Siege of Florence@1529;Battle of Gavinana;Battle of Seminara@1495;Siege of Naples@1528;Battle of Ruvo;Battle of Capo d'Orso@1528;Battle of Governolo@1526;Siege of Atella;
+Siege of Taranto@1501`,
+  // The Finnish War was part of the Napoleonic Wars.
+  napoleonic: `Battle of Karstula;Battle of Kokonsaari;Battle of Skellefteå;Battle of Piteå;Battle of Ömossa;Battle of Kalmalahti;Battle of Lintulaks;Battle of Pälkjärvi;Battle of Revolax;
+Battle of Siikajoki;Battle of Oravais;Battle of Jutas;Battle of Lemo;Battle of Alavus;Battle of Pyhäjoki;Siege of Sveaborg;Battle of Lapua;Battle of Pulkkila;Battle of Koljonvirta;
+Battle of Vaasa@1808;Battle of Kauhajoki;Battle of Nykarleby;Battle of Sandöström;Battle of Palva Sund;Battle of Grönvikssund;Battle of Rimito Kramp;Battle of Hörnefors;Battle of Ratan;
+Battle of Ruona;Åland Offensive;Battle of Nummijärvi;Helsinki village landing`,
+  frrevwars: `Battle of Lodi;First Battle of Châtillon;Siege of Angers;Battle of the Vosges@1794;Battle of Linth River;Combat of Turbigo;First Battle of Luçon;Second Battle of Luçon;
+Invasion of Guadeloupe@1794;Second Battle of Moulin-aux-Chèvres;Siege of Fort Bard;Battle of Glarus;Battle of La Châtaigneraie;Battle of Port-Saint-Père (1793);Battle of Quiberon@1795;
+Battle of Sediman;First Battle of Fontenay-le-Comte;First Battle of Pornic;Battle of Pornic (1793);Second Battle of Novi (1799);Second Battle of Sables-d'Olonne;Siege of Longwy (1792);
+Battle of Amsteg;Battle of Arlon@1794;Battle of Ceva;Battle of Civita Castellana;Battle of Fraubrunnen;Battle of Friedberg@1796;Battle of Saint-Colombin;Battle of Vrines;
+First Battle of Chemillé;First Battle of Noirmoutier;Second Battle of Marengo;Second Battle of Port-Saint-Père;Siege of 's-Hertogenbosch@1794`,
+  sevenyears: `Invasion of Hanover@1757;Siege of Calcutta@1756;Siege of Schweidnitz;Battle of Cape Palos@1758;Bay of Fundy Campaign;St. John River Campaign`,
+  crusades: "Siege of Ascalon@1247;Fall of Turbessel",
+  punic: "Siege of Casilinum;Battle of Palermo@-254;Battle of Phintias",
+  grecopersian: "Siege of Sardis@-498",
+  francoprussian: "Siege of Longwy (1871);Siege of Soissons@1870;Siege of Rocroi@1871",
+  russiancivil: "Kyiv Arsenal January Uprising;Battle of Urga",
+  chinesecivil: "Battle of Hainan Island;Battle of Yiwu;Battle of Nan'ao Island",
+  eightyyears: "Battle of Fleurus@1622;Siege of Leuven@1635;Capture of Axel",
+  greatnorthern: "Siege of Poznań",
+  spanishsuccession: "Siege of Ghent@1708;Siege of Douai@1710;Battle of Orford Ness;Siege of Landau@1703",
+  mongol: `Mongol conquest of Tibet;Mongol invasion of Volga Bulgaria;Battle of Samara Bend;Siege of Moscow@1238;Battle of Tsushima (1274);Battle of Elbistan;First Battle of Homs;
+Battle of Sanfengshan;Sack of Chernigov;Battle of Waliyan;Siege of Khokhanaberd;Battle of Thị Nại Bay`,
+  byzantineottoman: "Siege of Constantinople@1391;Siege of Constantinople@1394;Siege of Constantinople@1411",
+  northafrica: "Battle of Bardia;Battle of El Agheila;Naval Battle of Casablanca;Operation Reservist;Battle of Port Lyautey;Battle of Steamroller Farm",
+  vietnam: "Operation Chopper@1962;Operation Arc Light;Battle of Đức Cơ;Tet Offensive attack on US Embassy",
+  indianwars: `St. Clair's Defeat;Battle of Point Pleasant;Siege of Fort Detroit;Battle of Bushy Run;Siege of Fort Pitt;Battle of Bloody Run@1763;Battle of Devil's Hole;Battle of Stone Houses`,
+  reconquista: "Siege of Tortosa@1148;Battle of Polvoraria;Siege of Jerez@1260;Battle of Iznalloz;Siege of Badajoz@1169;Conquest of Menorca",
+  amrevwar: "Battle of Blue Licks;Penobscot Expedition;Battle of Fort Cumberland",
+  hundredyears: "Siege of Breteuil",
+};
 export const EVENT_AUDIT = {
   'Battle of the Maureaco Fields': {
     name: 'Battle of the Catalaunian Plains',
@@ -602,6 +661,36 @@ export const EVENT_AUDIT = {
   'Battle of Vouille': { name: 'Battle of Vouillé', aliases: ['Vouillé'] },
   'Siege of Odesa 1941': { name: 'Siege of Odesa', aliases: ['Odesa', 'Odessa', 'Siege of Odessa', 'Battle of Odessa', 'Battle of Odesa'], dropAliases: ['Odesa 1941'] },
   'Revolutionary Armed Forces of Colombia': { drop: true },
+  // Everyday names Wikidata doesn't list.
+  'World War I': { aliases: ['WW1', 'WWI', 'World War One', 'First World War', 'Great War'] },
+  'World War II': { aliases: ['WW2', 'WWII', 'World War Two', 'Second World War'] },
+  'Second Schleswig War': { aliases: ['Danish-Prussian War', 'Dano-Prussian War', 'Prusso-Danish War', 'German-Danish War', 'War of 1864'] },
+  Deluge: { aliases: ['Swedish Deluge', 'The Deluge'] },
+  'Polish–Teutonic War of 1519–21': { aliases: ['Teutonic War', 'Last Teutonic War'] },
+  'Polish–Teutonic War of 1327–1332': { aliases: ['Teutonic War'] },
+  'Polish–Teutonic War of 1431–35': { aliases: ['Teutonic War'] },
+  'Polish-Lithuanian-Teutonic War': { aliases: ['Teutonic War', 'Polish–Teutonic War', 'Great War of 1409–1411'] },
+  'Battle of Vienna': { merge: 'Second Turkish Siege of Vienna', aliases: ['Second Siege of Vienna', 'Second Turkish Siege of Vienna'] },
+  'Battle of Ankara@1402': { merge: 'Siege of Ankara', aliases: ['Siege of Ankara'] },
+  'Battle of the Persian Gate on the Mountain': { name: 'Battle of the Persian Gate', aliases: ['Persian Gate', 'Persian Gates', 'Battle of the Persian Gates'] },
+  // The campaign's three fights go by its name.
+  'Battle of Yehuling': {
+    aliases: ['Battle of Huihe River', 'Huihe River', 'Huihe', 'Battle of Huihe Fortress', 'Huihe Fortress', 'Battle of Badger Mouth', 'Badger Mouth', 'Wild Fox Ridge'],
+  },
+  'Italian invasion of Egypt': { aliases: ['Battle of Egypt'] },
+  'Batte of Delhi': { name: 'Battle of Delhi (1757)', aliases: ['Battle of Delhi', 'Delhi'], dropAliases: ['Batte of Delhi'] },
+  'Batlle of Emporion': { name: 'Battle of Emporion', aliases: ['Emporion'], dropAliases: ['Batlle of Emporion'] },
+  'Siege Of Copenhagen': { name: 'Siege of Copenhagen', aliases: ['Copenhagen'], dropAliases: ['Siege Of Copenhagen'] },
+  'En:Battle of Gasr Bu Hadi': { name: 'Battle of Gasr Bu Hadi', aliases: ['Gasr Bu Hadi', 'Battle of Al Gardabiya'], dropAliases: ['En:Battle of Gasr Bu Hadi'] },
+  'Fort Driant': { name: 'Battle of Fort Driant', aliases: ['Fort Driant'], desc: '1944 battle for a fort near Metz' },
+  'Estonian Ancient Struggle for Freedom': { kind: 'war' },
+  'Occupation of Czechoslovakia': { kind: 'event' },
+  // Filed as sieges, raids or battles, but police work, protests, crimes and atrocities.
+  'Ruby Ridge': { drop: true }, 'Lal Masjid Siege': { drop: true }, 'Al-Shifa Hospital Siege': { drop: true },
+  'Siege of the Church of the Nativity in Bethlehem': { drop: true }, 'Short Creek raid': { drop: true }, 'Razorback Blockade': { drop: true },
+  '1980 Gafsa Uprising': { drop: true }, 'Ein Netafim ambush': { drop: true }, 'Kelekçi village destruction': { drop: true }, 'Bloody Monday raid': { drop: true },
+  'Siege of Soyapango': { drop: true }, 'Bruges Matins': { drop: true }, 'Bozner Blutsonntag': { drop: true }, 'Bloody Saturday (Shanghai)': { drop: true },
+  'Bloody Wednesday': { drop: true }, 'Refah tragedy': { drop: true }, 'Kinketsu incident': { drop: true },
   // A liner broken up in 1936 and a school, filed as shipwrecks.
   'SS Orsova': { drop: true }, 'HMS Conway': { drop: true }, 'Wreck of the RMS Titanic': { drop: true },
   // A Portuguese liner, not the one torpedoed in 1915.
@@ -815,7 +904,7 @@ export const EVENT_AUDIT = {
   'Battle of Bogesund': { ccs: 'SE', conts: 'EU' },
   'Battle of Axtorna': { ccs: 'SE', conts: 'EU' },
   'Battle of Ergeme': { ccs: 'LV', conts: 'EU' },
-  'Battle of the Bulge': { ccs: 'BE LU', conts: 'EU' },
+  'Battle of the Bulge': { ccs: 'BE LU DE', conts: 'EU' },
   'Tunisia campaign': { ccs: 'TN', conts: 'AF' },
   'Battle for Hill 3234': { ccs: 'AF', conts: 'AS' },
   'Operation Searchlight': { ccs: 'BD', conts: 'AS' },

@@ -14,9 +14,9 @@ Q187425;Sinking of the RMS Lusitania;1915;68;;British ocean liner, sunk in 1915;
 Q215010;Sinking of the Yamato;1945;67;ww2;Yamato-class battleship, sunk in 1945;Japanese battleship Yamato;Yamato|IJN Yamato
 Q153370;Sinking of the Tirpitz;1944;65;ww2;Bismarck-class battleship, sunk in 1944;German battleship Tirpitz;Tirpitz
 Q220239;Sinking of HMS Hood;1941;65;;Admiral-class battlecruiser, sunk in 1941;HMS Hood;The Mighty Hood|Hood
-Q154115;Scuttling of the Admiral Graf Spee;1939;65;ww2;Deutschland-class heavy cruiser, scuttled in 1939;German cruiser Admiral Graf Spee;Graf Spee|Admiral Graf Spee;Porcupine Gold Rush
-Q215692;Sinking of HMHS Britannic;1916;65;;British Olympic-class ocean liner and hospital ship, sunk in 1916;HMHS Britannic|RMS Britannic;Britannic;Stikine Gold Rush
-Q504096;Sinking of RMS Carpathia;1918;64;;British ocean liner known for rescuing survivors of the RMS Titanic, sunk in…;RMS Carpathia;Carpathia;West Coast Gold Rush
+Q154115;Scuttling of the Admiral Graf Spee;1939;65;ww2;Deutschland-class heavy cruiser, scuttled in 1939;German cruiser Admiral Graf Spee;Graf Spee|Admiral Graf Spee
+Q215692;Sinking of HMHS Britannic;1916;65;;British Olympic-class ocean liner and hospital ship, sunk in 1916;HMHS Britannic|RMS Britannic;Britannic
+Q504096;Sinking of RMS Carpathia;1918;64;;British ocean liner known for rescuing survivors of the RMS Titanic, sunk in…;RMS Carpathia;Carpathia
 Q155014;Sinking of the Wilhelm Gustloff;1945;64;ww2;German military transport ship, sunk in 1945;MV Wilhelm Gustloff;Wilhelm Gustloff
 Q107900;Wreck of the Santa María;1492;64;;carrack, wrecked in 1492;Santa Maria (ship);Santa María|Sta. Maria|caravel Santa Maria|La Gallega
 Q33209;Wreck of the Mary Celeste;1885;63;;Ship found abandoned in the Atlantic Ocean in 1872, wrecked in 1885;;Mary Celeste|Amazon|Marie Celeste
@@ -198,7 +198,7 @@ Q1851781;Scuttling of the Myōkō;1946;49;ship;Myōkō-class cruiser, scuttled i
 Q2574602;Sinking of the Noshiro;1944;49;ship ww2;Agano-class cruiser, sunk in 1944;Japanese cruiser Noshiro;Noshiro
 Q723031;Sinking of the Petropavlovsk (1941);1941;49;ship;Gangut-class battleship, sunk in 1941;Russian battleship Petropavlovsk;Petropavlovsk
 Q649829;Sinking of SM U-1;1919;49;ship;German Type U 1 submarine, sunk in 1919;SM U-1|German Type U 1 submarine|U-1 submarine;U-1
-Q1753417;Sinking of SS Sultana;1865;49;;US steamboat, sunk in 1865;SS Sultana;Sultana;Revolutions of 1820
+Q1753417;Sinking of SS Sultana;1865;49;;US steamboat, sunk in 1865;SS Sultana;Sultana;SS Sultana
 Q1897025;Sinking of the Sakawa;1946;49;ship;Agano-class cruiser, sunk in 1946;Japanese cruiser Sakawa;Sakawa
 Q1490069;Sinking of the Sendai;1943;49;ship ww2;Sendai-class cruiser, sunk in 1943;Japanese cruiser Sendai;Sendai
 Q6290718;Sinking of the Tenryū;1942;49;ship;Tenryū-class cruiser, sunk in 1942;Japanese cruiser Tenryū;Tenryū|Tenryuu
@@ -440,7 +440,7 @@ Q4384992;Sinking of the Natori;1944;45;ship ww2;Nagara-class cruiser, sunk in 19
 Q2991418;Sinking of the Natsugumo;1942;45;ship ww2;Asashio-class destroyer, sunk in 1942;Japanese destroyer Natsugumo;Natsugumo
 Q81894;Sinking of the Nisshin;1936;45;ship;Kasuga-class cruiser, sunk in 1936;Japanese cruiser Nisshin;Nisshin
 Q960464;Scuttling of the Novik;1904;45;ship;Russian cruiser, scuttled in 1904;Russian cruiser Novik;Novik|Japanese aviso Suzuya
-Q1572476;Sinking of the Nuestra Señora de Atocha;1622;45;ship;sailing ship, sunk in 1622;;Atocha|Nuestra Señora de Atocha;North-West Rebellion
+Q1572476;Sinking of the Nuestra Señora de Atocha;1622;45;ship;sailing ship, sunk in 1622;;Atocha|Nuestra Señora de Atocha;Nuestra Señora de Atocha
 Q1235159;Wreck of the Numancia;1916;45;ship;ship, wrecked in 1916;Spanish ironclad Numancia;Numancia
 Q514367;Sinking of the Orion;1945;45;ship ww2;ship, sunk in 1945;German auxiliary cruiser Orion;Orion
 Q2034212;Sinking of the Oslyabya;1905;45;ship;Peresvet-class battleship, sunk in 1905;Russian battleship Oslyabya;Oslyabya
@@ -521,9 +521,9 @@ Q24006;Sinking of the Alberico da Barbiano;1941;44;ship ww2;Giussano-class cruis
 Q2712202;Sinking of the Bahia;1945;44;ship ww2;Bahia-class cruiser, sunk in 1945;Brazilian cruiser Bahia;Bahia
 Q804890;Sinking of the Baleares;1938;44;ship;Canarias-class cruiser, sunk in 1938;Spanish cruiser Baleares;Baleares
 Q2984647;Sinking of the Chervona Ukraina;1941;44;ship;Svetlana-class cruiser, sunk in 1941;Soviet cruiser Chervona Ukraina;Chervona Ukraina
-Q5135586;Loss of the Clotilda;1860;44;;slave ship, lost in 1860;;Clotilde|Clotilda;Civil wars of the Tetrarchy
+Q5135586;Loss of the Clotilda;1860;44;;slave ship, lost in 1860;;Clotilde|Clotilda;Clotilda
 Q568070;Scuttling of the Commandant Teste;1942;44;ship;French seaplane carrier, scuttled in 1942;French seaplane carrier Commandant Teste;Commandant Teste
-Q1140473;Sinking of the Cristóbal Colón;1898;44;ship;Giuseppe Garibaldi-class armored cruiser, sunk in 1898;Spanish cruiser Cristóbal Colón;Cristóbal Colón;Cornish Rebellion of 1497
+Q1140473;Sinking of the Cristóbal Colón;1898;44;ship;Giuseppe Garibaldi-class armored cruiser, sunk in 1898;Spanish cruiser Cristóbal Colón;Cristóbal Colón;Cristóbal Colón
 Q1165058;Sinking of the Danton;1917;44;ship ww1;Danton-class battleship, sunk in 1917;French battleship Danton;Danton
 Q49644;Sinking of the France;1922;44;ship;Courbet-class battleship, sunk in 1922;French battleship France;France
 Q1648134;Sinking of the Giovanni delle Bande Nere;1942;44;ship ww2;Giussano-class cruiser, sunk in 1942;;Giovanni delle Bande Nere
@@ -900,7 +900,7 @@ Q474800;Sinking of SM U-11;1914;41;ship ww1;submarine, sunk in 1914;SM U-11;U-11
 Q878801;Loss of SM U-5;1914;41;ship;submarine, lost in 1914;SM U-5;U-5
 Q155159;Scuttling of SMS Cöln (1919);1919;41;ship;Cöln-class cruiser, scuttled in 1919;SMS Cöln;Cöln
 Q466706;Sinking of SMS Gneisenau (1900);1900;41;ship;Bismarck-class corvette, sunk in 1900;SMS Gneisenau;Gneisenau
-Q16658578;Sinking of SS Espagne;1917;41;ship;Belgian cargo ship, sunk in 1917;SS Espagne;Espagne;Russo-Persian Treaty of Friendship
+Q16658578;Sinking of SS Espagne;1917;41;ship;Belgian cargo ship, sunk in 1917;SS Espagne;Espagne;SS Espagne (1909)
 Q693676;Sinking of SS Laurentic (1917);1917;41;ship ww1;ocean liner, sunk in 1917;SS Laurentic|HMS Laurentic;Laurentic
 Q475794;Sinking of U-102;1940;41;ship;Type VIIB submarine, sunk in 1940;U-102
 Q475844;Scuttling of U-103;1945;41;ship ww2;Type IXB submarine, scuttled in 1945;U-103
@@ -1181,7 +1181,7 @@ Q12804886;Sinking of U-997;1945;39;ship;Type VII C/41 submarine, sunk in 1945;U-
 Q3267331;Sinking of USS Bullhead;1945;39;ship ww2;Balao-class submarine, sunk in 1945;USS Bullhead;SS-332|Bullhead
 Q3545006;Sinking of USS Cairo;1862;39;ship;City-class ironclad, sunk in 1862;USS Cairo;Cairo
 Q2713398;Sinking of USS Jeannette;1881;39;ship;Philomel-class gunvessel, sunk in 1881;USS Jeannette;Jeannette (loď)|Jeannette
-Q648984;Sinking of USS Peary;1942;39;ship ww2;Clemson-class destroyer, sunk in 1942;USS Peary;DD-226|Peary;Turco-Egyptian conquest of Sudan
+Q648984;Sinking of USS Peary;1942;39;ship ww2;Clemson-class destroyer, sunk in 1942;USS Peary;DD-226|Peary;USS Peary
 Q3544263;Sinking of USS Robalo;1944;39;ship ww2;Gato-class submarine, sunk in 1944;USS Robalo;Robalo
 Q2595056;Loss of USS Seawolf;1944;39;ship ww2;Sargo-class submarine, lost in 1944;USS Seawolf;SS-197|Seawolf
 Q2124472;Sinking of the Vincenzo Gioberti;1943;39;ship;Oriani-class destroyer, sunk in 1943;Italian destroyer Vincenzo Gioberti;Vincenzo Gioberti
@@ -1258,7 +1258,7 @@ Q7848438;Wreck of the Tryall;1622;31;ship;ship, wrecked in 1622;;Tryall
 Q1117817;Sinking of the Tsushima Maru;1944;31;;ship, sunk in 1944;Tsushima Maru
 ;Wreck of the Two Brothers;1823;31;ship;ship, wrecked in 1823;;Two Brothers
 Q1572254;Sinking of USS Bonhomme Richard;1779;31;ship;ship, sunk in 1779;USS Bonhomme Richard;Bonhomme Richard
-Q7868514;Loss of USS Conestoga;1921;31;ship;ocean-going tug in the United States Navy, lost in 1921;USS Conestoga;Conestoga;U.S.–South Korea Status of Forces Agreement
+Q7868514;Loss of USS Conestoga;1921;31;ship;ocean-going tug in the United States Navy, lost in 1921;USS Conestoga;Conestoga;USS Conestoga
 Q5857167;Loss of USS Congress;1862;31;ship;ship, lost in 1862;USS Congress;Congress
 Q1258329;Sinking of USS Cumberland;1862;31;ship;ship, sunk in 1862;USS Cumberland;Cumberland
 Q2472277;Loss of USS Intrepid;1804;31;ship;ship, lost in 1804;USS Intrepid;Intrepid
@@ -1280,22 +1280,22 @@ Q1803745;Wreck of SS Mohegan;1898;27;ship;steamer, wrecked in 1898;SS Mohegan;Mo
 Q1281981;Sinking of SS Persia;1915;27;ship;ship, sunk in 1915;SS Persia;Persia
 Q2461721;Sinking of SS Tuscania;1918;27;ship;ship, sunk in 1918;SS Tuscania;Tuscania
 Q26165;Wreck of the Zeewijk;1727;27;ship;ship, wrecked in 1727;;Zeewijk|Zeewyk
-Q5703755;Scuttling of the Argonauta;1805;24;ship;ship, scuttled in 1805;Spanish ship Argonauta;Argonauta;Arequito Revolt
+Q5703755;Scuttling of the Argonauta;1805;24;ship;ship, scuttled in 1805;Spanish ship Argonauta;Argonauta;Argonauta
 Q2311446;Loss of HMS Fury;1825;24;ship;Hecla-class bomb vessel, lost in 1825;HMS Fury;Fury
 Q608339;Wreck of HMS Hussar;1780;24;ship;Mermaid-class sixth-rate frigate, wrecked in 1780;HMS Hussar;Hussar
 Q7269905;Sinking of the Quedagh Merchant;1698;24;ship;Indian merchant ship captured by William Kidd, sunk in 1698;;Quedagh Merchant
-Q7866869;Loss of USRC Harriet Lane;1884;24;ship;Union and Confederate steamship, lost in 1884;USRC Harriet Lane|CSS Harriet Lane|SS Elliot Ritchie|SS Lavinia|USS Harriet Lane;Lavinia|Harriet Lane|Elliot Ritchie;U.S.–Japan Status of Forces Agreement
+Q7866869;Loss of USRC Harriet Lane;1884;24;ship;Union and Confederate steamship, lost in 1884;USRC Harriet Lane|CSS Harriet Lane|SS Elliot Ritchie|SS Lavinia|USS Harriet Lane;Lavinia|Harriet Lane|Elliot Ritchie;USRC Harriet Lane
 Q4959197;Sinking of the Breadalbane;1853;19;ship;ship, sunk in 1853;;Breadalbane
 Q1136223;Loss of the Cospatrick;1874;19;ship;Blackwall frigate, lost in 1874;;Cospatrick
-Q1277201;Wreck of the Earl of Abergavenny;1805;19;ship;British East India Company ship, wrecked in 1805;;Earl of Abergavenny;EU–Armenia Partnership and Cooperation Agreement
+Q1277201;Wreck of the Earl of Abergavenny;1805;19;ship;British East India Company ship, wrecked in 1805;;Earl of Abergavenny;Earl of Abergavenny
 Q5632344;Sinking of HMS Eurydice;1878;19;ship;corvette, sunk in 1878;HMS Eurydice;Eurydice
 Q5633119;Sinking of HMS Li Wo;1942;19;ship ww2;patrol vessel, sunk in 1942;HMS Li Wo|SS Li Wo;Li Wo
-Q56407675;Sinking of MS Moldanger;1942;19;ship;cargo ship, sunk in 1942;MS Moldanger;Moldanger;Lyons–Seward Treaty of 1862
-Q50962189;Sinking of SS Choctaw;1915;19;ship;semi-whaleback steamship ship, sunk in 1915;SS Choctaw;Choctaw;Russo-Japanese Provisional Treaty of Karafuto Island (1867)
+Q56407675;Sinking of MS Moldanger;1942;19;ship;cargo ship, sunk in 1942;MS Moldanger;Moldanger;MS Moldanger (1932)
+Q50962189;Sinking of SS Choctaw;1915;19;ship;semi-whaleback steamship ship, sunk in 1915;SS Choctaw;Choctaw;SS Choctaw
 Q2045490;Sinking of SS Pacific;1875;19;ship;ocean liner, sunk in 1875;SS Pacific;Pacific
 Q2235701;Wreck of SS Schiller;1875;19;ship;German ocean liner, wrecked in 1875;SS Schiller;Schiller
 Q2332549;Wreck of the Star of Bengal;1908;19;ship;British barque, wrecked in 1908;;Star of Bengal
-Q7394568;Sinking of the Xantho;1872;19;ship;ship, sunk in 1872;SS Xantho|PS Xantho;Xantho;Wonsan Landing Operation
+Q7394568;Sinking of the Xantho;1872;19;ship;ship, sunk in 1872;SS Xantho|PS Xantho;Xantho;Xantho
 Q17802946;Sinking of SS Admiral Sampson;1914;12;ship;American-flagged cargo and passenger steamship, sunk in 1914;SS Admiral Sampson;Admiral Sampson
 `.trim().split('\n').map((line) => {
   const [item, name, year, fame, tags, desc, names = '', shorts = '', was = ''] = line.split(';');

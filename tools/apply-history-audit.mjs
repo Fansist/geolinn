@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES, SITE_FAME, KNOWN_OFFICES, BRIEF_OFFICE, KNOWN_RULERS } from './history-extras.mjs';
+import { HISTORY_AUDIT, EVENT_AUDIT, EVENT_WARS, ADDED_SITES, SITE_FAME, KNOWN_OFFICES, BRIEF_OFFICE, KNOWN_RULERS } from './history-extras.mjs';
 import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST, SITE_COUNTRIES } from './world-heritage.mjs';
@@ -196,6 +196,30 @@ export function applyEventAudit(events) {
   });
   operationsThatWereNotBattles(events);
   shipwrecks(events);
+  battlesOfTheirWars(events);
+}
+
+// Battles tagged by hand with the war they were part of (EVENT_WARS).
+function battlesOfTheirWars(events) {
+  const col = Object.fromEntries(events.cols.map((c, i) => [c, i]));
+  for (const [tag, list] of Object.entries(EVENT_WARS)) {
+    for (const entry of list.split(/;\s*/)) {
+      const [name, year] = entry.trim().split('@');
+      const rows = events.rows.filter((r) => r[col.name] === name && (!year || (r[col.start] ?? r[col.end]) === Number(year)));
+      const years = new Set(rows.map((r) => r[col.start] ?? r[col.end]));
+      if (years.size !== 1) throw new Error(`${rows.length ? `${years.size} different battles are` : 'no battle is'} called ${entry.trim()}: ${[...years].join(', ')}`);
+      for (const row of rows) addTags(row, tag, ...(tag === 'pacificwar' || tag === 'northafrica' ? ['ww2'] : []));
+    }
+  }
+  // The Three Kingdoms as people know them, from the warlords of 190 to the
+  // fall of Wu: Guandu and Red Cliffs came before the first of the three.
+  for (const row of events.rows) {
+    const year = row[col.start] ?? row[col.end];
+    if (row[col.kind] === 'battle' && row[col.ccs] === 'CN' && year >= 190 && year <= 280) addTags(row, 'threekingdoms');
+  }
+  function addTags(row, ...tags) {
+    row[col.tags] = [...new Set([...row[col.tags].split(' ').filter(Boolean), ...tags])].sort().join(' ');
+  }
 }
 
 // Ships lost before 1950 (tools/shipwrecks.mjs): the ones the downloads had no date
@@ -205,6 +229,8 @@ function shipwrecks(events) {
   const named = new Map(events.rows.map((row) => [row[col.name], row]));
   for (const ship of SHIPWRECKS) {
     let row = named.get(ship.name) || (ship.was && named.get(ship.was));
+    // Never another event that happens to be listed under this item.
+    if (row && !/shipwreck|naval|operation|ww[12]/.test(row[col.tags])) throw new Error(`${ship.name} would replace ${row[col.name]}`);
     if (!row) {
       row = [ship.name, '', 'event', '', null, null, '', '', ship.fame, ship.desc];
       row.q = ship.item || undefined;

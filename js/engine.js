@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
+  key, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, skeleton, surnameKeys, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
@@ -665,6 +665,8 @@ function nearestNames(atlas, k, sk, max) {
 
 /** Every name of every answer to a rule, ready for typo matching. Cached per rule. */
 const KNOWN_AS_TYPED = 60;
+const KNOWN_BY_NAME = 45;
+const EVENT_KINDS = new Set(['battle', 'war', 'event']);
 const answerKeyCache = new WeakMap();
 const answerKeys = (atlas, rule) => answerKeyCache.get(rule) || finish(answerKeySteps(atlas, rule));
 export function* answerKeySteps(atlas, rule) {
@@ -673,6 +675,8 @@ export function* answerKeySteps(atlas, rule) {
   const mains = new Set();
   // Historic sites by what sets their name apart: "Himeji" for Himeji Castle.
   const cores = new Map();
+  // Battles by where they were fought: "Vienna Siege", "Aspern", "Battle of Rome".
+  const fields = new Map();
   const put = (k, e, label, isMain, second) => {
     if (k.length < 4) return;
     let list = map.get(k);
@@ -692,6 +696,23 @@ export function* answerKeySteps(atlas, rule) {
           const list = cores.get(c);
           if (!list) cores.set(c, [{ e, label }]);
           else if (!list.some((h) => h.e === e)) list.push({ e, label });
+        }
+      }
+      if (e.kind === 'battle') {
+        const add = (at, p) => {
+          if (at.length < 3) return;
+          const list = fields.get(at);
+          const last = list?.[list.length - 1];
+          if (last?.e === e) last.names.push(p);
+          else if (list) list.push({ e, names: [p] });
+          else fields.set(at, [{ e, names: [p] }]);
+        };
+        for (let i = -1; i < e.aliases.length; i++) {
+          const label = i < 0 ? e.name : e.aliases[i];
+          if (!rule.spellOk(rule.spellOf(e, label))) continue;
+          const p = battlePlace(label);
+          add(p.k, p);
+          for (const half of p.parts) if (half !== p.k) add(half, p);
         }
       }
       if (e.fame < answerFuzzyFame(e)) continue;
@@ -730,7 +751,7 @@ export function* answerKeySteps(atlas, rule) {
     if (sks.length % PAUSE === 0) yield;
     sks.push(skeleton(k));
   }
-  const c = { keys, sks, main: Uint8Array.from(keys, (k) => (mains.has(k) ? 1 : 0)), hits: keys.map((k) => map.get(k)), cores };
+  const c = { keys, sks, main: Uint8Array.from(keys, (k) => (mains.has(k) ? 1 : 0)), hits: keys.map((k) => map.get(k)), cores, fields };
   answerKeyCache.set(rule, c);
   return c;
 }
@@ -791,6 +812,24 @@ function sameSite(guess, h) {
   if (!its) return true;
   const max = answerTypoAllowance(Math.min(own.length, its.length));
   return editDistance(own, its, max) <= max || skeleton(own) === skeleton(its);
+}
+
+/**
+ * The question's battle at the place a guess names: "Vienna Siege", "Battle of
+ * Rome" for the sack of 1527, "Kokoda" for the Kokoda Track campaign. One called
+ * the same kind of fight comes first, then the best known. A number or a year in
+ * the guess has to be right.
+ */
+function battleAt(atlas, rule, guess) {
+  const want = battlePlace(guess);
+  if (want.k.length < 3) return null;
+  const found = [];
+  for (const { e, names } of answerKeys(atlas, rule).fields.get(want.k) || []) {
+    if (want.nth && !names.some((p) => p.nth === want.nth)) continue;
+    if (want.year && !(want.year >= (e.start ?? e.end) - 1 && want.year <= (e.end ?? e.start) + 1)) continue;
+    found.push({ e, label: e.name, via: 'loose', same: names.some((p) => p.fight === want.fight) ? 1 : 0 });
+  }
+  return found.sort((a, b) => b.same - a.same || b.e.fame - a.e.fame)[0] || null;
 }
 
 /**
@@ -857,6 +896,14 @@ function matchOnce(atlas, rule, guess) {
   }
   const events = rule.kinds.some((kind) => kind === 'battle' || kind === 'war' || kind === 'event');
   if (events && atlas.excluded?.has(k)) return { status: 'excluded' };
+  // A battle by its place, whatever the fight there is called. Not when the
+  // guess is what something else is known by: the Siege of Baghdad is 1258's,
+  // and the Berlin Blockade isn't the Battle of Berlin.
+  if (rule.kinds.includes('battle') && !hits.some((h) => (h.e.kind === 'battle' && h.e.fame >= KNOWN_AS_TYPED)
+    || (EVENT_KINDS.has(h.e.kind) && h.label === h.e.name && h.e.fame >= KNOWN_BY_NAME))) {
+    const at = battleAt(atlas, rule, guess);
+    if (at) return { status: 'correct', e: at.e, label: at.label, via: at.via };
+  }
   if (k.length < 4) return wrong || { status: 'unknown' };
   const sk = skeleton(k);
   const fuzzy = (list) => list.map((h) => ({ ...h, via: 'fuzzy' }));

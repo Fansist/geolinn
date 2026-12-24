@@ -823,6 +823,30 @@ if (hasHistory && hasEvents) {
     }
   }
   check('h-ev-shipwreck', 'Titanic', 'correct', 'Sinking of the Titanic');
+  // Adding the ships took nothing else's place.
+  for (const name of ['Revolutions of 1820', 'North-West Rebellion', 'Porcupine Gold Rush', 'Stikine Gold Rush', 'West Coast Gold Rush', 'Cornish Rebellion of 1497',
+    'Turco-Egyptian conquest of Sudan', 'Russo-Persian Treaty of Friendship', 'Civil wars of the Tetrarchy', 'Arequito Revolt', 'Wonsan Landing Operation']) {
+    assert.ok(atlas.index.get(key(name))?.some((h) => h.e.name === name), `${name} is in the atlas`);
+  }
+  // A battle by its place, whatever kind of fight it's called: sieges count too.
+  check('h-bt-in-AT', 'Vienna Siege', 'correct', 'Battle of Vienna');
+  check('h-bt-in-AT', 'Second Siege of Vienna', 'correct', 'Battle of Vienna');
+  check('h-bt-in-AT', 'Siege of Vienna 1529', 'correct', 'First Turkish Siege of Vienna');
+  check('h-bt-italianwars', 'Battle of Rome', 'correct', 'Sack of Rome (1527)');
+  check('h-bt-italianwars', 'Battle of Genoa', 'correct', 'Siege of Genoa');
+  check('h-bt-northafrica', 'Battle of Tunis', 'correct', 'Run for Tunis');
+  check('h-bt-mongol', 'huihe river', 'correct', 'Battle of Yehuling');
+  check('h-bt-pacificwar', 'battle of manila', 'correct', 'Battle of Manila');
+  check('h-bt-threekingdoms', 'guandu', 'correct', 'Battle of Guandu');
+  check('h-war-civil', 'Bar Confederation', 'correct', 'War of the Bar Confederation');
+  // But not another year's, another number's, or another war's.
+  check('h-bt-in-AT', 'Third Siege of Vienna', 'unknown');
+  for (const [prompt, guess] of [['h-bt-in-AT', 'Siege of Vienna 1914'], ['h-bt-italianwars', 'Battle of Milan'], ['h-bt-italianwars', 'Battle of Paris'],
+    ['h-bt-naval', 'Siege of Tyre'], ['h-bt-in-AT', 'Battle of Austerlitz'], ['h-bt-crusades', 'Fall of Constantinople'], ['h-bt-ww2', 'Battle of Vukovar'],
+    ['h-bt-pacificwar', 'Battle of Stalingrad'], ['h-bt-any', 'Ruby Ridge'], ['h-bt-any', 'Berlin Blockade'], ['h-bt-in-US', 'Battle of Guam (1944)']]) {
+    const match = matchGuess(atlas, compileRule(byId.get(prompt).rule), guess);
+    assert.notEqual(match.status, 'correct', `${guess} isn't an answer to ${prompt}, but counted as ${match.e?.name}`);
+  }
   // Ships lost before 1950 (tools/shipwrecks.mjs). By a name that could be anything
   // they answer only this question; the lesser-known ones answer no other.
   check('h-ev-shipwreck', 'SS Lusitania', 'correct', 'Sinking of the RMS Lusitania');
