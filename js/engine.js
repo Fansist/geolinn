@@ -994,18 +994,40 @@ export function matchGuess(atlas, rule, guess) {
     states: rule.kinds.some((kind) => kind === 'country' || kind === 'pastcountry'),
   };
   const ways = placedIn(atlas, guess);
-  const free = asked.events ? independenceWays(atlas, guess) : [];
+  const fights = rule.kinds.some((kind) => EVENT_KINDS.has(kind));
+  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : [])];
+  let read = null; // what it is, said another way, when that isn't an answer
   // Another way to read it word for word comes before a slip: "Pope John Paul 2"
   // is John Paul II, though it is a letter closer to John Paul I.
   for (const slips of right(m) ? [false] : [false, true]) {
     for (const other of [...(joined === String(guess) ? [] : [joined]), ...rewordings(guess, { ...asked, slips }), ...(slips ? [] : free)]) {
       const again = matchOnce(atlas, rule, other, slips);
       if (right(again)) return again;
+      if (!slips && again.status === 'wrong') read ||= again;
     }
     const placed = ways.length ? matchPlaced(atlas, rule, ways, slips) : null;
     if (right(placed) || (slips && placed && m.status === 'unknown')) return placed;
   }
-  return m;
+  return m.status === 'unknown' && read ? read : m;
+}
+
+/**
+ * A war between two countries, whichever comes first and however they are said:
+ * "Italian-Ethiopian War" is the Italo-Ethiopian War, "American Spanish War"
+ * the Spanish-American, "war between Iraq and Iran" the Iran-Iraq War.
+ */
+function warWays(atlas, guess) {
+  const text = normalize(guess).replace(/^(?:the )?(wars?) between (?:the )?(\w+) and (?:the )?(\w+)$/, '$2 $3 $1').replace(/ (?:and|vs?|versus|against) (?:the )?/, ' ');
+  const words = nationsIn(atlas, text);
+  const i = words.findIndex((w, j) => w.cc && words[j + 1]?.cc && w.cc !== words[j + 1].cc);
+  if (i < 0) return [];
+  const said = ({ word, cc }) => [...new Set([word, ...nationWords(cc), ...(atlas.countryBy2.has(cc) ? [normalize(atlas.countryBy2.get(cc).name)] : [])])];
+  const [a, b] = [said(words[i]), said(words[i + 1])];
+  const rest = words.slice(i + 2).map((w) => w.word);
+  // "Ethiopian-Italian" on its own is the war too.
+  if (!rest.length) rest.push('war');
+  const around = (x, y) => [...words.slice(0, i).map((w) => w.word), x, y, ...rest].join(' ');
+  return a.flatMap((x) => b.flatMap((y) => [around(x, y), around(y, x)])).filter((x) => x !== normalize(guess));
 }
 
 /** The ways a country's independence is called: "Independence of Algeria" is won in the Algerian War of Independence. */
