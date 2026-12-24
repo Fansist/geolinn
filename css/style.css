@@ -1690,7 +1690,7 @@ dialog::backdrop {
 }
 
 .hud-score {
-  text-align: right;
+  text-align: end;
 }
 
 .hud-mid {
@@ -2809,7 +2809,8 @@ dialog.dlg-all {
 }
 
 .all-cols {
-  padding: 10px 6px 6px 0;
+  padding: 10px 0 6px;
+  padding-inline-end: 6px;
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -2819,7 +2820,7 @@ dialog.dlg-all {
 
 .all-cols span:first-child,
 .all-cols span:nth-child(3) {
-  text-align: right;
+  text-align: end;
 }
 
 .all-cols span:last-child {
@@ -2858,20 +2859,21 @@ dialog.dlg-all {
 }
 
 .all-sec small {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-family: var(--font-ui);
   font-size: 0.8rem;
   color: var(--ink-soft);
 }
 
 .all-row {
-  padding: 8px 6px 8px 0;
+  padding: 8px 0;
+  padding-inline-end: 6px;
   border-bottom: 1px solid var(--line-soft);
   border-radius: 8px;
 }
 
 .all-row .rk {
-  text-align: right;
+  text-align: end;
   font-size: 0.78rem;
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
@@ -2893,7 +2895,7 @@ dialog.dlg-all {
 }
 
 .all-row .sh {
-  text-align: right;
+  text-align: end;
   font-size: 0.82rem;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
@@ -2932,7 +2934,7 @@ dialog.dlg-all {
 }
 
 .you-tag {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--ink);
@@ -4115,7 +4117,8 @@ dialog.dlg-all {
 .coach {
   position: relative;
   margin: 0 0 14px;
-  padding: 14px 16px 12px 18px;
+  padding: 14px 16px 12px;
+  padding-inline-start: 18px;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--sea-tint) 70%, var(--card));
   border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
@@ -4125,11 +4128,12 @@ dialog.dlg-all {
 .coach::before {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 12px;
   bottom: 12px;
   width: 4px;
-  border-radius: 0 4px 4px 0;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
   background: var(--sea);
 }
 
@@ -5039,7 +5043,7 @@ dialog.dlg-all {
 }
 
 .sw-avg {
-  text-align: right;
+  text-align: end;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -5185,9 +5189,11 @@ dialog.dlg-all {
   align-items: flex-start;
   margin: 8px 0 4px;
   padding: 8px 10px;
-  border-left: 3px solid var(--sea);
+  border-inline-start: 3px solid var(--sea);
   background: color-mix(in srgb, var(--sea) 7%, transparent);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0;
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
   font-size: 0.92rem;
   line-height: 1.45;
   color: var(--ink);
@@ -5677,6 +5683,10 @@ dialog.dlg-all {
 }
 
 /* Route bars run from the right in right-to-left text; their labels stay readable. */
+[dir='rtl'] .all-row.mine {
+  box-shadow: inset -3px 0 0 var(--c);
+}
+
 [dir='rtl'] .route,
 [dir='rtl'] .route-map {
   transform: scaleX(-1);

@@ -4430,7 +4430,7 @@ async function openAllAnswers(result) {
     : mine
     ? `<div class="all-you" data-tier="${mt.id}">
         <span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span>
-        <div><span class="lbl">You said</span> <b>${esc(shown(mine.e) || mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">Now rated ${tierIcon(nowTier.id, 'tinted')} ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
+        <div><span class="lbl">You said</span> <b>${esc(shown(mine.e) || mine.name)}</b><br><span class="tier-name">${esc(mt.name)} · ${mt.points} pts</span> <span class="pos">#${fmt(mineIdx + 1)} of ${fmt(rows.length)}</span>${nowTier ? `<span class="now">${tierIcon(nowTier.id, 'tinted')} Now rated ${esc(nowTier.name)} (${nowTier.points}) as more people play</span>` : ''}</div>
         <button type="button" class="btn btn-ghost btn-sm" data-all-jump>Show me</button>
       </div>`
     : `<div class="all-you" data-tier="lost"><span class="dot" aria-hidden="true">${tierIcon(mt.id, 'tinted')}</span><div>${result.how === 'time' ? 'Time ran out on this one.' : 'You gave up on this one.'} <span class="lbl">Here's where you could have gone.</span></div></div>`;
