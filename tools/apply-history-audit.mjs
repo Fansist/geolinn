@@ -10,6 +10,7 @@ import { HISTORY_AUDIT, EVENT_AUDIT, ADDED_SITES, SITE_FAME, KNOWN_OFFICES, BRIE
 import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST, SITE_COUNTRIES } from './world-heritage.mjs';
+import { SHIPWRECKS, LOST_IN } from './shipwrecks.mjs';
 import { span } from './wiki-helpers.mjs';
 import { key } from '../js/text.js';
 
@@ -194,6 +195,46 @@ export function applyEventAudit(events) {
     return r;
   });
   operationsThatWereNotBattles(events);
+  shipwrecks(events);
+}
+
+// Ships lost before 1950 (tools/shipwrecks.mjs): the ones the downloads had no date
+// for, and the right year for those dated by when they were built.
+function shipwrecks(events) {
+  const col = Object.fromEntries(events.cols.map((c, i) => [c, i]));
+  const named = new Map(events.rows.map((row) => [row[col.name], row]));
+  for (const ship of SHIPWRECKS) {
+    let row = named.get(ship.name) || (ship.was && named.get(ship.was));
+    if (!row) {
+      row = [ship.name, '', 'event', '', null, null, '', '', ship.fame, ship.desc];
+      row.q = ship.item || undefined;
+      events.rows.push(row);
+    }
+    const [own, places = ''] = row[col.aliases].split('||');
+    const has = new Set([key(ship.name)]);
+    const fresh = (list) => list.filter((n) => n && !has.has(key(n)) && has.add(key(n)));
+    // A battle is named by the ship alone ("Bismarck"), like "Waterloo".
+    const battle = row[col.kind] !== 'event';
+    const first = fresh([...own.split('|'), ...(ship.was ? [ship.was] : []), ...ship.names.split('|'), ...(battle ? ship.shorts.split('|') : [])]);
+    const second = fresh([...places.split('|'), ...(battle ? [] : ship.shorts.split('|'))]);
+    row[col.name] = ship.name;
+    row[col.aliases] = first.join('|') + (second.length ? `||${second.join('|')}` : '');
+    row[col.tags] = [...new Set([...row[col.tags].split(' '), ...ship.tags.split(' ')])]
+      .filter((t, i, all) => t && !(t === 'shipwreck' && all.includes('shipwreck-'))).sort().join(' ');
+    if (row[col.kind] === 'event') {
+      row[col.start] = ship.year;
+      row[col.end] = null;
+      row[col.desc] = ship.desc;
+    }
+    row[col.fame] = Math.max(row[col.fame], ship.fame);
+  }
+  for (const [name, year] of Object.entries(LOST_IN)) {
+    const row = named.get(name);
+    if (!row) throw new Error(`no event called ${name}`);
+    row[col.desc] = row[col.desc].replace(/\(\d{4}\)$/, `(${year})`);
+    row[col.start] = year;
+    row[col.end] = null;
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
