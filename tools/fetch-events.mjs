@@ -81,8 +81,9 @@ SELECT DISTINCT ?s ?sl WHERE {
 lists.famous = fetchTo('events-list-famous', `
 SELECT DISTINCT ?s ?sl WHERE { VALUES ?s { ${Object.keys(FAMOUS_EVENTS).map((q) => `wd:${q}`).join(' ')} } ?s wikibase:sitelinks ?sl }`);
 // Famous events the class lists miss or misfile (the 1905 Battle of Tsushima,
-// Chernobyl), by English Wikipedia title.
-const extraTitles = Object.keys(EXTRA_EVENTS);
+// Chernobyl), by English Wikipedia title, or by item where there is no article.
+const extraItems = Object.keys(EXTRA_EVENTS).filter((t) => /^Q\d+$/.test(t));
+const extraTitles = Object.keys(EXTRA_EVENTS).filter((t) => !/^Q\d+$/.test(t));
 lists.extra = fetchTo(`events-list-extra-${extraTitles.length}`, `
 SELECT ?s ?sl ?title WHERE {
   VALUES ?title { ${extraTitles.map((t) => `"${t.replace(/"/g, '\\"')}"@en`).join(' ')} }
@@ -91,6 +92,8 @@ SELECT ?s ?sl ?title WHERE {
 }`);
 fetchTo('events-excluded-classes', `
 SELECT DISTINCT ?t WHERE { VALUES ?c { ${EXCLUDED_CLASSES.map((q) => `wd:${q}`).join(' ')} } ?t wdt:P279* ?c }`);
+
+lists.items = extraItems.map((q) => ({ s: q }));
 
 const ids = [...new Set(Object.values(lists).flatMap((rows) => rows.map((r) => r.s)))].sort();
 console.log(`${ids.length} events to describe`);

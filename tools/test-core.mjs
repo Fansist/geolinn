@@ -2186,6 +2186,32 @@ if (hasHistory && hasEvents) {
   console.log(`place maps: ${read('outlines.json').codes.length} countries and ${outlines.length} past states`);
 }
 
+// An entry given twice in a hand-made table: the later one would win, silently.
+{
+  const twice = [];
+  for (const f of fs.readdirSync(path.join(root, 'tools')).filter((x) => x.endsWith('.mjs'))) {
+    let table = null;
+    let seen = null;
+    for (const l of fs.readFileSync(path.join(root, 'tools', f), 'utf8').split('\n')) {
+      const open = /^(?:export )?const (\w+) = \{\s*(?:\/\/.*)?$/.exec(l);
+      if (open) [table, seen] = [open[1], new Set()];
+      else if (/^\}/.test(l)) table = null;
+      const m = table && /^ {2}(?:'((?:[^'\\]|\\.)+)'|"((?:[^"\\]|\\.)+)"|([\w$]+)): /.exec(l);
+      if (!m) continue;
+      const k = (m[1] ?? m[2] ?? m[3]).replace(/\\(.)/g, '$1');
+      if (seen.has(k)) twice.push(`${f} ${table}: ${k}`);
+      seen.add(k);
+    }
+  }
+  assert.deepEqual(twice, [], 'entries given twice');
+  const { MORE_EVENTS, MORE_EVENT_LINES } = await import('./famous-events.mjs');
+  assert.equal(Object.keys(MORE_EVENTS).length, MORE_EVENT_LINES, 'famous events given twice');
+  const { rows } = read('events.json');
+  const names = new Set(rows.map((r) => r[0]));
+  assert.deepEqual(Object.values(MORE_EVENTS).map((e) => e.name).filter((n) => !names.has(n)), [], 'famous events not in the data');
+  console.log(`hand-made tables: nothing twice, ${MORE_EVENT_LINES} famous events in the data`);
+}
+
 // Timing of a heavy prompt.
 const t1 = Date.now();
 const big = compileRule(byId.get('ci-any').rule);

@@ -523,8 +523,13 @@ export function compileRule(rule) {
   }
   if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
   if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
-  // An event's year is when it began (or, failing that, ended).
-  if (w.yearFrom != null) tests.push((e) => (e.start ?? e.end) != null && (e.start ?? e.end) >= w.yearFrom);
+  // An event's year is when it began (or, failing that, ended). An "event of the
+  // 1800s" may have begun earlier, if at least half of it happened then: the
+  // Industrial Revolution (1760-1840). Not a treaty, whose end is when it lapsed.
+  const mostlyIn = kinds.has('event') && !w.tag && w.yearFrom != null;
+  const lasted = (e) => e.end != null && e.end >= w.yearFrom && !e.tags?.includes('treaty')
+    && Math.min(e.end, w.yearTo ?? e.end) - w.yearFrom + 1 >= (e.end - e.start + 1) / 2;
+  if (w.yearFrom != null) tests.push((e) => (e.start ?? e.end) != null && ((e.start ?? e.end) >= w.yearFrom || (mostlyIn && lasted(e))));
   if (w.yearTo != null) tests.push((e) => (e.start ?? e.end) != null && (e.start ?? e.end) <= w.yearTo);
   if (w.start) spell.push((n) => letters(n).startsWith(w.start));
   if (w.firstWord) {

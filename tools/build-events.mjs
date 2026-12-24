@@ -45,6 +45,7 @@ for (const g of [...EVENT_GROUPS.map(([group]) => group), 'partof', 'famous']) {
 const excludedClasses = new Set(readRaw('events-excluded-classes.json').map((r) => qid(r.t)));
 // Added or corrected by hand (tools/history-extras.mjs), by Wikidata item.
 const extras = new Map(readRaw('events-list-extra-').map((r) => [r.s, { title: r.title, ...EXTRA_EVENTS[r.title] }]));
+for (const [q, e] of Object.entries(EXTRA_EVENTS)) if (/^Q\d+$/.test(q)) extras.set(q, { title: e.name, ...e });
 
 // Direct types that add a tag.
 const TYPE_TAGS = {
@@ -367,10 +368,11 @@ for (const r of readRaw('events-details-')) {
   if (kind === 'event' && where.length > 12) where = [];
   // Countries given by hand: Napoleon's invasion of Russia was fought in Russia.
   if (extra?.ccs) where = uniq([...where, ...extra.ccs.split(' ')]);
+  if (extra?.only) where = extra.only === '-' ? [] : extra.only.split(' ');
   const p = pointOf(r.coord) || pointOf(r.loccoord);
   // No country on record, but a place on the map (Actium, Majuba Hill): the
   // country there today, or the nearest coast within reach for a sea battle.
-  if (!where.length && p && kind !== 'war') {
+  if (!where.length && p && kind !== 'war' && extra?.only !== '-') {
     where = countryCodes(countryAt(p.lon, p.lat));
   }
   let conts = uniq(where.flatMap((cc) => (p && kind !== 'war' ? cityContinents(countryConts, cc, p.lat, p.lon) : countryConts.get(cc) || [])));
@@ -380,9 +382,9 @@ for (const r of readRaw('events-details-')) {
   const aliases = uniq([...(extra?.aliases || []), ...(extra && extra.title !== name ? [extra.title, tidy(r.label)] : []), ...eventAliases(name, kind, tags), ...String(r.alts || '').split('|').map(tidy)])
     .filter((a) => okAlias(a, name) && a.length >= 4 && /[\p{Lu}0-9]/u.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
   const when = span(start, end && end !== start ? end : null).replace(/–$/, '');
-  let desc = r.desc ? shortDesc(r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
+  let desc = extra?.desc || r.desc ? shortDesc(extra?.desc || r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
   if (when && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${when})`;
-  const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), fameOf(r.sl), desc];
+  const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), extra?.fame ?? fameOf(r.sl), desc];
   row.q = r.s;
   // A raid on the coast doesn't make a country one the war was fought in.
   row.minor = !['battle', 'invasion', 'campaign', 'operation'].some((g) => groups.has(g));
