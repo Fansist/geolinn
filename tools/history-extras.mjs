@@ -159,6 +159,9 @@ export const EXTRA_STATES = {
   'Socialist Republic of the Union of Burma': '',
   'British Empire': 'empire',
   'Danish overseas colonies': 'empire',
+  'Delian League': 'empire',
+  'Wari Empire': 'empire',
+  'Luba Empire': 'empire',
   'Belgian colonial empire': 'empire',
   Dahomey: '',
   'Al-Andalus': '',
@@ -177,7 +180,7 @@ export const EXTRA_STATES = {
 // What people call a past state, when Wikidata has only its proper name. Two
 // states may share one (Persia): the question decides which it means.
 export const STATE_ALIASES = {
-  'Ottoman Empire': 'Ottomans|Ottoman Turkey|Ottoman Turks',
+  'Ottoman Empire': 'Ottomans|Ottoman Turkey|Ottoman Turks|Turkish Empire',
   'Roman Empire': 'Rome|Romans|Imperial Rome',
   'Roman Republic': 'Rome|Romans|Republican Rome',
   'Western Roman Empire': 'Western Rome|Rome',
@@ -193,7 +196,11 @@ export const STATE_ALIASES = {
   'Confederate States of America': 'Confederates|Confederate|Confederate America',
   Prussia: 'Prussians|Prussian Empire',
   'Kingdom of Prussia': 'Prussian Empire|Prussians',
-  Macedonia: "Macedonians|Alexander the Great's Empire|Alexander's Empire|Alexandrian Empire",
+  Macedonia: "Macedonians|Alexander the Great's Empire|Alexander's Empire|Alexandrian Empire|Empire of Alexander the Great|Empire of Alexander",
+  'Maya civilization': 'Mayan Empire', 'Arab Caliphate': 'Islamic Empire|Muslim Empire|Islamic Caliphate',
+  'Qajar Iran': 'Qajar|Qajars', 'Afsharid Iran': 'Afsharid|Afsharids|Afsharid dynasty', 'Zand Iran': 'Zand|Zands|Zand dynasty',
+  'First Toungoo Empire': 'Toungoo Empire|Taungoo Empire|Toungoo', 'Delian League': 'Athenian Empire', 'Wari Empire': 'Wari|Huari|Huari Empire', 'Tiwanaku polity': 'Tiwanaku', 'Kingdom of Lunda': 'Lunda Empire', 'Adal Sultanate': 'Adal Empire',
+  'Third Dynasty of Ur': 'Sumerian Empire', 'Pushyabhuti dynasty': 'Harsha|Harsha Empire|Empire of Harsha|Vardhana Empire', 'First Empire of Haiti': 'Empire of Haiti|Haitian Empire',
   'Ancient Carthage': 'Carthaginians|Carthaginian|Punic Empire',
   'Polish–Lithuanian Commonwealth': 'Polish Lithuanian|Poland and Lithuania|Polish-Lithuanian Union',
   'Khmer Empire': 'Khmers|Angkor|Angkor Empire',
@@ -316,15 +323,28 @@ export const FORMER_NAMES = {
 };
 // Empires Wikidata files as kingdoms or dynasties.
 export const EMPIRES = [
-  'Austria–Hungary', 'Qing dynasty', 'Ming dynasty', 'Yuan dynasty', 'Tang dynasty', 'Han dynasty', 'Song dynasty',
-  'Zulu Kingdom', 'Kingdom of Aksum', 'Kingdom of Kush', 'Ancient Carthage', 'Maurya Empire', 'Ethiopian Empire',
+  'Austria–Hungary', 'Habsburg monarchy', 'Macedonia', 'Republic of Venice', 'Great Moravia', 'Old Great Bulgaria', 'Francia',
+  'Qin dynasty', 'Han dynasty', 'Western Han', 'Eastern Han', 'Xin dynasty', 'Jin dynasty', 'Sui dynasty', 'Tang dynasty', 'Zhou dynasty (690–705)',
+  'Liao dynasty', 'Western Xia', 'Song dynasty', 'Yuan dynasty', 'Northern Yuan dynasty', 'Ming dynasty', 'Qing dynasty', 'Manchukuo',
+  'Xiongnu', 'Hephthalites', 'Hatti', 'Babylonia', 'Third Dynasty of Ur', 'Median Kingdom', 'Safavid Iran', 'Afsharid Iran', 'Qajar Iran',
+  'Buyid dynasty', 'Saffarid State', 'Ayyubid dynasty', 'Kingdom of Georgia',
+  'Rashtrakuta dynasty', 'Karkota dynasty', 'Delhi Sultanate', 'British Raj',
+  'Srivijaya', 'Majapahit', 'Pagan kingdom', 'Konbaung dynasty', 'Nguyen dynasty', 'Bruneian Sultanate',
+  'New Kingdom of Egypt', 'Ptolemaic Kingdom', 'Kingdom of Kush', 'Kingdom of Aksum', 'Ancient Carthage', 'Almoravid dynasty',
+  'Zulu Kingdom', 'Kingdom of Mutapa', 'Samorian state', 'Ajuuraan state',
+  'Aztec Triple Alliance', 'Tarascan State', 'Tiwanaku polity', 'Chimor', 'Maya civilization',
+  'Golden Horde', 'Ilkhanate', 'Chagatai Khanate', 'Elam', 'Pahlavi dynasty', 'Nazi Germany',
+  'Satavahana dynasty', 'Pallava dynasty', 'Pushyabhuti dynasty', 'Ayutthaya Kingdom',
+  'Mamluk Sultanate of Egypt', 'Adal Sultanate', 'Kaabu', 'Kingdom of Lunda', 'Kingdom of Baluba', 'Delian League',
 ];
 // Continents an empire spanned, where Wikidata lists fewer.
 export const STATE_CONTINENTS = {
   'Kingdom of Tahiti': 'OC', 'Ottoman Empire': 'EU AS AF', 'Roman Empire': 'EU AS AF', 'Byzantine Empire': 'EU AS AF', 'Mongol Empire': 'AS EU',
   'Achaemenid Empire': 'AS AF EU', 'Persian Empire': 'AS AF EU', 'Umayyad Caliphate': 'AS AF EU', 'Abbasid Caliphate': 'AS AF',
   'Macedonian Empire': 'EU AS AF', 'Seleucid Empire': 'AS', 'Rashidun Caliphate': 'AS AF', 'Fatimid Caliphate': 'AF AS',
-  'Golden Horde': 'EU AS', 'Russian Empire': 'EU AS NA', 'Soviet Union': 'EU AS', 'Timurid Empire': 'AS',
+  'Golden Horde': 'EU AS', 'Russian Empire': 'EU AS NA', 'Soviet Union': 'EU AS', 'Timurid Empire': 'AS', 'Zhou dynasty (690–705)': 'AS',
+  Macedonia: 'EU AS AF', 'Almohad Caliphate': 'AF EU', 'Almoravid dynasty': 'AF EU', 'Pushyabhuti dynasty': 'AS',
+  'Delian League': 'EU AS', 'Zubayrid Caliphate': 'AS',
 };
 
 // Battles, wars and events: title -> what to set. kind: battle | war | event;
@@ -493,6 +513,9 @@ export const HISTORY_AUDIT = {
     'Georg Nikolaus von Nissen': { dropTags: 'composer' },
   },
   states: {
+    'Kingdom of Baluba': { name: 'Luba Empire', aliases: ['Kingdom of Luba', 'Luba', 'Luba Kingdom'], desc: 'Central African empire in the Congo basin (to 1889)' },
+    'Wari Empire': { desc: 'Andean empire in Peru, before the Inca (600–1100)' },
+    'Delian League': { desc: 'league of Greek cities under Athens, the Athenian Empire' },
     // Known as "the Aztecs", whose article is far better known than the empire's.
     'Aztec Empire': { fame: 84 },
     // December 2026 test report: modern countries that were wrong (the Ottoman

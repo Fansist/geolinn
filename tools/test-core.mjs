@@ -766,6 +766,27 @@ if (hasHistory) {
   check('h-ancient-TR', 'Phrygia', 'wrong');
 }
 
+// December 25 reports: empires that weren't filed as empires, and countries'
+// names for their empires.
+if (hasHistory) {
+  console.log('empires by the names players use');
+  const check = (id, guess, status, name) => {
+    const m = matchGuess(atlas, compileRule(prompts.find((p) => p.id === id).rule), guess);
+    if (m.status !== status || (name && m.e?.name !== name)) { failures++; console.log(`FAIL ${id} "${guess}": ${m.status} ${m.e?.name || ''}, wanted ${status} ${name || ''}`); }
+  };
+  for (const [id, guess, name] of [
+    ['h-empire-AS', 'Qin', 'Qin dynasty'], ['h-empire-AS', 'Maurya', 'Maurya empire'], ['h-empire-AS', 'Hittites', 'Hatti'], ['h-empire-AS', 'Safavid', 'Safavid Iran'],
+    ['h-empire-AS', 'Golden Horde', 'Golden Horde'], ['h-empire-EU', 'Golden Horde', 'Golden Horde'], ['h-empire-AS', 'Empire of Alexander the Great', 'Macedonia'],
+    ['h-empire-AF', 'Mamluk Sultanate', 'Mamluk Sultanate of Egypt'], ['h-empire-AF', 'Luba', 'Luba Empire'], ['h-empire-any', 'Athenian Empire', 'Delian League'],
+    ['h-empire-any', 'Wari', 'Wari Empire'], ['h-empire-any', 'Mayan Empire', 'Maya civilization'], ['h-empire-any', 'Third Reich', 'Nazi Germany'],
+    // A country, or its people, for its empire.
+    ['h-empire-any', 'Britain', 'British Empire'], ['h-empire-any', 'French', 'First French Empire'], ['h-empire-any', 'Japan', 'Empire of Japan'], ['h-empire-any', 'Haiti', 'First Empire of Haiti'],
+    ['h-empire-AF', 'Mali', 'Mali Empire'], ['h-empire-AF', 'Egypt', 'New Kingdom of Egypt'], ['h-empire-AF', 'Benin', 'Benin Empire'],
+  ]) check(id, guess, 'correct', name);
+  // Never an empire, or not one of that continent. And a country is only its empire where an empire is asked for.
+  for (const [id, guess] of [['h-empire-any', 'Israel'], ['h-empire-any', 'Kalmar Union'], ['h-empire-AF', 'British Empire'], ['h-empire-EU', 'Japan'], ['h-lost-any', 'Germany'], ['h-lost-any', 'Haiti']]) check(id, guess, 'wrong');
+}
+
 // UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
 if (hasHistory) {
   for (const name of FAMOUS_SITES) check('h-whs-any', name, 'correct');

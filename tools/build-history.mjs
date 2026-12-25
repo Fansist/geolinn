@@ -207,6 +207,7 @@ function stateAliases(name) {
   return out;
 }
 const empireClasses = new Set(readRaw('empire-classes').map((r) => r.t));
+const isEmpire = (name, types) => types.some((t) => empireClasses.has(t)) || /\b(?:empire|caliphate|khaganate)\b/i.test(name) || EMPIRES.includes(name);
 // Names of countries that exist today: "Russia" must not count as a lost country.
 const todayKeys = new Set(countries.flatMap((c) => [c.name, ...(c.aliases || [])]).map(key));
 const CITYLIKE = /\b(city|commune|town|capital|municipality|region|province|district|period|village|county)\b/i;
@@ -262,7 +263,7 @@ for (const r of readRaw('states-details-')) {
   let desc = r.desc ? shortDesc(r.desc) : 'former country';
   if (years && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${years})`;
   const tags = [];
-  if (String(r.types || '').split(' ').some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
+  if (isEmpire(name, String(r.types || '').split(' '))) tags.push('empire');
   const aliases = uniq([...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)]
     .filter((a) => okAlias(a, name) && !todayKeys.has(key(a))).slice(0, 12)
     .concat((FORMER_NAMES[name] || []).filter((a) => key(a) !== key(name))));
@@ -336,7 +337,7 @@ for (const r of readRaw('clio-details-')) {
   let desc = extra?.desc || (r.desc ? shortDesc(r.desc) : 'former state');
   if (years && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${years})`;
   const tags = [];
-  if (types.some((t) => empireClasses.has(t)) || /\b(Empire|Caliphate|Khaganate)\b/.test(name) || EMPIRES.includes(name)) tags.push('empire');
+  if (isEmpire(name, types)) tags.push('empire');
   // "Minoan civilization" is also typed "Minoans" and "Minoan".
   const stems = names.flatMap((n) => {
     const m = /^(\p{L}+) (?:civili[sz]ation|culture)$/iu.exec(n);

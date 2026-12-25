@@ -581,6 +581,8 @@ export function compileRule(rule) {
     // Whether a typed guess can be judged on spelling before knowing what it names.
     guessOk: (guess) => !spell.length || !isLatinName(guess) || spellOk(guess),
     bySpelling: spell.length > 0,
+    // "Name an empire", where a country's name stands for its empire.
+    empires: w.tag === 'empire',
   };
 }
 
@@ -996,7 +998,7 @@ export function matchGuess(atlas, rule, guess) {
   };
   const ways = placedIn(atlas, guess);
   const fights = rule.kinds.some((kind) => EVENT_KINDS.has(kind));
-  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : [])];
+  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : []), ...(rule.empires ? empireWays(atlas, guess) : [])];
   let read = null; // what it is, said another way, when that isn't an answer
   // Another way to read it word for word comes before a slip: "Pope John Paul 2"
   // is John Paul II, though it is a letter closer to John Paul I.
@@ -1029,6 +1031,16 @@ function warWays(atlas, guess) {
   if (!rest.length) rest.push('war');
   const around = (x, y) => [...words.slice(0, i).map((w) => w.word), x, y, ...rest].join(' ');
   return a.flatMap((x) => b.flatMap((y) => [around(x, y), around(y, x)])).filter((x) => x !== normalize(guess));
+}
+
+/** A country or its people, asked for an empire: "Mali" is the Mali Empire, "Britain" the British and "Egypt" the Egyptian one. */
+function empireWays(atlas, guess) {
+  const s = normalize(guess).replace(/^the /, '');
+  const country = atlas.index.get(key(s))?.find((h) => h.e.kind === 'country')?.e;
+  const code = nationOf(s) || [...atlas.countryBy2].find(([, e]) => e === country)?.[0];
+  if (!code) return [];
+  const name = atlas.countryBy2.get(code)?.name;
+  return [...nationWords(code).map((w) => `${w} empire`), ...(name ? [`${name} empire`, `empire of ${name}`] : [])];
 }
 
 /** The ways a country's independence is called: "Independence of Algeria" is won in the Algerian War of Independence. */
@@ -1223,7 +1235,9 @@ function matchOnce(atlas, rule, guess, slips = true) {
       // slip on an answer's own name overrides it: one letter off, same first
       // letter ("Columbia" for Colombia, not "Bali" for Mali), and better
       // known when it's the same kind of thing.
-      const near = allow >= 1 && nearest(ans, k, sk, 1, { mainOnly: true, fit });
+      // A country's name spelled right is no slip: Haiti isn't Hatti, the land of the Hittites.
+      const country = hits.some((h) => h.e.kind === 'country' && h.label === h.e.name);
+      const near = allow >= 1 && !country && nearest(ans, k, sk, 1, { mainOnly: true, fit });
       if (near) {
         const rival = Math.max(-1, ...hits.filter((h) => rule.kinds.includes(h.e.kind)).map((h) => h.e.fame));
         // A well-known one of the same kind was meant as typed: World War I isn't a slip on World War II.
