@@ -659,7 +659,8 @@ function describeWrong(atlas, rule, guess, k, hits) {
     let found = null;
     for (const kind of rule.kinds) {
       for (const e of atlas.byKind.get(kind) || []) {
-        if (found && found.e.fame >= e.fame) continue;
+        // Never one that would have been right: "Tunis" is the city, not a slip on Tunisia.
+        if ((found && found.e.fame >= e.fame) || rule.test(e)) continue;
         const label = [e.name, ...e.aliases, ...(e.localNames || [])].find((n) => {
           const nk = key(n);
           return nk.length >= 5 && ((nk[0] === k[0] && editDistance(k, nk, 1) <= 1) || skeleton(nk) === sk);
