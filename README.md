@@ -166,6 +166,7 @@ tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
 tools/build-events.mjs       builds data/events.json from them
 tools/event-lists.mjs        which kinds of event to download, the wars battles are grouped under, places with several names (Beijing, Peking), and what is left out
+tools/people-roles.mjs       whether someone counts as a painter, explorer…, and their nationality
 tools/wiki-helpers.mjs       shared clean-up of Wikidata names, dates and places
 tools/build-world.mjs        builds data/world.json (simplified country outlines for the maps)
 tools/build-outlines.mjs     builds data/shapes.json (detailed outlines for the Outline daily and picture questions)
@@ -301,6 +302,8 @@ The translation test report of December 2026 led to more fixes, applied to the s
 World Heritage Sites were checked one by one against UNESCO's list as of July 2026 (`tools/world-heritage.mjs`, applied by `tools/apply-history-audit.mjs`). A site counts by its listing's name, the town it is in when the listing is that town's old centre, and the well-known parts of a joint listing. Words that only say what a place is ("Historic Centre of", "Castle") don't decide a match, and a typing slip has to be in the rest of the name. Sites UNESCO took off its list are recognised but don't count.
 
 An event question about a period ("a historical event of the 1800s") takes what began in it, or had at least half of its length in it: the Industrial Revolution (1760–1840) is of the 1700s and the 1800s. War questions ask when the war began. Events whose category on Wikidata is one of a kind (the Revolutions of 1848, the Berlin Conference, a constitution, a church council) are listed by hand in `tools/famous-events.mjs`, with their everyday names.
+
+Wikidata calls far too many people composers, painters or philosophers, so a role counts only when it is borne out by the person's one-line description, in English or in at least two (and half) of six other languages (`tools/people-roles.mjs`; those only the others mention are listed as minor). Famous exceptions are in `EXTRA_PEOPLE` and `KNOWN_EXPLORERS` in `tools/history-extras.mjs`. Nationality questions read the description too, with `NATIONALITY` in `tools/history-lists.mjs` for the well known whose line leaves it out.
 
 Battles include sieges, sacks, raids, landings and offensives, which Wikidata files apart from battles (`EVENT_GROUPS` in `tools/event-lists.mjs`; those only found there need a date, so that hostage sieges and police raids stay out). Players needn't know what a fight is officially called: "Battle of Rome" counts as the Sack of Rome and "Vienna Siege" as the Battle of Vienna, as long as the place, and any year or number given, fit an answer to the question (`battlePlace` in `js/text.js`). Where Wikidata doesn't say which war a battle belonged to, `EVENT_WARS` in `tools/history-extras.mjs` does.
 

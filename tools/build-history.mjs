@@ -10,11 +10,12 @@ import fs from 'node:fs';
 import { applyHistoryAudit } from './apply-history-audit.mjs';
 import { FOLD, foldHistory } from './fold-countries.mjs';
 import path from 'node:path';
-import { key } from '../js/text.js';
+import { editDistance, key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen, centuryOf } from './wiki-helpers.mjs';
-import { COUNTRY_TAGS, NICKNAMES, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
-import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES } from './history-extras.mjs';
+import { COUNTRY_TAGS, NICKNAMES, SHORT_NAMES, NATIONALITY, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
+import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES, KNOWN_EXPLORERS } from './history-extras.mjs';
+import { descSays, linesSay, withNationality, asNational } from './people-roles.mjs';
 import { rowsOf } from '../js/columns.js';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -90,23 +91,18 @@ function personAliases(name, roles) {
 
 // ------------------------------------------------------------------ people
 // Occupations and prizes come from Wikidata's long occupation lists, where Goethe
-// is a painter and Leonardo a composer. Keep those roles only when the person's
-// own one-line description says so.
-const OCCUPATION_TEXT = {
-  explorer: /explor|navigat|voyag|conquistador|astronaut|cosmonaut|mountaineer|travell?er|circumnavig|seafar|sailor|admiral|polar|aviat|missionary|sea captain|privateer|pirate|cartograph/i,
-  composer: /compos|music|songwriter|organist|pianist|violinist|cellist|conductor|kapellmeister|lutenist|harpsichord|cantor|opera/i,
-  painter: /paint|artist|illustrat|draughts|drafts|printmaker|engraver|miniaturist|watercolo|portrait|muralist|fresco/i,
-  philosopher: /philosoph|theolog|thinker|sage|logician|ethicist|metaphysic|scholastic|confucian|stoic/i,
-  inventor: /invent|engineer|polymath|mechanic|industrialist|scientist|physicist|chemist|designer|innovator|entrepreneur|pioneer|aviat|manufacturer|mathematician|clockmaker|gunsmith|astronomer/i,
-};
+// is a painter and Leonardo a composer. A role stays when the person's own
+// one-line description says so; when only their descriptions in other languages
+// do (tools/people-roles.mjs), they are better known for something else.
 // Known for it, though their one-line description doesn't say so.
-const ROLE_ANYWAY = { 'Leonardo da Vinci': ['painter', 'inventor'] };
-// Famous for something else, so rarely given for this role.
+const ROLE_ANYWAY = { 'Leonardo da Vinci': ['painter', 'inventor'], 'René Magritte': ['painter'], 'John Harrison': ['inventor'], 'Elisha Otis': ['inventor'] };
+for (const name of KNOWN_EXPLORERS) (ROLE_ANYWAY[name] ??= []).push('explorer');
 // Known for an office their one-line description leaves out.
 const OFFICE_KNOWN = {
   'Adolf Hitler': ['dechancellor'], 'Gustav Stresemann': ['dechancellor'], 'Theobald von Bethmann Hollweg': ['dechancellor'],
   'Hermann Müller': ['dechancellor'],
 };
+// Famous for something else, so rarely given for this role.
 const ROLE_MINOR = {
   'Johann Wolfgang von Goethe': ['painter'], 'Jean-Jacques Rousseau': ['composer'], 'Yuri Gagarin': ['explorer'],
   'Albert Einstein': ['inventor'], 'Winston Churchill': ['nobellit', 'painter'],
@@ -123,11 +119,13 @@ const OFFICE_TEXT = {
   japanemp: /emperor/i, mughal: /mughal|emperor/i, ottoman: /sultan|ottoman/i, russia: /tsar|czar|emperor|empress|russia/i,
   inca: /inca|sapa/i, caliph: /caliph/i,
 };
-const MODERN = 1900;
-const MODERN_MIN_LINKS = 20;
-const MODERN_TEXT = { composer: /\bcompos/i, painter: /\bpainter|\bartist\b/i, philosopher: /philosoph/i, inventor: /\binvent/i };
+const otherLines = new Map(); // person -> language -> line
+for (const r of readRaw('people-lines-')) {
+  if (!otherLines.has(r.p)) otherLines.set(r.p, {});
+  otherLines.get(r.p)[r.lang] = r.line;
+}
 const roles = new Map();
-for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details|extra)/.test(f))) {
+for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details|extra|lines)/.test(f))) {
   const group = f.replace(/^people-|\.json$/g, '');
   for (const r of JSON.parse(fs.readFileSync(path.join(rawDir, f), 'utf8'))) {
     const role = r.role || group;
@@ -139,25 +137,47 @@ for (const f of fs.readdirSync(rawDir).filter((f) => /^people-(?!details|extra)/
 // whatever their one-line description says.
 const curated = new Map();
 for (const r of readRaw('people-extra-')) {
-  for (const role of EXTRA_PEOPLE[r.title].split(' ')) {
+  for (const role of EXTRA_PEOPLE[r.title]?.split(' ') || []) {
     if (!roles.has(r.s)) roles.set(r.s, new Set());
     roles.get(r.s).add(role);
     if (!curated.has(r.s)) curated.set(r.s, new Set());
     curated.get(r.s).add(role);
   }
 }
-// Offices Wikidata doesn't record: Stresemann was chancellor in 1923.
-const MANUAL_ROLES = { Q103955: ['dechancellor'] };
+// Offices Wikidata doesn't record: Stresemann was chancellor in 1923, and the
+// lists of Byzantine emperors begin with Constantine the Great.
+const MANUAL_ROLES = { Q103955: ['dechancellor'], Q8413: ['byzantine'] };
 for (const [p, list] of Object.entries(MANUAL_ROLES)) {
   if (!roles.has(p)) roles.set(p, new Set());
   for (const role of list) roles.get(p).add(role);
 }
-const people = [];
-const seenPeople = new Set();
+// Someone downloaded twice has the names of both: the first downloads left out
+// those Wikidata files under every language ("Lao Tzu").
+const details = new Map();
 for (const r of readRaw('people-details-')) {
-  if (seenPeople.has(r.p) || !roles.has(r.p)) continue;
-  seenPeople.add(r.p);
-  const name = tidy(r.label);
+  const was = details.get(r.p);
+  if (!was) details.set(r.p, { ...r });
+  else if (r.alts) was.alts = was.alts ? `${was.alts}|${r.alts}` : r.alts;
+}
+// How many names to keep, by fame, and which come first: plain ones, and ones
+// that aren't just another spelling of a name already kept, which the game
+// reads as a slip anyway.
+const namesKept = (fame) => (fame >= 80 ? 30 : fame >= 70 ? 20 : fame >= 60 ? 12 : 5);
+const awkward = (a) => (/[^A-Za-z .'’-]/.test(a) ? 2 : 0) + (/^[^A-Z]/.test(a) ? 2 : 0) + (INITIALS.test(a) ? 2 : 0) + (a.split(' ').length > 4 || a.length > 30 ? 1 : 0);
+function pickNames(name, aliases, most) {
+  const kept = [key(name)];
+  const rank = aliases.map((a, i) => {
+    const k = key(a);
+    const twin = kept.some((x) => x[0] === k[0] && editDistance(x, k, 1) <= 1);
+    kept.push(k);
+    return [awkward(a) + (twin ? 3 : 0), i, a];
+  });
+  return rank.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, most).map((x) => x[2]);
+}
+const people = [];
+for (const r of details.values()) {
+  if (!roles.has(r.p)) continue;
+  const name = SHORT_NAMES[r.p] || tidy(r.label);
   if (!isLatin(name) || name.length > 48 || /^Q\d+$/.test(name)) continue;
   const wikiDesc = tidy(r.desc);
   let born = yearOf(r.born, r.p);
@@ -165,32 +185,37 @@ for (const r of readRaw('people-details-')) {
   // "Born in the 3rd century" says nothing about a pope who died in 257.
   if (born != null && died != null && (born > died || (born % 1 && died - born < 30 && died !== born))) born = null;
   const handPicked = curated.get(r.p) || new Set();
+  const person = { desc: wikiDesc, born, links: +r.sl };
+  const known = (t) => handPicked.has(t) || ROLE_ANYWAY[name]?.includes(t) || descSays(t, person);
   const tags = [...roles.get(r.p)].sort()
-    .filter((t) => handPicked.has(t) || !OCCUPATION_TEXT[t] || !wikiDesc || OCCUPATION_TEXT[t].test(wikiDesc) || ROLE_ANYWAY[name]?.includes(t))
-    // Born since 1900: only when their own description names the occupation
-    // and they are well known (Dalí the painter, not a singer who also paints).
-    .filter((t) => handPicked.has(t) || !MODERN_TEXT[t] || born == null || born < MODERN
-      || (+r.sl >= MODERN_MIN_LINKS && MODERN_TEXT[t].test(wikiDesc)))
+    .filter((t) => known(t) || linesSay(t, Object.values(otherLines.get(r.p) || {}), person))
     // A trailing "-" marks a minor role: the person held it but isn't known for it.
-    .map((t) => (!handPicked.has(t) && ((OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t)) || ROLE_MINOR[name]?.includes(t)) ? `${t}-` : t));
+    .map((t) => (!handPicked.has(t) && (!known(t) || ROLE_MINOR[name]?.includes(t)
+      || (OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t))) ? `${t}-` : t));
   if (!tags.length) continue;
   const [bornIn, diedIn] = [centuryOf(r.born, r.p), centuryOf(r.died, r.p)];
   const years = bornIn && bornIn === diedIn ? bornIn : born != null && born === died && born % 1 === 0 ? `c. ${span(born, died)}` : span(born, died);
-  let desc = r.desc ? shortDesc(r.desc) : ROLE_TEXT[tags[0].replace(/-$/, '')] || 'historical figure';
+  const told = NATIONALITY[name] ? asNational(NATIONALITY[name], r.desc || '') : withNationality(r.desc || '');
+  let desc = told ? shortDesc(told) : ROLE_TEXT[tags[0].replace(/-$/, '')] || 'historical figure';
   if (years && !saysWhen(desc) && !(years === bornIn && /century/.test(desc)) && desc.length < 60) desc = `${desc} (${years})`;
   const fame = fameOf(r.sl);
   // Keep names people would type: no initials ("J. Barry", "CH Dörrien"), library
   // abbreviations ("Doerr.") or spellings that only differ by accents or case.
   const seenKeys = new Set([key(name)]);
+  const own = [];
   const aliases = [];
-  for (const a of [...(NICKNAMES[name] || []), ...personAliases(name, tags), ...String(r.alts || '').split('|').map(tidy)]) {
-    if (!okAlias(a, name) || (fame < 60 && INITIALS.test(a)) || /\(/.test(a)) continue;
-    const k = key(a);
-    if (seenKeys.has(k)) continue;
-    seenKeys.add(k);
-    aliases.push(a);
-  }
-  people.push([name, aliases.slice(0, fame >= 60 ? 12 : 5).join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)]);
+  const take = (list, into) => {
+    for (const a of list) {
+      if (!okAlias(a, name) || (fame < 60 && INITIALS.test(a)) || /\(/.test(a)) continue;
+      const k = key(a);
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      into.push(a);
+    }
+  };
+  take([...(NICKNAMES[name] || []), ...personAliases(name, tags)], own);
+  take(String(r.alts || '').split('|').map(tidy), aliases);
+  people.push([name, [...own, ...pickNames(name, aliases, Math.max(0, namesKept(fame) - own.length))].join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)]);
 }
 
 // ---------------------------------------------------- lost countries/empires

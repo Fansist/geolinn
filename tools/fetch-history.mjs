@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { HERITAGE_LANDMARKS } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_STATES } from './history-extras.mjs';
+import { LINE_LANGS, descSays, linesCount } from './people-roles.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const out = arg('--out');
@@ -118,6 +119,38 @@ SELECT DISTINCT ?p WHERE {
 }`);
   for (const r of rows) roleRows.push({ p: r.p, role });
 }
+// Explorers Wikidata files under something narrower (Nansen is a "polar
+// explorer", Sven Hedin a "scientific explorer", Pizarro a "conquistador"), or
+// only calls one in its description (John Cabot, Bougainville). Its adventurers
+// (Casanova) and navigators (of wartime bombers) are mostly something else. The
+// other occupations have gaps too: Pascal is an inventor by his description only.
+const EXPLORER_KINDS = ['Q11900058', 'Q13382749', 'Q126236', 'Q1937330', 'Q10498147', 'Q47670178', 'Q138851612', 'Q806283', 'Q2308103', 'Q10370560'];
+const explorerKinds = `VALUES ?kind { ${EXPLORER_KINDS.map((q) => `wd:${q}`).join(' ')} }`;
+roleRows.push(...fetchTo('people-explorer-kinds', `
+SELECT DISTINCT ?p ("explorer" AS ?role) WHERE {
+  ${explorerKinds}
+  ?p p:P106/ps:P106 ?kind ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?sl .
+  FILTER(?sl >= ${GROUPS.explorer.minLinks})
+}`));
+for (const [role, word] of [['explorer', 'explorer'], ['explorer', 'conquistador'], ['inventor', 'inventor'], ['painter', 'painter'], ['philosopher', 'philosopher'], ['composer', 'composer']]) {
+  roleRows.push(...fetchTo(`people-${role}-said-${word}`, `
+SELECT DISTINCT ?p ("${role}" AS ?role) WHERE {
+  hint:Query hint:optimizer "None" .
+  SERVICE wikibase:mwapi {
+    bd:serviceParam wikibase:endpoint "www.wikidata.org" ; wikibase:api "Search" ;
+      mwapi:srsearch "${word} haswbstatement:P31=Q5 -haswbstatement:P106=${GROUPS[role].item}" ; mwapi:srlimit "max" .
+    ?title wikibase:apiOutput mwapi:title .
+  }
+  BIND(IRI(CONCAT("http://www.wikidata.org/entity/", ?title)) AS ?p)
+  ?p wikibase:sitelinks ?sl .
+  FILTER(?sl >= 8)
+  ?p schema:description ?desc .
+  FILTER(lang(?desc) = "en" && CONTAINS(LCASE(?desc), "${word}")
+    && !REGEX(LCASE(?desc), "(food|oil|castle|urban) explorer|chess|(wife|fianc[ée]e|daughter|son|sister|brother|husband|friend|father|mother|pupil) of")
+    && !REGEX(?desc, "${word} [A-Z]"))
+  ${role === 'composer' ? '?p wdt:P569 ?born . FILTER(YEAR(?born) < 1900) # not the pop singers' : ''}
+}`));
+}
 
 // Wikidata now keeps many names only as a "mul" (all-languages) label, with
 // no English copy (Marie Curie, for one), so labels and aliases are read from
@@ -174,6 +207,23 @@ SELECT DISTINCT ?p ?role WHERE {
   VALUES (?role ?pos) { ${extraValues3} }
   ?p p:P39/ps:P39 ?pos ; wdt:P31 wd:Q5 .
 }`));
+// The kings of France before Philip II, whom Wikidata files as kings of the
+// Franks and of West Francia: Hugh Capet, Louis VI, Charles the Bald.
+export const EXTRA_POSITIONS_4 = { frmonarch: ['Q22923081', 'Q29168087'] };
+const extraValues4 = Object.entries(EXTRA_POSITIONS_4).flatMap(([role, list]) => list.map((id) => `("${role}" wd:${id})`)).join(' ');
+roleRows.push(...fetchTo('people-positions-4', `
+SELECT DISTINCT ?p ?role WHERE {
+  VALUES (?role ?pos) { ${extraValues4} }
+  ?p p:P39/ps:P39 ?pos ; wdt:P31 wd:Q5 .
+}`));
+// Rulers who may not have lived aren't "humans" there: the first emperors of
+// Japan. (Those who are characters in fiction stay out.)
+roleRows.push(...fetchTo('people-positions-legendary', `
+SELECT DISTINCT ?p ?role WHERE {
+  VALUES (?role ?pos) { ${positionValues} }
+  VALUES ?kind { wd:Q124710051 wd:Q21070568 }
+  ?p p:P39/ps:P39 ?pos ; wdt:P31 ?kind .
+}`));
 // Famous people the lists above miss (Julius Caesar, astronauts), by English
 // Wikipedia title.
 const listId = (titles) => crypto.createHash('sha1').update(titles.join('|')).digest('hex').slice(0, 6); // another list, another file
@@ -185,6 +235,27 @@ SELECT ?s ?title WHERE {
 const peopleExtra = byTitle('people-extra', Object.keys(EXTRA_PEOPLE));
 for (const r of peopleExtra) for (const role of EXTRA_PEOPLE[r.title].split(' ')) roleRows.push({ p: r.s, role });
 fillMissing('people', roleRows.map((r) => r.p), personDetails, CHUNK);
+
+// Wikidata's lines in other languages say what the English one leaves out
+// (tools/people-roles.mjs reads them): Magritte is a "Belgian surrealist", but a
+// "peintre" in French. Asked for everyone who has a role their English line
+// doesn't bear out.
+const details = new Map(fs.readdirSync(out).filter((f) => f.startsWith('people-details-'))
+  .flatMap((f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8'))).map((r) => [r.p, r]));
+const unsaid = [...new Set(roleRows.filter(({ p, role }) => {
+  const d = details.get(p);
+  const person = d && { desc: d.desc || '', born: parseInt(d.born, 10) || null, links: +d.sl };
+  return d && linesCount(role, person) && !descSays(role, person);
+}).map((r) => r.p))].sort();
+for (let i = 0; i < unsaid.length; i += 400) {
+  const part = unsaid.slice(i, i + 400);
+  fetchTo(`people-lines-${String(i / 400).padStart(3, '0')}-${listId(part)}`, `
+SELECT ?p (LANG(?line) AS ?lang) ?line WHERE {
+  VALUES ?p { ${part.map((id) => `wd:${id}`).join(' ')} }
+  ?p schema:description ?line .
+  FILTER(LANG(?line) IN (${LINE_LANGS.map((l) => `"${l}"`).join(', ')}))
+}`);
+}
 
 function personDetails(name, part) {
   return fetchTo(name, `

@@ -488,13 +488,25 @@ const PARTICLES = new Set(['van', 'von', 'de', 'da', 'di', 'del', 'della', 'der'
 const SUFFIXES = /^(jr|sr)$/;
 const RULER = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix|xx|great|elder|younger|saint|pope)$/;
 
+const TITLED = /^([^,]+), (?:\d+(?:st|nd|rd|th) )?(Duke|Duchess|Marquess|Marquis|Marchioness|Earl|Count|Countess|Viscount|Viscountess|Baron|Baroness|Lord|Prince|Princess)(?: of)? ([^,]+)/;
+/** What a peer is called: "Archibald Primrose, 5th Earl of Rosebery" is Lord Rosebery, or just Rosebery. */
+function titlesOf(name) {
+  const m = TITLED.exec(String(name ?? ''));
+  if (!m) return [];
+  const [who, title, place] = [m[1], m[2], m[3]].map(normalize);
+  return [who, place, `lord ${place}`, `${title} ${place}`, `${title} of ${place}`];
+}
+
 /**
  * Surnames a person is called by alone: "Ludwig van Beethoven" gives
- * "beethoven" and "vanbeethoven". Rulers ("Henry VIII", "Louis XIV of France")
+ * "beethoven" and "van beethoven". Rulers ("Henry VIII", "Louis XIV of France")
  * and epithets ("Alexander the Great") have none; "William Pitt the Younger"
  * and "Arthur Wellesley, 1st Duke of Wellington" are Pitt and Wellesley.
  */
-export function surnameKeys(name) {
+export function surnamesOf(name) {
+  // "Xianfeng" for the Xianfeng Emperor, "Wu of Han" for Emperor Wu of Han.
+  const reign = /^(?:(?:Emperor|Empress) (.+)|(.+) (?:Emperor|Empress))$/.exec(String(name ?? ''));
+  if (reign) return [normalize(reign[1] || reign[2])];
   let words = normalize(String(name ?? '').split(',')[0]).split(' ').filter(Boolean);
   const cut = words.findIndex((w, i) => i >= 2 && (w === 'the' || w === 'of'));
   if (cut > 0) words = words.slice(0, cut);
@@ -510,8 +522,35 @@ export function surnameKeys(name) {
   else if (/^mc[a-z]{3}/.test(surname)) out.push(`mac${surname.slice(2)}`);
   let first = last;
   while (first > 1 && PARTICLES.has(words[first - 1])) first--;
-  if (first < last) out.push(words.slice(first, last + 1).join(''));
-  return out;
+  if (first < last) out.push(words.slice(first, last + 1).join(' '));
+  // All but the first names ("Vaughan Williams", "Serpa Pinto", "Vigée Le Brun"),
+  // and the first and last without what is between them ("Wolfgang Mozart").
+  for (let i = 1; i < last; i++) if (words[i].length > 1) out.push(words.slice(i, last + 1).join(' '));
+  if (last > 1 && words[0].length > 1) out.push(`${words[0]} ${surname}`);
+  // "R. B. Bennett" for Richard Bedford Bennett.
+  if (last > 1) out.push(`${words.slice(0, last).map((w) => w[0]).join(' ')} ${surname}`);
+  return [...new Set([...out, ...titlesOf(name)])];
+}
+
+/** How much of one name a slip may change: a letter in "Monet", two in "Pasteur". */
+const nameSlips = (len) => (len < 7 ? 1 : len < 10 ? 2 : 3);
+/**
+ * Whether the first and last names typed are each close to a person's, not just
+ * the whole: "Louis Pasteur" is three letters from Louis Castel, but Pasteur
+ * isn't Castel. `k` is the person's name as a key, "louiscastel".
+ */
+export function closeNames(guess, k) {
+  const words = normalize(guess).split(' ').filter((w) => w && !SUFFIXES.test(w));
+  if (words.length < 2) return true;
+  const near = (w, part) => {
+    const most = nameSlips(w.length);
+    for (let n = Math.max(2, w.length - 2); n <= w.length + 2; n++) {
+      const x = part(n);
+      if (editDistance(w, x, most) <= most || skeleton(w) === skeleton(x)) return true;
+    }
+    return false;
+  };
+  return near(words[words.length - 1], (n) => k.slice(-n)) && near(words[0], (n) => k.slice(0, n));
 }
 
 /**

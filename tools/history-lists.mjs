@@ -83,6 +83,13 @@ export const HERITAGE_LANDMARKS = [
 export const SITE_EXCLUDE = ['Mount Everest'];
 
 // Nicknames people type that Wikidata doesn't list.
+/** Shorter names for people whose own is too long to show, by Wikidata id. */
+export const SHORT_NAMES = {
+  Q173441: 'Al-Idrisi', Q273809: 'Thomas Pelham-Holles, Duke of Newcastle', Q378043: 'Charles Watson-Wentworth, Marquess of Rockingham',
+  Q77166: 'Chlodwig, Prince of Hohenlohe-Schillingsfürst', Q242640: 'Margaret Cavendish, Duchess of Newcastle', Q55037230: 'Félicité de Genlis',
+  Q970183: 'Pierre Gaultier de La Vérendrye', Q3733386: 'Esteban José Martínez', Q373751: 'Francisco Hernández de Córdoba',
+  Q1096744: "Claude de Jouffroy d'Abbans", Q764254: 'François de La Boullaye-Le Gouz',
+};
 export const NICKNAMES = {
   'Abraham Lincoln': ['Abe Lincoln', 'Honest Abe'], 'John F. Kennedy': ['JFK'], 'Lyndon B. Johnson': ['LBJ'],
   'Franklin Delano Roosevelt': ['FDR', 'Franklin D. Roosevelt', 'Franklin Roosevelt'], 'Theodore Roosevelt': ['Teddy Roosevelt'],
@@ -90,6 +97,20 @@ export const NICKNAMES = {
   'Elizabeth II': ['Queen Elizabeth II', 'Queen Elizabeth'], 'Victoria': ['Queen Victoria'], 'Louis XIV of France': ['Sun King'],
   'Mehmed II': ['Mehmed the Conqueror', 'Mehmet the Conqueror'], 'Meriwether Lewis': ['Lewis and Clark'], 'William Clark': ['Lewis and Clark'],
   'Orville Wright': ['Wright brothers', 'The Wright brothers'], 'Wilbur Wright': ['Wright brothers', 'The Wright brothers'],
+  'Auguste Lumière': ['Lumière brothers', 'The Lumière brothers'], 'Louis Lumière': ['Lumière brothers', 'The Lumière brothers'],
+  'Joseph-Michel Montgolfier': ['Montgolfier brothers', 'The Montgolfier brothers'], 'Jacques-Étienne Montgolfier': ['Montgolfier brothers', 'The Montgolfier brothers'],
+  "Robert O'Hara Burke": ['Burke and Wills'], 'William John Wills': ['Burke and Wills'], 'Hamilton Hume': ['Hume and Hovell'], 'William Hovell': ['Hume and Hovell'],
+  'Jacqueline Kennedy Onassis': ['Jackie Kennedy', 'Jackie Onassis', 'Jackie'], 'Kamala Harris': ['Kamala'], 'Boris Johnson': ['Boris'], 'Dilma Rousseff': ['Dilma'],
+  'Prince Maximilian of Baden': ['Max von Baden', 'Max of Baden', 'Prince Max of Baden'], 'Miguel Alemán Valdés': ['Miguel Alemán'],
+  'Chlodwig, Prince of Hohenlohe-Schillingsfürst': ['Hohenlohe', 'Prince Hohenlohe', 'Chlodwig zu Hohenlohe-Schillingsfürst'],
+  'Benedict XVI': ['Joseph Ratzinger', 'Ratzinger'], 'Pope Francis': ['Jorge Bergoglio', 'Bergoglio'], 'Francis': ['Pope Francis', 'Jorge Bergoglio', 'Bergoglio'], 'Alexander VI': ['Rodrigo Borgia', 'Borgia'],
+  'Malala Yousafzai': ['Malala'], 'Wiracocha Inca': ['Viracocha', 'Viracocha Inca', 'Wiracocha'], 'John William Strutt': ['Lord Rayleigh', 'Rayleigh'],
+  'Robert II of France': ['Robert the Pious'], 'Odo of France': ['Odo', 'Eudes'], 'Rudolph of France': ['Rudolph', 'Raoul', 'Rudolf of France'],
+  'Kenneth MacAlpin': ['Kenneth I', 'Kenneth I of Scotland'], 'Causantín mac Cináeda': ['Constantine I', 'Constantine I of Scotland'],
+  'Emperor Gaozu of Han': ['Han Gaozu'], 'Puyi': ['Aisin Gioro Puyi'],
+  'Frida Kahlo': ['Frida'], 'Michael I of Russia': ['Michael Romanov', 'Mikhail Romanov'], 'Alexei I of Russia': ['Alexis', 'Alexis I', 'Alexis of Russia', 'Alexei', 'Aleksey', 'Aleksei Mikhailovich'], 'Christoph Willibald von Gluck': ['Gluck', 'Christoph Willibald Gluck'],
+  'Prince Henry the Navigator': ['Henry the Navigator', 'Prince Henry'],
+  'Louis Hennepin': ['Father Hennepin'], 'Adam Johann von Krusenstern': ['Ivan Kruzenshtern', 'Ivan Krusenstern'], 'Yermak Timofeyevich': ['Yermak'], 'William of Ockham': ['Ockham', 'Occam'], 'Johann Sebastian Bach': ['Johann Bach', 'J. S. Bach', 'JS Bach'],
   'Manco Inca Yupanqui': ['Manco Inca', 'Manco II'], 'Julius Caesar': ['Caesar', 'Gaius Julius Caesar'],
 };
 
@@ -159,3 +180,24 @@ export const FORMER_CAPITALS_TOO = [
   ['Saint-Louis', 'SN'], ['Entebbe', 'UG'], ['Mombasa', 'KE'], ['Livingstone', 'ZM'], ['Mafikeng', 'ZA'], ['Cape Coast', 'GH'], ['Bingerville', 'CI'],
   ['Grand-Bassam', 'CI'], ['Bolama', 'GW'], ['Calabar', 'NG'], ['Mozambique', 'MZ'],
 ];
+
+// The nationality of the well known whose English one-line description leaves it
+// out ("Pre-Raphaelite artist"): it is put in front of theirs.
+export const NATIONALITY = Object.fromEntries(Object.entries({
+  Italian: ['Jacopo Tintoretto', 'Francesco Albani', 'Andrea Pozzo', 'Giovanni Baglione'],
+  English: ['William Morris', 'William Holman Hunt', 'Gertrude Jekyll', 'Arthur Hughes', 'Elizabeth Siddal', 'William Webb Ellis', 'Harry Brearley', 'Richard Arkwright', 'Jocelyn Pook'],
+  Scottish: ['John Duns Scotus', 'William John Macquorn Rankine', 'Robert Stirling', 'Robert Watson-Watt'],
+  British: ['Marie Spartali Stillman', 'Stephen Wiltshire'],
+  American: ['Mary Anderson', 'William G. Morgan', 'Elisha Otis', 'Eugene Polley', 'Norman Joseph Woodland', 'Whitcomb L. Judson', 'Bette Nesmith Graham', 'Maria Schneider'],
+  German: ['Johann Christoph Bach III', 'Heinrich Geißler', 'Georg Wilhelm Steller'],
+  French: ['Jean Buridan', 'André-Jacques Garnerin'],
+  Danish: ['Wilhelm Marstrand', 'Holger Drachmann'],
+  Japanese: ['Kitarō', 'Fukuzawa Yukichi'],
+  Polish: ['Leszek Kołakowski', 'Hugo Kołłątaj'],
+  Hungarian: ['Zoltán Kocsis', 'Stephen Heller'],
+  Chinese: ['Bi Sheng', 'Guo Xi', 'Tang Yin', 'Zhu Shijie', 'Yi Xing'],
+  Indian: ['Madhvacharya', 'Kanada', 'Kapila', 'Basava', 'Gaudapada', 'Thiruvalluvar', 'Ahmad Sirhindi', 'Ishwar Chandra Vidyasagar', 'Vallabha', 'Raghunath Murmu'],
+  Greek: ['Plotinus', 'Hippasus', 'Theano', 'Crates of Thebes', 'Hipparchia of Maroneia', 'Ammonius Hermiae', 'Ammonius Saccas'],
+  Russian: ['Yuri Lisyansky'],
+  Soviet: ['Tatyana Kuznetsova'],
+}).flatMap(([nation, names]) => names.map((name) => [name, nation])));

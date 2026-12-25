@@ -754,7 +754,7 @@ if (raw.history && raw.events) {
   const NATIONS = {
     FR: [['French'], 'France'], IT: [['Italian', 'Venetian', 'Florentine', 'Genoese'], 'Italy'], DE: [['German', 'Prussian'], 'Germany'], ES: [['Spanish', 'Catalan'], 'Spain'],
     GB: [['English', 'British', 'Scottish', 'Welsh', 'Anglo', 'Royal Navy'], 'Britain'], US: [['American', 'from the United States'], 'the United States'], RU: [['Russian', 'Soviet'], 'Russia'],
-    NL: [['Dutch'], 'the Netherlands'], BE: [['Flemish', 'Belgian'], 'Belgium'], AT: [['Austrian'], 'Austria'], PL: [['Polish'], 'Poland'],
+    NL: [['Dutch', 'Netherlandish'], 'the Netherlands'], BE: [['Flemish', 'Belgian', 'Netherlandish'], 'Belgium'], AT: [['Austrian'], 'Austria'], PL: [['Polish'], 'Poland'],
     JP: [['Japanese'], 'Japan'], CN: [['Chinese'], 'China'], GR: [['Greek', 'Ancient Greek'], 'Greece'], NO: [['Norwegian'], 'Norway'],
     SE: [['Swedish'], 'Sweden'], PT: [['Portuguese'], 'Portugal'], CZ: [['Czech', 'Bohemian'], 'Czechia'], HU: [['Hungarian'], 'Hungary'],
     MX: [['Mexican'], 'Mexico'], IN: [['Indian'], 'India'], DK: [['Danish'], 'Denmark'], FI: [['Finnish'], 'Finland'], CH: [['Swiss'], 'Switzerland'],

@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, skeleton, surnameKeys, eventShortKeys,
+  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, skeleton, surnamesOf, closeNames, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
@@ -363,8 +363,11 @@ function* indexPart(part, lang) {
   // People are often named by surname alone ("Beethoven", "Curie").
   for (const e of part.byKind.get('person') || []) {
     if (n++ % PAUSE === 0) yield;
-    for (const s of [...surnameKeys(e.name), ...(e.localNames || []).flatMap(surnameKeys)]) {
-      if (!hitsIn(part.index, s).some((h) => h.e === e) && !hitsIn(part.surnames, s).some((h) => h.e === e)) put(part.surnames, s, { e, label: s });
+    // "Marcus Cicero": someone who goes by one name may have a full one too.
+    const full = e.name.includes(' ') ? [] : e.aliases.filter((a) => a.includes(' ') && a.endsWith(e.name));
+    for (const s of [e.name, ...full, ...(e.localNames || [])].flatMap(surnamesOf)) {
+      const k = s.replaceAll(' ', '');
+      if (!hitsIn(part.index, k).some((h) => h.e === e) && !hitsIn(part.surnames, k).some((h) => h.e === e)) put(part.surnames, k, { e, label: s });
     }
   }
 }
@@ -615,7 +618,9 @@ const MINOR_ROLE = 0.05;
 
 // "Iraq War" is the one of 2003, though the better known Gulf War is called that too.
 const OWN_NAME = 10;
-const rankOf = (h) => h.e.fame + (EVENT_KINDS.has(h.e.kind) && h.label === h.e.name ? OWN_NAME : 0);
+// "James I", asked for a king of Scotland, is James I of Scotland, though James VI and I was one too.
+const isRuler = (h) => h.e.kind === 'person' && h.e.name.startsWith(h.label) && /^(?:,| of )/.test(h.e.name.slice(h.label.length));
+const rankOf = (h) => h.e.fame + ((EVENT_KINDS.has(h.e.kind) && h.label === h.e.name) || isRuler(h) ? OWN_NAME : 0);
 function pickBest(hits) {
   return hits.slice().sort((a, b) => VIA_RANK[a.via] - VIA_RANK[b.via] || (a.second || 0) - (b.second || 0) || rankOf(b) - rankOf(a))[0];
 }
@@ -866,10 +871,10 @@ export function* answerKeySteps(atlas, rule) {
         if (e.kind === 'battle') for (const place of battlePlaceKeys(label, atlas.lang)) put(place, e, label, label === e.local);
       }
       if (e.kind === 'person' && e.localNames && rule.test(e, e.local)) {
-        for (const s of e.localNames.flatMap(surnameKeys)) put(s, e, s, true);
+        for (const s of e.localNames.flatMap(surnamesOf)) put(s.replaceAll(' ', ''), e, s, true);
       }
       // Surnames count as main names: "Chopin" is what people call him.
-      if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnameKeys(e.name)) put(s, e, s, true);
+      if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnamesOf(e.name)) put(s.replaceAll(' ', ''), e, s, true);
       // So does what sets a war or event apart: "Algerian" for the Algerian War.
       if (e.kind === 'war' || e.kind === 'event') {
         for (const label of [e.name, ...e.aliases]) {
@@ -1226,6 +1231,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
       if (d < 0.5) return true;
       if (!fits(atlas, guess, h) || (h.word && d > 1) || (d >= 2 && ans.keys[i].length < 6 && k.length > 5)) return false;
       if (d < 1.5) return true;
+      if (h.e.kind === 'person' && !closeNames(guess, ans.keys[i])) return false;
       const own = ownLetters(guess, h.word || h.label);
       return d <= (share ? share * own : Math.max(1, answerTypoAllowance(own)));
     };
@@ -1266,7 +1272,7 @@ function matchOnce(atlas, rule, guess, slips = true) {
   // that isn't an answer: that would be guessing what the player meant.
   if (local || rule.guessOk(guess)) {
     const valid = nearestNames(atlas, k, sk, typoAllowance(k.length)).flatMap((name) => atlas.index.get(name))
-      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label) && fits(atlas, guess, h));
+      .filter((h) => h.e.fame >= FUZZY_MIN_FAME && rule.test(h.e, h.label) && fits(atlas, guess, h) && (h.e.kind !== 'person' || closeNames(guess, key(h.label))));
     if (valid.length) return { status: 'correct', ...pickBest(fuzzy(valid)) };
   }
   return { status: 'unknown' };
@@ -1303,14 +1309,15 @@ export function matchLoosely(atlas, rule, guess) {
     const room = same || nearly ? max : 3;
     const d = editDistance(single(k), single(fk), room);
     if (d > room) continue;
-    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h));
+    // John Lennon isn't the composer John Bennet: a person's first and last name must both be close.
+    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h) && (h.e.kind !== 'person' || closeNames(guess, fk)));
     if (!hits.length || off + d > best) continue;
     if (off + d < best) {
       best = off + d;
       found = hits.slice();
     } else found.push(...hits);
   }
-  if (!found.length && k.length >= 8 && !rule.bySpelling) found = sloppily(ans, k).filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h));
+  if (!found.length && k.length >= 8 && !rule.bySpelling) found = sloppily(ans, k).filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h) && (h.e.kind !== 'person' || closeNames(guess, key(h.label))));
   if (new Set(found.map((h) => h.e.k)).size !== 1) return null;
   return { status: 'correct', ...pickBest(found.map((h) => ({ ...h, via: 'fuzzy' }))) };
 }

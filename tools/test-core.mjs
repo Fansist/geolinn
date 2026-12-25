@@ -787,6 +787,29 @@ if (hasHistory) {
   for (const [id, guess] of [['h-empire-any', 'Israel'], ['h-empire-any', 'Kalmar Union'], ['h-empire-AF', 'British Empire'], ['h-empire-EU', 'Japan'], ['h-lost-any', 'Germany'], ['h-lost-any', 'Haiti']]) check(id, guess, 'wrong');
 }
 
+// December 25 reports: people by the names players use.
+if (hasHistory) {
+  console.log('people by the names players use');
+  const check = (id, guess, status, name) => {
+    const rule = compileRule(prompts.find((p) => p.id === id).rule);
+    const m = matchGuess(atlas, rule, guess);
+    const at = m.status === 'unknown' ? matchLoosely(atlas, rule, guess) || m : m;
+    if (at.status !== status || (name && at.e?.name !== name)) { failures++; console.log(`FAIL ${id} "${guess}": ${at.status} ${at.e?.name || ''}, wanted ${status} ${name || ''}`); }
+  };
+  for (const [id, guess, name] of [
+    // Two of a name: the one the question is about.
+    ['h-p-scotmonarch', 'James I', 'James I of Scotland'], ['h-p-engmonarch', 'James I', 'James VI and I'], ['h-p-frmonarch', 'Robert II', 'Robert II of France'], ['h-p-scotmonarch', 'Robert II', 'Robert II of Scotland'],
+    // Peers by title, prime ministers by initials, emperors without "Emperor".
+    ['h-p-ukpm', 'Lord Rosebery', 'Archibald Primrose, 5th Earl of Rosebery'], ['h-p-capm', 'R. B. Bennett', 'Richard Bedford Bennett'], ['h-p-chinaemp', 'Wu of Han', 'Emperor Wu of Han'],
+    // First and last name together, whatever comes between.
+    ['h-p-composer', 'Wolfgang Mozart', 'Wolfgang Amadeus Mozart'], ['h-p-philosopher', 'Marcus Cicero', 'Cicero'], ['h-p-composer', 'Friderick Chopin', 'Frédéric Chopin'],
+  ]) check(id, guess, 'correct', name);
+  // A slip has to be close to the first and the last name: not John Bennet, Louis Castel or Bernhard Paumgartner.
+  for (const [id, guess] of [['h-p-composer', 'John Lennon'], ['h-p-composer', 'Paul McCartney']]) check(id, guess, 'unknown');
+  // Known, but not for that; and nationality is the one they are usually given.
+  for (const [id, guess] of [['h-p-philosopher', 'Louis Pasteur'], ['h-p-painter-GB', 'Bob Ross'], ['h-p-painter-NL', 'Magritte'], ['h-p-composer-FR', 'Hans Zimmer']]) check(id, guess, 'wrong');
+}
+
 // UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
 if (hasHistory) {
   for (const name of FAMOUS_SITES) check('h-whs-any', name, 'correct');
