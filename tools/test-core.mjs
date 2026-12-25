@@ -1547,6 +1547,18 @@ if (hasHistory && hasEvents) {
   taken('ci-in-AT', 'Valdez', 'city', 'Valdez');
   assert.equal(describe(atlas, taken('us-lake', 'John', 'river', 'John').e), 'river in the United States');
   assert.equal(describe(atlas, taken('us-city-GA', 'Tbilisi', 'city', 'Tbilisi').e), 'city in Georgia');
+  taken('c-border-DZA', 'Tunis', 'city', 'Tunis');
+  // It never says of a right answer that it doesn't fit, whatever the slip.
+  const capitals = new Map(read('countries.json').map((c) => [c.name, c.capital]));
+  for (const p of prompts.filter((x, i) => ['country', 'state'].includes(x.rule.kinds[0]) && !x.retired && i % 6 === 0)) {
+    const rule = compileRule(p.rule);
+    for (const { name } of [...answerGroups(atlas, rule).values()].slice(0, 8)) {
+      for (const n of [capitals.get(name), name.slice(0, -1), name[0] + name.slice(2)].filter(Boolean)) {
+        const m = matchGuess(atlas, rule, n);
+        assert.ok(m.status !== 'wrong' || !rule.test(m.e, m.label), `${p.id} "${n}": ${m.e?.name} does fit`);
+      }
+    }
+  }
   // Wars between two countries, whichever comes first and however they are said.
   for (const [guess, name] of [['Italian-Ethiopian War', 'Second Italo-Ethiopian War'], ['ethiopian-italian', 'Second Italo-Ethiopian War'], ['Prussian French War', 'Franco-Prussian War'],
     ['Japanese Russian War', 'Russo-Japanese War'], ['war between Russia and Japan', 'Russo-Japanese War'], ['American Spanish War', 'Spanish–American War'], ['Persian Greek Wars', 'Greco-Persian Wars'],
