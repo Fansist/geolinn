@@ -187,11 +187,13 @@ for (const r of details.values()) {
   const handPicked = curated.get(r.p) || new Set();
   const person = { desc: wikiDesc, born, links: +r.sl };
   const known = (t) => handPicked.has(t) || ROLE_ANYWAY[name]?.includes(t) || descSays(t, person);
-  const tags = [...roles.get(r.p)].sort()
+  const all = [...roles.get(r.p)].sort()
     .filter((t) => known(t) || linesSay(t, Object.values(otherLines.get(r.p) || {}), person))
     // A trailing "-" marks a minor role: the person held it but isn't known for it.
     .map((t) => (!handPicked.has(t) && (!known(t) || ROLE_MINOR[name]?.includes(t)
       || (OFFICE_TEXT[t] && wikiDesc && !OFFICE_TEXT[t].test(wikiDesc) && !OFFICE_KNOWN[name]?.includes(t))) ? `${t}-` : t));
+  // "known" (KNOWN_PEOPLE) is only for those with no role at all.
+  const tags = all.length > 1 ? all.filter((t) => t !== 'known') : all;
   if (!tags.length) continue;
   const [bornIn, diedIn] = [centuryOf(r.born, r.p), centuryOf(r.died, r.p)];
   const years = bornIn && bornIn === diedIn ? bornIn : born != null && born === died && born % 1 === 0 ? `c. ${span(born, died)}` : span(born, died);
@@ -215,7 +217,7 @@ for (const r of details.values()) {
   };
   take([...(NICKNAMES[name] || []), ...personAliases(name, tags)], own);
   take(String(r.alts || '').split('|').map(tidy), aliases);
-  people.push([name, [...own, ...pickNames(name, aliases, Math.max(0, namesKept(fame) - own.length))].join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)]);
+  people.push([name, [...own, ...pickNames(name, aliases, Math.max(0, (tags[0] === 'known' ? 6 : namesKept(fame)) - own.length))].join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)]);
 }
 
 // ---------------------------------------------------- lost countries/empires

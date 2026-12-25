@@ -2849,6 +2849,7 @@ function wrongText(p, guess, m) {
     else if (p.rule.where?.state === 'GA' && m.e.ccs?.includes('GE')) msg = t('{name} is in the country of Georgia. This question is about the US state.', { name });
     else if (m.via === 'fuzzy') msg = t("Read as {name}, {what}. It doesn't fit this one.", { name, what });
     else msg = t("{name} is {what}. That doesn't fit.", { name, what });
+    msg = msg.replace('….', '…'); // a description cut short already ends in dots
     const note = WRONG_NOTES[p.id]?.[m.e.k];
     if (note) msg += ` ${t(note)}`;
   } else if (m.status === 'excluded') {

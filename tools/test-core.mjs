@@ -805,7 +805,7 @@ if (hasHistory) {
     ['h-p-composer', 'Wolfgang Mozart', 'Wolfgang Amadeus Mozart'], ['h-p-philosopher', 'Marcus Cicero', 'Cicero'], ['h-p-composer', 'Friderick Chopin', 'Frédéric Chopin'],
   ]) check(id, guess, 'correct', name);
   // A slip has to be close to the first and the last name: not John Bennet, Louis Castel or Bernhard Paumgartner.
-  for (const [id, guess] of [['h-p-composer', 'John Lennon'], ['h-p-composer', 'Paul McCartney']]) check(id, guess, 'unknown');
+  for (const [id, guess] of [['h-p-composer', 'John Lennon'], ['h-p-composer', 'Paul McCartney']]) check(id, guess, 'wrong', guess);
   // Known, but not for that; and nationality is the one they are usually given.
   for (const [id, guess] of [['h-p-philosopher', 'Louis Pasteur'], ['h-p-painter-GB', 'Bob Ross'], ['h-p-painter-NL', 'Magritte'], ['h-p-composer-FR', 'Hans Zimmer']]) check(id, guess, 'wrong');
 }
@@ -834,6 +834,30 @@ if (hasHistory) {
   for (const [id, guess] of [['h-ev-earthquake', 'France'], ['h-ev-revolution', 'Canada'], ['h-ev-coup', 'United States'], ['h-war-any', 'Germany'], ['h-war-independence', 'France'], ['h-ev-epidemic', 'China'], ['h-ev-any', 'Vietnam']]) check(id, guess, 'wrong');
   const siege = (y) => matchGuess(atlas, compileRule({ kinds: ['battle'] }), `Siege of Malta ${y}`).e;
   if (!(siege(1565)?.start === 1565 && siege(1942)?.end >= 1942 && siege(1565) !== siege(1942))) { failures++; console.log('FAIL the Siege of Malta by its year'); }
+}
+
+// December 25 reports: numbers without an ending, and who a wrong guess is.
+if (hasHistory) {
+  console.log('bare numbers, and well-known people who answer nothing');
+  const check = (id, guess, status, name) => {
+    const m = matchGuess(atlas, compileRule(prompts.find((p) => p.id === id).rule), guess);
+    if (m.status !== status || (name && m.e?.name !== name)) { failures++; console.log(`FAIL ${id} "${guess}": ${m.status} ${m.e?.name || ''}, wanted ${status} ${name || ''}`); }
+  };
+  for (const [id, guess, name] of [
+    ['h-lost-any', 'PLC', 'Polish–Lithuanian Commonwealth'], ['h-lost-any', 'Polish Commonwealth', 'Polish–Lithuanian Commonwealth'], ['h-lost-any', '3 French Republic', 'French Third Republic'], ['h-lost-any', '3 Reich', 'Nazi Germany'], ['h-lost-any', 'Fourth French Republic', 'French Fourth Republic'],
+    ['h-war-any', '2 World War', 'World War II'], ['h-war-any', '1 Punic War', 'First Punic War'], ['h-war-any', '6 day war', 'Six-Day War'],
+    // Someone better known by that name doesn't take the answer away.
+    ['h-p-painter', 'Freud', 'Lucian Freud'], ['h-p-painter', 'Homer', 'Winslow Homer'], ['h-p-painter', 'David', 'Jacques-Louis David'], ['h-p-explorer', 'Drake', 'Francis Drake'],
+  ]) check(id, guess, 'correct', name);
+  for (const [id, guess, name] of [
+    ['h-p-philosopher', 'Freud', 'Sigmund Freud'], ['h-p-philosopher', 'Tolstoy', 'Leo Tolstoy'], ['h-p-philosopher', 'Jung', 'Carl Jung'], ['h-p-philosopher', 'Gandhi', 'Mahatma Gandhi'], ['h-p-painter', 'Caesar', 'Julius Caesar'],
+    ['h-p-painter', 'Odin', 'Odin'], ['h-p-composer', 'Elvis', 'Elvis Presley'], ['h-ancient-any', 'Kyiv', 'Kyiv'], ['h-p-philosopher', 'Jesus', 'Jesus'], ['h-p-engmonarch', 'Prince William', 'William, Prince of Wales'], ['h-ev-any', 'Freud', 'Sigmund Freud'], ['h-ev-any', 'Cromwell', 'Oliver Cromwell'],
+  ]) check(id, guess, 'wrong', name);
+  const { KNOWN_PEOPLE } = await import('./history-extras.mjs');
+  const known = atlas.byKind.get('person').filter((e) => e.tags.includes('known'));
+  assert.ok(known.length > KNOWN_PEOPLE.length - 12, 'the well-known people are in the data');
+  const rules = prompts.filter((p) => p.rule.kinds.includes('person')).map((p) => compileRule(p.rule));
+  assert.deepEqual(known.filter((e) => rules.some((r) => r.test(e))).map((e) => e.name), [], 'someone described only for wrong guesses answers a question');
 }
 
 // UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
@@ -953,6 +977,9 @@ if (hasHistory && hasEvents) {
   // A battle by its place, whatever kind of fight it's called: sieges count too.
   check('h-bt-in-AT', 'Vienna Siege', 'correct', 'Battle of Vienna');
   check('h-bt-in-AT', 'Second Siege of Vienna', 'correct', 'Battle of Vienna');
+  // A fix for one of two of a name stays off the other: Vienna, Virginia (1861) had no second siege, and King David was no co-emperor.
+  assert.equal(atlas.byKind.get('battle').filter((e) => e.aliases.includes('Second Siege of Vienna')).length, 1);
+  assert.match(atlas.byKind.get('person').find((e) => e.name === 'David' && e.tags.includes('byzantine')).desc, /co-emperor/);
   check('h-bt-in-AT', 'Siege of Vienna 1529', 'correct', 'First Turkish Siege of Vienna');
   check('h-bt-italianwars', 'Battle of Rome', 'correct', 'Sack of Rome (1527)');
   check('h-bt-italianwars', 'Battle of Genoa', 'correct', 'Siege of Genoa');

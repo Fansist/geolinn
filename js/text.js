@@ -442,6 +442,10 @@ export function rewordings(guess, { people = false, events = false, states = fal
   // "7 years war", "30 years' war".
   if (events) spelled = spelled.replace(/^(\d+)(?= (?:years?|days?|weeks?|months?)\b)/, (n) => spellNumber(Number(n)) || n);
   out.add(spelled);
+  // "3 French Republic", "2 World War"; "6 Day War" counts the days.
+  if ((events || states) && head.length && /^[1-9]$/.test(words[0]) && !/^(?:years?|days?|weeks?|months?)$/.test(words[1])) {
+    out.add([ORDINALS[words[0] - 1], ...spelled.split(' ').slice(1)].join(' '));
+  }
   if (head.length && last === 'is') out.add([...head, 'islands'].join(' '));
   if (head.length && last === 'np') out.add([...head, 'national park'].join(' '));
   if (people && head.length) {

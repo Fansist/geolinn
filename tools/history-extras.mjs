@@ -69,6 +69,40 @@ export const EXTRA_PEOPLE = {
   'Robert Ballard': 'explorer',
 };
 
+// Very famous people (and a few gods and legends) who answer no question. They are
+// here to describe a wrong guess as who it is: "Freud" is Sigmund and not his
+// grandson the painter, "Caesar" isn't the songwriter Irving Caesar.
+export const KNOWN_PEOPLE = [
+  'Sigmund Freud', 'Carl Jung', 'William Shakespeare', 'Leo Tolstoy', 'Charles Dickens', 'Mark Twain', 'Jane Austen', 'George Orwell', 'J. R. R. Tolkien', 'J. K. Rowling', 'Homer',
+  'Victor Hugo', 'Miguel de Cervantes', 'Oscar Wilde', 'Edgar Allan Poe', 'Franz Kafka', 'Anton Chekhov', 'Alexander Pushkin', 'Agatha Christie', 'Arthur Conan Doyle', 'Jules Verne',
+  'Alexandre Dumas', 'Lord Byron', 'Virginia Woolf', 'Hans Christian Andersen', 'Roald Dahl', 'Stephen King', 'Anne Frank', 'Emily Dickinson', 'Walt Whitman', 'F. Scott Fitzgerald',
+  'Herman Melville', 'H. G. Wells', 'Ian Fleming', 'Sophocles', 'Virgil', 'Ovid', 'Horace', 'Aesop', 'Geoffrey Chaucer', 'Molière', 'Gustave Flaubert', 'Émile Zola', 'Marcel Proust',
+  'Charles Baudelaire', 'Honoré de Balzac', 'James Joyce', 'John Milton', 'John Keats', 'Nikolai Gogol', 'Federico García Lorca', 'Jorge Luis Borges', 'Nostradamus', 'Dr. Seuss',
+  'Jesus', 'Muhammad', 'Moses', 'Abraham', 'David', 'Solomon', 'Paul the Apostle', 'Mary, mother of Jesus', 'John the Baptist', 'John Calvin', 'Joan of Arc', 'Francis of Assisi',
+  '14th Dalai Lama',
+  'Mahatma Gandhi', 'Julius Caesar', 'Mark Antony', 'Marcus Junius Brutus', 'Pompey', 'Marcus Licinius Crassus', 'Scipio Africanus', 'Sulla', 'Romulus', 'Spartacus', 'Hannibal', 'Boudica',
+  'Attila', 'Genghis Khan', 'Saladin', 'Imhotep', 'William Wallace', 'Oliver Cromwell', 'Guy Fawkes', 'Horatio Nelson, 1st Viscount Nelson', 'Che Guevara', 'Malcolm X', 'Rosa Parks',
+  'Harriet Tubman', 'Frederick Douglass', 'Booker T. Washington', 'W. E. B. Du Bois', 'Susan B. Anthony', 'Emmeline Pankhurst', 'Helen Keller', 'Florence Nightingale', 'Alexander Hamilton',
+  'Paul Revere', 'Benedict Arnold', 'Robert E. Lee', 'Stonewall Jackson', 'William Tecumseh Sherman', 'George S. Patton', 'Douglas MacArthur', 'Geronimo', 'Sitting Bull', 'Crazy Horse',
+  'Pocahontas', 'Billy the Kid', 'Jesse James', 'Al Capone', 'Pablo Escobar', 'Blackbeard', 'Jack the Ripper',
+  'Heinrich Himmler', 'Hermann Göring', 'Erwin Rommel', 'Claus von Stauffenberg', 'Oskar Schindler', 'Benito Mussolini', 'Francisco Franco', 'Vladimir Lenin', 'Joseph Stalin',
+  'Leon Trotsky', 'Vladimir Putin', 'Volodymyr Zelenskyy', 'Grigori Rasputin', 'Mao Zedong', 'Xi Jinping', 'Kim Jong Un', 'Ho Chi Minh', 'Pol Pot', 'Fidel Castro', 'Hugo Chávez',
+  'Saddam Hussein', 'Muammar Gaddafi', 'Ruhollah Khomeini', 'Osama bin Laden', 'Recep Tayyip Erdoğan', 'Simón Bolívar', 'José de San Martín', 'Emiliano Zapata', 'Pancho Villa',
+  'Giuseppe Garibaldi', 'Philippe Pétain', 'Marquis de Lafayette', 'Maximilien Robespierre', 'Georges Danton', 'Jean-Paul Marat', 'Marie Antoinette', 'T. E. Lawrence',
+  'Al Gore', 'John McCain', 'Bernie Sanders', 'Robert F. Kennedy', 'Kamala Harris', 'Mike Pence', 'JD Vance', 'Nigel Farage', 'Jeremy Corbyn', 'Greta Thunberg', 'Diana, Princess of Wales',
+  'Queen Camilla', 'William, Prince of Wales', 'Prince Harry, Duke of Sussex', 'Catherine, Princess of Wales', 'Meghan, Duchess of Sussex', 'Prince Philip, Duke of Edinburgh',
+  'Michael Jackson', 'Elvis Presley', 'Freddie Mercury', 'John Lennon', 'Paul McCartney', 'Madonna', 'Taylor Swift', 'Beyoncé', 'Eminem', 'Bob Marley', 'Frank Sinatra', 'David Bowie',
+  'Kanye West', 'Jimi Hendrix', 'Kurt Cobain', 'Louis Armstrong', 'Tupac Shakur', 'Whitney Houston', 'Adele', 'Ed Sheeran', 'Justin Bieber', 'Rihanna', 'Lady Gaga', 'Marilyn Monroe',
+  'Audrey Hepburn', 'James Dean', 'Bruce Lee', 'Jackie Chan', 'Marlon Brando', 'John Wayne', 'Clint Eastwood', 'Robert De Niro', 'Tom Hanks', 'Morgan Freeman', 'Leonardo DiCaprio',
+  'Tom Cruise', 'Brad Pitt', 'Will Smith', 'Johnny Depp', 'Andrew Garfield', 'Arnold Schwarzenegger', 'Walt Disney', 'Stan Lee', 'Alfred Hitchcock', 'Steven Spielberg', 'Harry Houdini',
+  'Oprah Winfrey', 'Kim Kardashian', 'MrBeast', 'Coco Chanel',
+  'Cristiano Ronaldo', 'Lionel Messi', 'Pelé', 'Diego Maradona', 'Neymar', 'Muhammad Ali', 'Mike Tyson', 'Conor McGregor', 'Michael Jordan', 'LeBron James', 'Kobe Bryant', 'Tom Brady',
+  'Babe Ruth', 'Tiger Woods', 'Usain Bolt', 'Serena Williams', 'Roger Federer', 'Michael Phelps',
+  'Elon Musk', 'Jeff Bezos', 'Bill Gates', 'Mark Zuckerberg', 'John D. Rockefeller', 'Andrew Carnegie', 'Bill Nye',
+  'Zeus', 'Odin', 'Thor', 'Hercules', 'Achilles', 'Odysseus', 'King Arthur', 'Robin Hood', 'Santa Claus',
+];
+for (const title of KNOWN_PEOPLE) EXTRA_PEOPLE[title] ??= 'known';
+
 // Known as explorers, whatever their English one-line description on Wikidata
 // says: Walter Raleigh is a "statesman, soldier and writer" there, Xuanzang a
 // "Buddhist monk and scholar".
@@ -259,7 +293,8 @@ export const STATE_ALIASES = {
   'First Toungoo Empire': 'Toungoo Empire|Taungoo Empire|Toungoo', 'Delian League': 'Athenian Empire', 'Wari Empire': 'Wari|Huari|Huari Empire', 'Tiwanaku polity': 'Tiwanaku', 'Kingdom of Lunda': 'Lunda Empire', 'Adal Sultanate': 'Adal Empire',
   'Third Dynasty of Ur': 'Sumerian Empire', 'Pushyabhuti dynasty': 'Harsha|Harsha Empire|Empire of Harsha|Vardhana Empire', 'First Empire of Haiti': 'Empire of Haiti|Haitian Empire',
   'Ancient Carthage': 'Carthaginians|Carthaginian|Punic Empire',
-  'Polish–Lithuanian Commonwealth': 'Polish Lithuanian|Poland and Lithuania|Polish-Lithuanian Union',
+  'French First Republic': 'First French Republic', 'French Second Republic': 'Second French Republic', 'French Fourth Republic': 'Fourth French Republic',
+  'Polish–Lithuanian Commonwealth': 'Polish Lithuanian|Poland and Lithuania|Polish-Lithuanian Union|Polish Lithuania|Polish Commonwealth|PLC|First Polish Republic|Commonwealth of Both Nations|Commonwealth of Two Nations|Republic of Both Nations|Rzeczpospolita',
   'Khmer Empire': 'Khmers|Angkor|Angkor Empire',
   'Umayyad Caliphate': 'Umayyads|Umayyad dynasty',
   'Abbasid Caliphate': 'Abbasid dynasty',
@@ -528,6 +563,11 @@ export const HISTORY_AUDIT = {
     // question uses: the local names (lang/) are lined up with the rows. And
     // pairs better known together than apart.
     'Josefina Vázquez Mota': { dropTags: 'mxpres mxpres-', tags: 'candidate' },
+    // Described when a wrong guess names them (KNOWN_PEOPLE).
+    Homer: { desc: 'legendary Greek poet of the Iliad and the Odyssey' }, Romulus: { desc: 'legendary founder and first king of Rome' }, Mary: { desc: 'mother of Jesus' }, 'David@-1039': { desc: 'biblical king of Israel and Judah' },
+    Solomon: { desc: 'biblical king of Israel, son of David' }, 'John the Baptist': { desc: '1st-century Jewish preacher who baptized Jesus' }, 'Benedict Arnold': { desc: 'American general who defected to the British (1741–1801)' },
+    'Jane Austen': { desc: 'English novelist (1775–1817)' }, 'Joseph Stalin': { desc: 'leader of the Soviet Union (1878–1953)' }, 'Mao Zedong': { desc: 'founder of the People\'s Republic of China (1893–1976)' }, Gerónimo: { name: 'Geronimo' }, 'Jesus Christ': { name: 'Jesus' },
+    'Jacquemart de Hesdin': { dropAliases: ['Odin', 'Hodin', 'Esdin'] },
     'Orville Wright': { fame: 78 }, 'Wilbur Wright': { fame: 78 }, 'Meriwether Lewis': { fame: 72 }, 'William Clark@1770': { fame: 72 },
     'Lázaro Cárdenas segundo': { name: 'Lázaro Cárdenas', dropAliases: ['segundo'] },
     'Julius Caesar': { dropTags: 'roman', born: -100, died: -44, desc: 'Roman general and dictator (100 BC–44 BC)' },
@@ -917,7 +957,7 @@ export const EVENT_AUDIT = {
   'Polish–Teutonic War of 1327–1332': { aliases: ['Teutonic War'] },
   'Polish–Teutonic War of 1431–35': { aliases: ['Teutonic War'] },
   'Polish-Lithuanian-Teutonic War': { aliases: ['Teutonic War', 'Polish–Teutonic War', 'Great War of 1409–1411'] },
-  'Battle of Vienna': { merge: 'Second Turkish Siege of Vienna', aliases: ['Second Siege of Vienna', 'Second Turkish Siege of Vienna'] },
+  'Battle of Vienna@1683': { merge: 'Second Turkish Siege of Vienna', aliases: ['Second Siege of Vienna', 'Second Turkish Siege of Vienna'] },
   'Battle of Ankara@1402': { merge: 'Siege of Ankara', aliases: ['Siege of Ankara'] },
   'Battle of the Persian Gate on the Mountain': { name: 'Battle of the Persian Gate', aliases: ['Persian Gate', 'Persian Gates', 'Battle of the Persian Gates'] },
   // The campaign's three fights go by its name.

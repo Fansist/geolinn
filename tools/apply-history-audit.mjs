@@ -21,12 +21,12 @@ const years = (r) => ('born' in r ? span(r.born, r.died) : span(r.start, r.end))
 
 function corrected(data, corrections, qualifier, transform = (record) => record) {
   const records = data.rows.map((row) => Object.assign(Object.fromEntries(data.cols.map((col, i) => [col, row[i]])), { [QID]: row.q }));
-  const merged = new Set(records.map((r) => corrections[r.name]?.merge).filter(Boolean));
+  const fixFor = (r) => corrections[r.name + '@' + qualifier(r)] || corrections[r.name] || {};
+  const merged = new Set(records.map((r) => fixFor(r).merge).filter(Boolean));
   data.rows = records
     .filter((r) => !merged.has(r.name))
     .map((r) => {
-      const fix = corrections[r.name + '@' + qualifier(r)] || corrections[r.name] || {};
-      const { dropTags, dropAliases, tags, aliases, merge, ...fields } = fix;
+      const { dropTags, dropAliases, tags, aliases, merge, ...fields } = fixFor(r);
       const before = years(r);
       if (dropTags || tags) {
         const remove = new Set((dropTags || '').split(' '));

@@ -641,11 +641,13 @@ const FARTHER = {
   person: { past: 20, event: 25, land: 20, town: 20, nature: 25 },
 };
 const PLACES = new Set(['land', 'town', 'nature']);
+/** Someone who is only in the game to say who a wrong guess is (KNOWN_PEOPLE in tools/history-extras.mjs). */
+const isKnown = ({ e }) => e.kind === 'person' && e.tags[0] === 'known';
 function describeWrong(atlas, rule, guess, k, hits) {
   const asked = groupOf(rule.kinds[0]);
   const words = (s) => normalize(s).split(' ').length;
   // "Cromwell", on a question about events, is Oliver and not a town in Connecticut.
-  const named = asked === 'event' ? (atlas.surnames.get(k) || []).map((h) => ({ ...h, via: 'surname' })) : [];
+  const named = asked === 'event' ? [...(atlas.surnames.get(k) || []), ...(atlas.index.get(k) || []).filter(isKnown)].map((h) => ({ ...h, via: 'surname' })) : [];
   const likely = [...hits, ...named].filter((h) => {
     if (rule.kinds.includes(h.e.kind) || h.via === 'surname') return true;
     const typed = key(h.label);
@@ -659,7 +661,9 @@ function describeWrong(atlas, rule, guess, k, hits) {
     return h.e.fame >= (part ? 40 : 60) && !(h.via === 'loose' && words(h.label) > words(guess));
   });
   const score = (h) => h.e.fame - (rule.kinds.includes(h.e.kind) ? 0 : FARTHER[asked][groupOf(h.e.kind)] ?? 0)
-    - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0);
+    - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0)
+    // "Kyiv" is the city before it is the cathedral there.
+    - (h.e.kind === 'site' && h.label !== h.e.name ? 15 : 0);
   const best = likely.sort((a, b) => score(b) - score(a))[0];
   // On a question about countries, "Columbia" is a slip on Colombia and not a city in
   // South Carolina: right or wrong, that is what it's read as.
@@ -1019,6 +1023,8 @@ export function matchGuess(atlas, rule, guess) {
   const m = matchOnce(atlas, rule, guess);
   const right = (x) => x?.status === 'correct';
   if (m.status === 'empty' || m.status === 'excluded' || (right(m) && m.via !== 'fuzzy')) return m;
+  // "Prince William" is Diana's son, not a king called William.
+  if (m.status === 'wrong' && m.via === 'exact' && rule.kinds.includes('person') && isKnown(m)) return m;
   // "N-Djemena": a letter before a hyphen may belong to the name, not mean North or South.
   const joined = String(guess).replace(/(^|\s)([ns])-(?=\p{L})/giu, '$1$2');
   const asked = {
@@ -1214,7 +1220,9 @@ function matchOnce(atlas, rule, guess, slips = true) {
   const lk = looseKey(guess, atlas.lang);
   const local = atlas.lang && atlas.lang !== 'en';
   const hits = [];
-  const add = (list, via) => { if (list) for (const h of list) hits.push({ ...h, via }); };
+  // Those only there to say who a wrong guess is matter where a person was asked for.
+  const persons = rule.kinds.includes('person');
+  const add = (list, via) => { if (list) for (const h of list) if (persons || !isKnown(h)) hits.push({ ...h, via }); };
   add(atlas.index.get(k), 'exact');
   add(atlas.loose.get(k), 'loose');
   if (lk && lk !== k) {
