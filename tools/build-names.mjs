@@ -16,7 +16,7 @@ import { key, normalize } from '../js/text.js';
 import { namesCheck } from '../js/local-names.js';
 import { rowsOf } from '../js/columns.js';
 import { STATE_NAMES } from './i18n/state-names.mjs';
-import { EVENT_NAMES } from './i18n/event-names.mjs';
+import { EVENT_NAMES, EVERYDAY_NAMES } from './i18n/event-names.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const SCRIPT = {
@@ -159,6 +159,11 @@ for (const lang of LANGS) {
         if (usable(t, lang) && !seen.has(key(t)) && t !== english) {
           seen.add(key(t));
           more.push(t);
+        }
+        for (const n of (kind === 'event' && EVERYDAY_NAMES[english]?.[lang]) || []) {
+          if (seen.has(key(n))) continue;
+          seen.add(key(n));
+          more.push(n);
         }
         if (shown || more.length) map[id] = [shown, ...more];
       }

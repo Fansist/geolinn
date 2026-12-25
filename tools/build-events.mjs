@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { applyEventAudit } from './apply-history-audit.mjs';
 import { foldEvents, FOLD } from './fold-countries.mjs';
 import path from 'node:path';
-import { key } from '../js/text.js';
+import { key, eventShortKeys } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen } from './wiki-helpers.mjs';
 import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS, SAME_PLACES, RENAMED_PLACES } from './event-lists.mjs';
@@ -83,6 +83,7 @@ const NAMED_TAGS = [
   ['rebellion', null, null, null],
   ['coup', null, ['event'], null],
   ['mutiny', null, ['event', 'war'], null],
+  ['tsunami', null, ['event'], null],
 ];
 // Only the name itself, not every alias: "Syrian Revolution" is one name for a civil war.
 const NAME_ONLY_TAGS = {
@@ -91,6 +92,7 @@ const NAME_ONLY_TAGS = {
   rebellion: /\b(?:Rebellion|Revolt|Uprising|Insurrection|Rising)\b/,
   coup: /\b(?:[Cc]oup|[Pp]utsch)\b/,
   mutiny: /\b[Mm]utiny\b/,
+  tsunami: /[Tt]sunami\b/,
 };
 // Battles whose description names the war they were part of.
 const WAR_IN_DESC = [
@@ -202,7 +204,7 @@ function eventAliases(name, kind, tags) {
   const op = /^Operation (.{4,})$/.exec(bare);
   if (op) out.push(op[1]);
   // "1906 San Francisco earthquake" is the San Francisco earthquake.
-  const dated = /^(?:\d{3,4}(?:[–-]\d{2,4})?) (.{6,})$/.exec(bare);
+  const dated = /^(?:(?:January|February|March|April|May|June|July|August|September|October|November|December) )?(?:\d{3,4}(?:[–-]\d{2,4})?) (.{6,})$/.exec(bare);
   if (dated) out.push(dated[1]);
   if (/^The /.test(bare)) out.push(bare.slice(4));
   // "Spanish flu pandemic" is the Spanish flu.
@@ -230,6 +232,11 @@ function eventAliases(name, kind, tags) {
     if (plain !== bare && plain.length >= 6) out.push(plain, plain.replace(/\b([Ww])ar$/, '$1ars'));
     const ofYears = /^(.{4,}?) of (?:\d{1,4}(?:\s?(?:BCE?|AD))?(?:\s?[–-]\s?\d{1,4})?(?:\s?(?:BCE?|AD))?)$/.exec(bare);
     if (ofYears) out.push(ofYears[1]);
+  }
+  // "Irish Rebellion of 1798", "German Revolution of 1918–1919"; not "Panic of 1837".
+  if (kind === 'event') {
+    const ofYears = /^(\S+ .+?) of \d{3,4}(?:[–-]\d{1,4})?$/.exec(bare);
+    if (ofYears && eventShortKeys(ofYears[1]).length) out.push(ofYears[1]);
   }
   // "Battles of Lexington and Concord": the Battle of Lexington, of Concord.
   const pair = /^Battles of (.+?) and (.+)$/.exec(bare);

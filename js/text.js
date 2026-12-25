@@ -457,6 +457,9 @@ export function rewordings(guess, { people = false, events = false, states = fal
     out.add(plain);
     for (const [test, said] of HAPPENED) if (test.test(plain)) out.add(plain.replace(test, said));
   }
+  // "Zika pandemic", "swine flu outbreak": whatever a disease's spread is called.
+  const sick = events && /^(?:the )?(.{3,}) (?:epidemics?|pandemics?|outbreaks?|plagues?|virus)$/.exec(spelled);
+  if (sick) out.add(sick[1]);
   const turned = new RegExp(`^(.{3,}) (${states && !slips ? `${OF_WORDS}|${STATE_WORDS}` : OF_WORDS})$`).exec(spelled);
   if (turned) out.add(`${turned[2]} of ${turned[1]}`);
   if (people) for (const x of [s, ...out]) if (TITLES.test(x)) out.add(x.replace(TITLES, ''));
@@ -464,6 +467,20 @@ export function rewordings(guess, { people = false, events = false, states = fal
   if (meant) out.add(meant);
   out.delete(s);
   return [...out].filter(Boolean);
+}
+
+/**
+ * A name said with a year, "Titanic 1912", "1986 Chernobyl", "Cannae 216 BC":
+ * the name, and the years it can mean (negative for BC, either without an era).
+ */
+export function namedInYear(guess) {
+  const s = normalize(guess);
+  const last = /^(.{3,}?)(?: (?:of|in|from))? (\d{3,4})(?: (bce?|ad|ce))?$/.exec(s);
+  const first = last ? null : /^(\d{3,4}) (?:the )?(\D.{2,})$/.exec(s);
+  if (!last && !first) return null;
+  const year = Number(last ? last[2] : first[1]);
+  const era = last?.[3];
+  return { name: last ? last[1] : first[2], years: era ? [era.startsWith('b') ? -year : year] : [year, -year] };
 }
 
 /** How many typos we forgive for a guess of this (key) length. */

@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, skeleton, surnamesOf, closeNames, eventShortKeys,
+  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, namedInYear, skeleton, surnamesOf, closeNames, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
@@ -586,6 +586,8 @@ export function compileRule(rule) {
     bySpelling: spell.length > 0,
     // "Name an empire", where a country's name stands for its empire.
     empires: w.tag === 'empire',
+    // "Name a revolution", where "Cuba" stands for the Cuban one.
+    asks: ASKS[w.tag || w.anyTag?.[0]] || (rule.kinds.length === 1 && rule.kinds[0] === 'war' && !w.tag ? ['# war'] : null),
   };
 }
 
@@ -875,6 +877,11 @@ export function* answerKeySteps(atlas, rule) {
       }
       // Surnames count as main names: "Chopin" is what people call him.
       if (e.kind === 'person' && rule.spellOk(e.name)) for (const s of surnamesOf(e.name)) put(s.replaceAll(' ', ''), e, s, true);
+      // On a question about assassinations, the victim's: "Trotsky".
+      if (rule.tag === 'assassination' && e.kind === 'event') {
+        const victim = VICTIM.exec(e.name)?.[1];
+        if (victim) for (const s of surnamesOf(victim)) put(s.replaceAll(' ', ''), e, e.name, true, { word: s });
+      }
       // So does what sets a war or event apart: "Algerian" for the Algerian War.
       if (e.kind === 'war' || e.kind === 'event') {
         for (const label of [e.name, ...e.aliases]) {
@@ -986,6 +993,24 @@ function battleAt(atlas, rule, guess) {
 }
 
 /**
+ * An event said with its year: "Titanic 1912", "1986 Chernobyl". The year has to
+ * be right, and tells events of one name apart: "Siege of Malta 1565".
+ */
+function inItsYear(atlas, rule, guess, asked) {
+  if (!rule.kinds.some((kind) => EVENT_KINDS.has(kind))) return null;
+  const said = namedInYear(guess);
+  if (!said) return null;
+  const then = ({ e }) => EVENT_KINDS.has(e.kind) && said.years.some((y) => y >= (e.start ?? e.end) - 1 && y <= (e.end ?? e.start) + 1);
+  for (const name of [said.name, ...rewordings(said.name, asked)]) {
+    const named = (atlas.index.get(key(name)) || []).filter((h) => then(h) && rule.test(h.e, h.label)).map((h) => ({ ...h, via: 'loose' }));
+    if (named.length) return { status: 'correct', ...pickBest(named) };
+    const m = matchOnce(atlas, rule, name);
+    if (m.status === 'correct' && then(m)) return m;
+  }
+  return null;
+}
+
+/**
  * Match a typed guess against the atlas for a compiled rule.
  * Returns { status: 'correct' | 'wrong' | 'unknown' | 'excluded' | 'empty', e, label, via }.
  * 'excluded': on a prompt about events, something the game leaves out on purpose.
@@ -1001,9 +1026,11 @@ export function matchGuess(atlas, rule, guess) {
     events: rule.kinds.some((kind) => kind === 'war' || kind === 'event'),
     states: rule.kinds.some((kind) => kind === 'country' || kind === 'pastcountry'),
   };
+  const dated = inItsYear(atlas, rule, guess, asked);
+  if (dated) return dated;
   const ways = placedIn(atlas, guess);
   const fights = rule.kinds.some((kind) => EVENT_KINDS.has(kind));
-  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : []), ...(rule.empires ? empireWays(atlas, guess) : [])];
+  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : []), ...(rule.empires ? empireWays(atlas, guess) : []), ...(rule.asks ? askedWays(atlas, rule, guess) : [])];
   let read = null; // what it is, said another way, when that isn't an answer
   // Another way to read it word for word comes before a slip: "Pope John Paul 2"
   // is John Paul II, though it is a letter closer to John Paul I.
@@ -1038,11 +1065,43 @@ function warWays(atlas, guess) {
   return a.flatMap((x) => b.flatMap((y) => [around(x, y), around(y, x)])).filter((x) => x !== normalize(guess));
 }
 
+// What a question asks for, by its tag, said with a place: "Lisbon" on one about
+// earthquakes is the Lisbon earthquake, "Cuba" on one about revolutions the Cuban.
+const ASKS = {
+  earthquake: ['# earthquake'],
+  tsunami: ['# tsunami'],
+  eruption: ['# eruption'],
+  fire: ['great fire of #', 'great # fire', '# fire', 'burning of #'],
+  goldrush: ['# gold rush'],
+  revolution: ['# revolution'],
+  rebellion: ['# rebellion', '# uprising', '# revolt', '# mutiny'],
+  mutiny: ['# mutiny'],
+  coup: ['# coup'],
+  civilwar: ['# civil war'],
+  independence: ['# war of independence', '# independence', 'independence of #', '# liberation war'],
+};
+// Peoples of countries whose own name for it isn't one word (the rest are in nationWords).
+const PEOPLES = { LK: 'sri lankan', DO: 'dominican', SV: 'salvadoran', CI: 'ivorian', ZA: 'south african', CD: 'congolese', CF: 'central african', KP: 'north korean', XK: 'kosovar', FJ: 'fijian', PG: 'papua new guinean', TL: 'east timorese', SR: 'surinamese', SL: 'sierra leonean' };
+const VICTIM = /^(?:Assassination|Murder|Killing|Death) of (.+)$/;
+function askedWays(atlas, rule, guess) {
+  const s = normalize(guess).replace(/^the /, '');
+  if (!s || s.split(' ').length > 4) return [];
+  // Wars go by the country itself: "Vietnam", but Germany isn't the German War.
+  const code = rule.asks[0] === '# war' ? null : countryCode(atlas, s);
+  // The place by its English name too: «Лиссабон», "Tokio".
+  const places = (atlas.index.get(key(s)) || []).filter((h) => !EVENT_KINDS.has(h.e.kind) && h.e.kind !== 'person').map((h) => normalize(h.e.name));
+  return [...new Set([s, ...places.slice(0, 3)]), ...(code ? [...nationWords(code), ...(PEOPLES[code] ? [PEOPLES[code]] : [])] : [])].flatMap((name) => rule.asks.map((form) => form.replace('#', name)));
+}
+
+/** The code of the country a guess names, or of its people. */
+function countryCode(atlas, s) {
+  const country = atlas.index.get(key(s))?.find((h) => h.e.kind === 'country')?.e;
+  return nationOf(s) || [...atlas.countryBy2].find(([, e]) => e === country)?.[0];
+}
+
 /** A country or its people, asked for an empire: "Mali" is the Mali Empire, "Britain" the British and "Egypt" the Egyptian one. */
 function empireWays(atlas, guess) {
-  const s = normalize(guess).replace(/^the /, '');
-  const country = atlas.index.get(key(s))?.find((h) => h.e.kind === 'country')?.e;
-  const code = nationOf(s) || [...atlas.countryBy2].find(([, e]) => e === country)?.[0];
+  const code = countryCode(atlas, normalize(guess).replace(/^the /, ''));
   if (!code) return [];
   const name = atlas.countryBy2.get(code)?.name;
   return [...nationWords(code).map((w) => `${w} empire`), ...(name ? [`${name} empire`, `empire of ${name}`] : [])];
@@ -1053,8 +1112,7 @@ function independenceWays(atlas, guess) {
   const s = normalize(guess).replace(/^the /, '');
   const m = /^(?:war of )?independence(?: war)? (?:of|for|in) (?:the )?(.+)$/.exec(s) || /^(.+?) (?:war of )?independence(?: war| day)?$/.exec(s);
   if (!m) return [];
-  const country = atlas.index.get(key(m[1]))?.find((h) => h.e.kind === 'country')?.e;
-  const code = nationOf(m[1]) || [...atlas.countryBy2].find(([, e]) => e === country)?.[0];
+  const code = countryCode(atlas, m[1]);
   if (!code) return [];
   const name = atlas.countryBy2.get(code)?.name;
   return [

@@ -810,6 +810,32 @@ if (hasHistory) {
   for (const [id, guess] of [['h-p-philosopher', 'Louis Pasteur'], ['h-p-painter-GB', 'Bob Ross'], ['h-p-painter-NL', 'Magritte'], ['h-p-composer-FR', 'Hans Zimmer']]) check(id, guess, 'wrong');
 }
 
+// December 25 reports: events by the names players use.
+if (hasHistory) {
+  console.log('events by the names players use');
+  const check = (id, guess, status, name) => {
+    const m = matchGuess(atlas, compileRule(prompts.find((p) => p.id === id).rule), guess);
+    if (m.status !== status || (name && m.e?.name !== name)) { failures++; console.log(`FAIL ${id} "${guess}": ${m.status} ${m.e?.name || ''}, wanted ${status} ${name || ''}`); }
+  };
+  for (const [id, guess, name] of [
+    ['h-ev-epidemic', 'hiv', 'HIV/AIDS'], ['h-ev-epidemic', 'corona', 'COVID-19 pandemic'], ['h-ev-epidemic', 'cholera', 'Third cholera pandemic'], ['h-ev-epidemic', 'rubella', '1964–1965 rubella epidemic'],
+    // The place alone, for the event of the kind asked for.
+    ['h-ev-earthquake', 'San Francisco', '1906 San Francisco earthquake'], ['h-ev-earthquake', 'Nepal', 'April 2015 Nepal earthquake'], ['h-ev-tsunami', 'Lisbon', '1755 Lisbon earthquake'],
+    ['h-ev-fire', 'Rome', 'Great Fire of Rome'], ['h-ev-goldrush', 'Australia', 'Australian gold rush'], ['h-ev-eruption', 'Santorini', 'Minoan eruption'], ['h-ev-mutiny', 'Kiel', 'Kiel mutiny'],
+    ['h-ev-revolution', 'Cuba', 'Cuban Revolution'], ['h-ev-revolution', 'France', 'French Revolution'], ['h-ev-revolution', 'French Revolution', 'French Revolution'], ['h-ev-coup', 'Chile', "1973 Chilean coup d'état"],
+    ['h-ev-rebellion', 'Ireland', 'Irish Rebellion of 1798'], ['h-war-civil', 'Spain', 'Spanish Civil War'], ['h-war-civil', 'Sri Lanka', 'Sri Lankan Civil War'], ['h-war-independence', 'Algeria', 'Algerian War'],
+    ['h-war-independence', 'Israel', '1948 Arab–Israeli War'], ['h-war-any', 'Vietnam', 'Vietnam War'], ['h-war-any', 'Kosovo', 'Kosovo War'],
+    ['h-ev-assassination', 'Trotsky', 'Assassination of Leon Trotsky'], ['h-ev-assassination', 'Martin Luther King', 'Assassination of Martin Luther King Jr.'],
+    // With its year, which has to be right and tells two of a name apart.
+    ['h-ev-any', 'Titanic 1912', 'Sinking of the Titanic'], ['h-ev-any', '1986 Chernobyl', 'Chernobyl disaster'], ['h-ev-any', 'Cannae 216 BC', 'Battle of Cannae'], ['h-ev-epidemic', 'Russian flu of 1977', '1977 Russian flu epidemic'],
+  ]) check(id, guess, 'correct', name);
+  check('h-ev-any', 'Titanic 1915', 'unknown');
+  // A place without such an event, or a country that isn't what a war is called.
+  for (const [id, guess] of [['h-ev-earthquake', 'France'], ['h-ev-revolution', 'Canada'], ['h-ev-coup', 'United States'], ['h-war-any', 'Germany'], ['h-war-independence', 'France'], ['h-ev-epidemic', 'China'], ['h-ev-any', 'Vietnam']]) check(id, guess, 'wrong');
+  const siege = (y) => matchGuess(atlas, compileRule({ kinds: ['battle'] }), `Siege of Malta ${y}`).e;
+  if (!(siege(1565)?.start === 1565 && siege(1942)?.end >= 1942 && siege(1565) !== siege(1942))) { failures++; console.log('FAIL the Siege of Malta by its year'); }
+}
+
 // UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
 if (hasHistory) {
   for (const name of FAMOUS_SITES) check('h-whs-any', name, 'correct');
@@ -1081,6 +1107,9 @@ if (hasHistory && hasEvents) {
   for (const [guess, name] of [['Азенкур', 'Agincourt'], ['Ватерлоо', 'Waterloo'], ['Полтава', 'Poltava'], ['Бородино', 'Borodino'], ['Курск', 'Kursk'], ['Сталинград', 'Stalingrad'],
     ['Фермопилы', 'Thermopylae'], ['Трафальгар', 'Trafalgar'], ['Канны', 'Cannae']]) checkIn(ru, 'ru', 'h-bt-any', guess, 'correct', `Battle of ${name}`);
   checkIn(ru, 'ru', 'h-bt-any', 'Лондон', 'wrong');
+  // Epidemics as people call them, and an event by its country or city.
+  for (const [id, guess, name] of [['h-ev-epidemic', 'чума', 'Black Death'], ['h-ev-epidemic', 'корона', 'COVID-19 pandemic'], ['h-ev-epidemic', 'СПИД', 'HIV/AIDS'], ['h-ev-epidemic', 'холера', 'Third cholera pandemic'],
+    ['h-ev-epidemic', 'оспа', 'Smallpox in the Americas'], ['h-ev-earthquake', 'Лиссабон', '1755 Lisbon earthquake'], ['h-ev-revolution', 'Куба', 'Cuban Revolution'], ['h-war-civil', 'Испания', 'Spanish Civil War']]) checkIn(ru, 'ru', id, guess, 'correct', name);
   for (const [guess, name] of [['Гренландия', 'Greenland'], ['Гонконг', 'Hong Kong'], ['Пуэрто-Рико', 'Puerto Rico']]) {
     assert.equal(checkIn(ru, 'ru', 'c-start-a', guess, 'wrong', name).e.kind, 'territory', guess);
   }
@@ -2393,6 +2422,8 @@ if (hasHistory && hasEvents) {
   const { rows } = read('events.json');
   const names = new Set(rows.map((r) => r[0]));
   assert.deepEqual(Object.values(MORE_EVENTS).map((e) => e.name).filter((n) => !names.has(n)), [], 'famous events not in the data');
+  const { EVENT_NAMES, EVERYDAY_NAMES } = await import('./i18n/event-names.mjs');
+  assert.deepEqual([...Object.keys(EVENT_NAMES), ...Object.keys(EVERYDAY_NAMES)].filter((n) => !names.has(n)), [], 'translated events not in the data');
   console.log(`hand-made tables: nothing twice, ${MORE_EVENT_LINES} famous events in the data`);
 }
 

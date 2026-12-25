@@ -263,6 +263,47 @@ Hurricane Katrina||||2005||US|Katrina
 Great Recession||||2007|2009|-|
 Deepwater Horizon oil spill||||2010||US|BP Oil Spill;Deepwater Horizon
 Fukushima nuclear accident||||2011||JP|Fukushima;Fukushima Disaster;Fukushima Daiichi Nuclear Disaster
+Smallpox ~68|Smallpox in the Americas||epidemic|1520|1800|MX PE US|Smallpox;Small Pox;Smallpox Epidemic;Smallpox Pandemic;New World Smallpox;Smallpox in the New World;1520 Mexico Smallpox Epidemic;Smallpox in Mexico|epidemics that Europeans brought to the New World
+Polio ~62|Polio epidemics||epidemic|1894|1955|US SE|Polio;Polio Epidemic;Polio Outbreak;Poliomyelitis;Infantile Paralysis;New York Polio Epidemic;1916 Polio Epidemic;1952 Polio Epidemic|summer outbreaks, such as New York's in 1916
+Tuberculosis ~60|White Plague||epidemic|1700|1900|GB FR US|Tuberculosis;TB;Consumption;Tuberculosis Epidemic;Great White Plague|the tuberculosis epidemic of Europe and America
+Malaria ~58|Malaria epidemics||epidemic|1934|1935|LK|Malaria;Malaria Epidemic;Malaria Outbreak;Ceylon Malaria Epidemic|such as the one that struck Ceylon
+Measles ~58|Measles epidemics||epidemic|1875||FJ|Measles;Measles Epidemic;Measles Outbreak;Fiji Measles Outbreak|such as the one that struck Fiji
+Epidemic typhus ~54|Typhus epidemic||epidemic|1918|1922|RU UA PL|Typhus;Typhus Outbreak;Russian Typhus Epidemic;Russia Typhus Epidemic|swept Russia after the First World War
+Typhoid fever ~52|Typhoid outbreaks||epidemic|1906|1907|US|Typhoid;Typhoid Fever;Typhoid Mary;Typhoid Epidemic;Typhoid Outbreak|such as those "Typhoid Mary" spread in New York
+Leprosy ~50|Leprosy in medieval Europe||epidemic|1000|1300|FR GB IT|Leprosy;Leprosy Epidemic;Hansen's Disease|when towns built leper houses
+Syphilis ~50|Syphilis epidemic of 1495||epidemic|1495||IT FR|Syphilis;Syphilis Epidemic;Great Pox;French Disease|first known outbreak in Europe, at Naples
+Marburg virus disease ~44|1967 Marburg virus outbreak||epidemic|1967||DE RS|Marburg;Marburg Virus;Marburg Outbreak;Marburg Virus Outbreak|began in laboratories in Marburg, Frankfurt and Belgrade
+1817–1824 cholera pandemic|First cholera pandemic||epidemic|1817|1824|IN BD TH ID OM IR|1817–1824 Cholera Pandemic;First Asiatic Cholera Pandemic
+1826–1837 cholera pandemic|Second cholera pandemic||epidemic|1826|1837|IN RU GB FR US|1826–1837 Cholera Pandemic;Second Asiatic Cholera Pandemic;1832 Cholera Epidemic
+1846–1860 cholera pandemic ~66|Third cholera pandemic||epidemic|1846|1860|IN RU GB US|Cholera;Cholera Pandemic;Cholera Epidemic;Cholera Outbreak;Asiatic Cholera;1846–1860 Cholera Pandemic
+1863–1875 cholera pandemic|Fourth cholera pandemic||epidemic|1863|1875|IN SA EG RU|1863–1875 Cholera Pandemic
+1881–1896 cholera pandemic|Fifth cholera pandemic||epidemic|1881|1896|IN EG RU DE|1881–1896 Cholera Pandemic
+1899–1923 cholera pandemic|Sixth cholera pandemic||epidemic|1899|1923|IN RU EG|1899–1923 Cholera Pandemic
+Second plague pandemic|||epidemic|1340|1880|-|Second Plague;Second Pandemic
+Third plague pandemic|||epidemic|1855|1945|CN IN|Third Plague;Third Pandemic;Modern Plague
+1889–1890 pandemic|1889–1890 flu pandemic||epidemic|1889|1890|RU FR DE GB US|1889–1890 Pandemic;Russian Flu;Russian Flu Pandemic;Asiatic Flu;1889 Flu Pandemic;1889 Russian Flu
+Cocoliztli epidemics|||epidemic|1545|1581|MX|Cocoliztli;Cocoliztli Epidemic;Cocolitzli;Cocoliztli Epidemic of 1545
+Sweating sickness|||epidemic|1485|1551|GB|English Sweat;English Sweating Sickness;Sweating Sickness Epidemic
+Dancing plague of 1518|||epidemic|1518||FR|Dancing Plague;Dancing Mania;Dance Epidemic of 1518;Dancing Epidemic;Strasbourg Dancing Plague
+1847 North American typhus epidemic|||epidemic|1847|1848|CA US|Ship Fever
+Lower Mississippi Valley yellow fever epidemic of 1878|1878 yellow fever epidemic||epidemic|1878||US|Lower Mississippi Valley Yellow Fever Epidemic of 1878;Memphis Yellow Fever;Memphis Yellow Fever Epidemic
+1925 serum run to Nome|||epidemic|1925||US|Nome Serum Run;Diphtheria;Diphtheria Epidemic;Diphtheria Outbreak;Nome Diphtheria Epidemic;Great Race of Mercy|sled dogs, Balto among them, raced a cure for diphtheria to Alaska
+1976 Philadelphia Legionnaires' disease outbreak ~44|||epidemic|1976||US|Legionnaires' Disease;Legionnaires;Legionnaires' Disease Outbreak;Legionnaires' Outbreak
+United Kingdom BSE outbreak ~50|Mad cow disease outbreak||epidemic|1986|1998|GB|Mad Cow Disease;Mad Cow;BSE;Bovine Spongiform Encephalopathy;United Kingdom BSE Outbreak
+2001 United Kingdom foot-and-mouth outbreak ~46|||epidemic|2001||GB|Foot and Mouth Disease;Foot and Mouth;Foot-and-Mouth Outbreak;Hoof and Mouth Disease
+1998–1999 Malaysia Nipah virus outbreak ~44|||epidemic|1998|1999|MY SG|Nipah;Nipah Virus;Nipah Outbreak;Nipah Virus Outbreak
+West Nile virus in the United States ~44|1999 West Nile virus outbreak||epidemic|1999||US|West Nile Virus;West Nile;West Nile Fever;West Nile Virus Outbreak;West Nile Virus Epidemic|began in New York
+Opioid epidemic|||epidemic|1999||US CA|Opioid Crisis;Opioids;Fentanyl Crisis;Opioid Epidemic in the United States
+MERS outbreak|||epidemic|2012||SA KR|MERS;MERS Epidemic;Middle East Respiratory Syndrome;Middle East Respiratory Syndrome Outbreak;Camel Flu
+2022–2023 mpox outbreak|||epidemic|2022|2023|GB US ES|Monkeypox;Monkey Pox;Mpox;Monkeypox Outbreak;Mpox Outbreak;Monkeypox Epidemic
+2019 Samoa measles outbreak|||epidemic|2019|2020|WS|Samoa Measles Outbreak
+2013–2014 chikungunya outbreak ~42|||epidemic|2013|2014|-|Chikungunya;Chikungunya Outbreak;Chikungunya Epidemic
+1993 Four Corners hantavirus outbreak|||epidemic|1993||US|Four Corners Hantavirus;Hantavirus;Hantavirus Outbreak
+Scarlet fever ~52|Scarlet fever pandemic||epidemic|1820|1880|GB US DE|Scarlet Fever;Scarlet Fever Epidemic;Scarlet Fever Outbreak;Scarlatina|killed many children in Europe and North America
+Rubella ~48|1964–1965 rubella epidemic||epidemic|1964|1965|US|Rubella;Rubella Epidemic;Rubella Outbreak;German Measles|the last great one in the United States
+Whooping cough ~48|Whooping cough epidemics||epidemic|2012||US|Whooping Cough;Whooping Cough Epidemic;Whooping Cough Outbreak;Pertussis;Pertussis Epidemic|such as Washington State's
+Lassa fever ~44|2018 Nigeria Lassa fever outbreak||epidemic|2018||NG|Lassa;Lassa Fever;Lassa Fever Epidemic;Lassa Fever Outbreak;Lassa Virus|the largest known until then
+Hepatitis A ~46|1988 Shanghai hepatitis A epidemic||epidemic|1988||CN|Hepatitis;Hepatitis A;Hepatitis Epidemic;Hepatitis Outbreak;Hepatitis A Epidemic;Shanghai Hepatitis Epidemic|some 300,000 people fell ill from eating raw clams
 `;
 
 const number = (s) => (s === '' || s == null ? undefined : Number(s));
