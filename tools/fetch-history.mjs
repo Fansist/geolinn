@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { HERITAGE_LANDMARKS } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_STATES } from './history-extras.mjs';
+import { ANCIENT_ADDED } from './ancient-places.mjs';
 import { LINE_LANGS, descSays, linesCount } from './people-roles.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -374,7 +375,8 @@ for (let i = 0; i < extraHeritage.length; i += CHUNK) {
 fillMissing('heritagex', extraHeritage, placeDetails, CHUNK);
 // Famous places the lists above miss (the Lighthouse of Alexandria), by title.
 const sitesExtra = byTitle('sites-extra', Object.keys(EXTRA_SITES));
-fillMissing('sitesx', sitesExtra.map((r) => r.s), placeDetails, CHUNK);
+const ancientAdded = byTitle('sites-extra', Object.keys(ANCIENT_ADDED));
+fillMissing('sitesx', [...sitesExtra, ...ancientAdded].map((r) => r.s), placeDetails, CHUNK);
 // When each place was built or founded: anything from before 500 AD is ancient,
 // whatever its one-line description says (the Aqueduct of Segovia).
 const allSites = [...new Set([...ancient, ...heritage].map((r) => r.s).concat(extraHeritage, sitesExtra.map((r) => r.s)))].sort();

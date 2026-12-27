@@ -54,6 +54,12 @@ export const EXTRA_PEOPLE = {
   'Theodore Maiman': 'inventor',
   'Bartolomeo Cristofori': 'inventor',
   'Hildegard of Bingen': 'composer',
+  // Hymn writers, troubadours, minnesingers and court musicians: composers of
+  // their time, though Wikidata calls them saints and poets.
+  'Romanos the Melodist': 'composer', 'Cosmas of Maiuma': 'composer', Yared: 'composer', 'John of Damascus': 'composer-', 'Ephrem the Syrian': 'composer-', 'Andrew of Crete': 'composer-',
+  'Hermann of Reichenau': 'composer-', Limenius: 'composer', Terpander: 'composer', Barbad: 'composer', Ziryab: 'composer', 'Ibrahim al-Mawsili': 'composer', 'Safi al-Din al-Urmawi': 'composer',
+  'Amir Khusrau': 'composer-', 'Jiang Kui': 'composer', 'Walther von der Vogelweide': 'composer', 'Heinrich Frauenlob': 'composer', 'Bernart de Ventadorn': 'composer', 'Jaufre Rudel': 'composer',
+  Marcabru: 'composer', 'Comtessa de Dia': 'composer', 'Bertran de Born': 'composer-', 'Raimbaut de Vaqueiras': 'composer', 'Blondel de Nesle': 'composer', 'Gace Brulé': 'composer', 'Theobald I of Navarre': 'composer-',
   'Cleopatra II': 'pharaoh',
   'Clovis I': 'frmonarch',
   Charlemagne: 'frmonarch',
@@ -182,6 +188,8 @@ export const EXTRA_SITE_FIXES = {
   'Drottningholm Palace': { aliases: ['Drottningholm'] },
   'Medina of Fez': { aliases: ['Fez', 'Fes', 'Fès'] },
   'Second Temple': { ccs: 'IL' },
+  Banias: { ccs: 'IL SY' }, // at the foot of the Golan Heights
+  Semna: { ccs: 'SD' }, // an Egyptian fort, but in today's Sudan
   "Solomon's Temple": { ccs: 'IL' },
 };
 
@@ -572,7 +580,7 @@ export const HISTORY_AUDIT = {
     'Lázaro Cárdenas segundo': { name: 'Lázaro Cárdenas', dropAliases: ['segundo'] },
     'Julius Caesar': { dropTags: 'roman', born: -100, died: -44, desc: 'Roman general and dictator (100 BC–44 BC)' },
     // Dates as the history books give them, where Wikidata has only a century or picks an odd one.
-    'The Buddha': { born: -563, died: -483 }, Pythagoras: { born: -570, died: -495 }, Archimedes: { died: -212 }, Epicurus: { born: -341 },
+    'Jaufré Rudel': { born: 1113, died: 1148 }, 'The Buddha': { born: -563, died: -483 }, Pythagoras: { born: -570, died: -495 }, Archimedes: { died: -212 }, Epicurus: { born: -341 },
     Enheduanna: { born: -2285, died: -2250 }, 'Diogenes of Sinope': { born: -412 }, Lucretius: { born: -99 }, Phidias: { born: -480 },
     'Hernando de Soto': { born: 1497 }, Galen: { died: 216 },
     'Zhuang Zhou': { aliases: ['Zhuangzi'] },
@@ -863,6 +871,7 @@ Battle of Sanfengshan;Sack of Chernigov;Battle of Waliyan;Siege of Khokhanaberd;
   hundredyears: "Siege of Breteuil",
 };
 export const EVENT_AUDIT = {
+  'Battle of Bunker Hill': { aliases: ["Breed's Hill", "Battle of Breed's Hill"] }, // where most of it was fought
   'Battle of the Maureaco Fields': {
     name: 'Battle of the Catalaunian Plains',
     aliases: ['Catalaunian Plains', 'Catalaunian Fields', 'Battle of the Catalaunian Fields', 'Battle of Châlons', 'Battle of Chalons', 'Châlons'],

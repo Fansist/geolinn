@@ -99,6 +99,12 @@ const NAME_FIXES = {
   id: { 'German occupation of Albania': ['Pendudukan Jerman di Albania'] }, // was "Kingdom of Albania"
 };
 
+// Names of a site that don't say which: "Altstadt" is what Germans call the Old
+// Town of Edinburgh, but only there. The fuller name is used, or the English one.
+const BARE_NAMES = new Set(['Altstadt', 'Innenstadt', 'Amphitheater', 'Agora', 'Römisches Theater', 'Teatro Romano', 'Ciudad Vieja', 'Casco antiguo', 'Centro histórico',
+  'Medina', 'Médina', 'Cidade Velha', 'Cidade Antiga', 'Vieille ville', 'Centre historique', 'Kota Lama', 'Kota Tua', 'Старый город', 'Исторический центр', 'Римский театр',
+  'Римский мост', 'Медина', 'Παλιά Πόλη', 'Αγορά', 'העיר העתיקה'].map((n) => normalize(n)));
+
 // "Burlington (Vermont)" is Burlington; Hebrew abbreviations keep their
 // gershayim (ארה"ב as ארה״ב), which names can't otherwise contain.
 const tidy = (s) => String(s || '')
@@ -164,6 +170,10 @@ for (const lang of LANGS) {
           if (seen.has(key(n))) continue;
           seen.add(key(n));
           more.push(n);
+        }
+        if (group === 'sites' && words(english).length > 1 && BARE_NAMES.has(normalize(shown))) {
+          const fuller = more.findIndex((n) => normalize(n).split(' ').length > normalize(shown).split(' ').length);
+          shown = fuller < 0 ? '' : more.splice(fuller, 1)[0];
         }
         if (shown || more.length) map[id] = [shown, ...more];
       }

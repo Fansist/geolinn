@@ -91,6 +91,8 @@ export const SHORT_NAMES = {
   Q1096744: "Claude de Jouffroy d'Abbans", Q764254: 'François de La Boullaye-Le Gouz',
 };
 export const NICKNAMES = {
+  'Romanos the Melodist': ['Saint Romanos', 'Romanus', 'Saint Romanus', 'Roman the Melodist'], Yared: ['Saint Yared'], 'Heinrich Frauenlob': ['Frauenlob'],
+  'Comtessa de Dia': ['Beatriz de Dia', 'Beatritz de Dia', 'Countess of Dia'], 'Amir Khusrau': ['Amir Khusro', 'Amir Khusraw'], 'Theobald I of Navarre': ['Theobald of Navarre', 'Thibaut de Champagne'],
   'Abraham Lincoln': ['Abe Lincoln', 'Honest Abe'], 'John F. Kennedy': ['JFK'], 'Lyndon B. Johnson': ['LBJ'],
   'Franklin Delano Roosevelt': ['FDR', 'Franklin D. Roosevelt', 'Franklin Roosevelt'], 'Theodore Roosevelt': ['Teddy Roosevelt'],
   'Napoleon': ['Napoleon Bonaparte', 'Napoleon I', 'Bonaparte'], 'Elizabeth I of England': ['Queen Elizabeth I'],

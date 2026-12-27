@@ -528,7 +528,8 @@ export function compileRule(rule) {
     });
   }
   if (w.bornFrom != null) tests.push((e) => e.born != null && e.born >= w.bornFrom);
-  if (w.bornTo != null) tests.push((e) => e.born != null && e.born <= w.bornTo);
+  // Who died before 1500 was born before 1500, even if nobody knows when.
+  if (w.bornTo != null) tests.push((e) => (e.born != null ? e.born <= w.bornTo : w.bornFrom == null && e.died != null && e.died <= w.bornTo));
   // An event's year is when it began (or, failing that, ended). An "event of the
   // 1800s" may have begun earlier, if at least half of it happened then: the
   // Industrial Revolution (1760-1840). Not a treaty, whose end is when it lapsed.
@@ -831,6 +832,7 @@ export function* answerKeySteps(atlas, rule) {
     for (const e of atlas.byKind.get(kind) || []) {
       if (n++ % PAUSE === 0) yield;
       if (!rule.entityOk(e)) continue;
+      let spots = NO_TAGS; // a battle's place by halves and without its landform
       if (e.kind === 'site') {
         for (const label of [e.name, ...e.aliases]) {
           const c = siteKey(label);
@@ -855,9 +857,17 @@ export function* answerKeySteps(atlas, rule) {
           const p = battlePlace(label);
           add(p.k, p);
           for (const half of p.parts) if (half !== p.k) add(half, p);
+          if (i < 0) spots = p.parts;
+        }
+        // The Busan Perimeter is another name of the Pusan Perimeter's place: "Busan".
+        for (const label of e.placeNames || []) {
+          if (!rule.labelOk(e, label) || !rule.spellOk(rule.spellOf(e, label))) continue;
+          const p = battlePlace(label);
+          for (const spot of p.parts) add(spot, p);
         }
       }
       if (e.fame < answerFuzzyFame(e)) continue;
+      for (const spot of spots) put(spot, e, e.name, false);
       // "Ajnta" for the Ajanta Caves: a slip on the short name counts as well.
       if (e.kind === 'site' && rule.spellOk(rule.spellOf(e, e.name))) put(siteKey(e.name), e, e.name, false);
       for (const label of [e.name, ...e.aliases]) {
@@ -865,7 +875,11 @@ export function* answerKeySteps(atlas, rule) {
         const own = label === e.name || (e.kind === 'battle' && e.name.endsWith(` ${label}`));
         if (rule.spellOk(rule.spellOf(e, label))) put(label === e.name ? e.k : key(label), e, label, own);
       }
-      for (const label of e.placeNames || []) if (rule.labelOk(e, label) && rule.spellOk(rule.spellOf(e, label))) put(key(label), e, label, false, { second: 1 });
+      for (const label of e.placeNames || []) {
+        if (!rule.labelOk(e, label) || !rule.spellOk(rule.spellOf(e, label))) continue;
+        put(key(label), e, label, false, { second: 1 });
+        if (e.kind === 'battle') for (const spot of battlePlace(label).parts) put(spot, e, label, false, { second: 1 }); // "Busan"
+      }
       // "Elicot" for Ellicott City, "Gallile" for the Sea of Galilee.
       if (!NO_NAMESAKES.has(e.kind) && rule.spellOk(rule.spellOf(e, e.name))) put(looseKey(e.name), e, e.name, false);
       // Names in the player's language, judged on spelling by the English name.
@@ -1248,6 +1262,13 @@ function matchOnce(atlas, rule, guess, slips = true) {
       const at = hits.flatMap((h) => [h.e.k, looseKey(h.e.name)]).flatMap((n) => atlas.index.get(n) || [])
         .filter((x) => there(x.e.kind) && rule.test(x.e, x.label)).map((x) => ({ ...x, via: 'loose' }));
       if (at.length) return { status: 'correct', ...pickBest(at) };
+      // And a battle by where it was: «Пусан» is Busan, of the Pusan Perimeter.
+      if (local && rule.kinds.includes('battle')) {
+        for (const h of hits) {
+          const b = (h.e.kind === 'city' || h.e.kind === 'physical') && battleAt(atlas, rule, h.e.name);
+          if (b) return { status: 'correct', e: b.e, label: b.label, via: 'loose' };
+        }
+      }
     }
     wrong = true;
   }

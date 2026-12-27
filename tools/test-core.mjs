@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, matchLoosely, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
-import { key, rng, normalize, looseKey } from '../js/text.js';
+import { key, rng, normalize, looseKey, battlePlaceKeys } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { FAMOUS_SITES } from './must-accept-more.mjs';
@@ -860,6 +860,45 @@ if (hasHistory) {
   assert.deepEqual(known.filter((e) => rules.some((r) => r.test(e))).map((e) => e.name), [], 'someone described only for wrong guesses answers a question');
 }
 
+// December 27 reports: ancient places by today's names, battles by the place
+// without its landform, early composers.
+if (hasHistory) {
+  console.log('ancient places, battlefields and early composers by the names players use');
+  for (const [id, names] of [
+    ['h-ancient-SY', 'Aleppo|Ancient City Of Allepo|Homs|Hama|Latakia'], ['h-ancient-IT', 'Rome|Naples|Turin|Crotone'], ['h-ancient-FR', 'Paris|Lyon|Chauvet|Carnac'], ['h-ancient-GB', 'York|London|Must Farm|Danebury'],
+    ['h-ancient-TR', 'Istanbul|Izmir|Trabzon|Cappadocia'], ['h-ancient-LB', 'Beirut|Tripoli'], ['h-ancient-IN', 'Varanasi|Tanjore|Patna'], ['h-ancient-CN', 'Luoyang|Dunhuang|Anyang'], ['h-ancient-PE', 'Cusco'],
+    ['h-ancient-GR', 'Delos|Piraeus'], ['h-ancient-DE', 'Neanderthal|Kalkriese'], ['h-anc2-JP', 'Kyoto|Nara|Todai-ji'], ['h-anc2-IE', 'Knowth|Poulnabrone'],
+    ['h-bt-in-KR-1900s', 'Busan|Battle of Busan|Pusan|Busan Perimeter|busaan'], ['h-bt-ww2', 'Hurtgen|Falaise|Courland|Demyansk|Ruhr|Matapan|Seelow'], ['h-bt-ww1', 'Vimy|Belleau'], ['h-bt-acw', 'Sumter|Malvern'],
+    ['h-bt-amrevwar', "Guilford|Breed's Hill|Ticonderoga"],
+    ['h-p-composer-early', 'St Romanos|Saint Romanus|Frauenlob|Jacopo da Bologna|Ziryab|Walther von der Vogelweide|Amir Khusro|Yared'],
+  ]) for (const name of names.split('|')) check(id, name, 'correct');
+  // Not ancient, however old; not a place at all; not a composer.
+  for (const [id, names] of [
+    ['h-ancient-IT', 'Venice|Pisa'], ['h-ancient-IN', 'Taj Mahal|Agra'], ['h-ancient-CN', 'Forbidden City|Beijing'], ['h-ancient-DE', 'Berlin'], ['h-ancient-IQ', 'Baghdad'], ['h-ancient-ES', 'Alhambra'], ['h-bt-acw', 'White'],
+    ['h-p-composer-early', 'Guido of Arezzo|Thomas Tallis'],
+  ]) for (const name of names.split('|')) check(id, name, 'wrong');
+  for (const name of ['Pocket', 'Forest', 'Ridge']) assert.notEqual(matchGuess(atlas, compileRule(byId.get('h-bt-ww2').rule), name).status, 'correct', `"${name}" alone is no battle`);
+  assert.deepEqual(battlePlaceKeys('Bolsa de Falaise', 'es'), ['bolsafalaise', 'falaise']);
+  assert.ok(battlePlaceKeys('Schlacht um die Seelower Höhen', 'de').includes('seelow'));
+  assert.deepEqual(battlePlaceKeys('Schlacht bei Hannover', 'de'), ['hannover'], 'no landform, no ending cut off');
+  // A place whose only description is "human settlement" is told by its country.
+  const plain = atlas.byKind.get('site').filter((e) => /^(?:human settlement|settlement|city|town|village|ruins)$/i.test(e.desc));
+  assert.deepEqual(plain.map((e) => e.name), [], 'sites with nothing but a type as their description');
+}
+// No live question asks what another one asks (Japan's ancient sites have one id,
+// however many are added).
+{
+  const seen = new Map();
+  const twice = [];
+  for (const p of prompts) {
+    if (p.retired) continue;
+    const asks = JSON.stringify([p.text, p.of || null, p.show || null]);
+    if (seen.has(asks)) twice.push(`${seen.get(asks)} and ${p.id}: ${p.text}`);
+    seen.set(asks, p.id);
+  }
+  assert.deepEqual(twice, [], 'the same question twice');
+}
+
 // UNESCO's list (tools/world-heritage.mjs): every site by each of its names.
 if (hasHistory) {
   for (const name of FAMOUS_SITES) check('h-whs-any', name, 'correct');
@@ -1147,6 +1186,11 @@ if (hasHistory && hasEvents) {
   checkIn(ru, 'ru', 'c-start-g', 'Германия', 'correct', 'Germany');
   checkIn(ru, 'ru', 'c-start-a', 'Германия', 'wrong');
   checkIn(ru, 'ru', 'c-start-a', 'Австрия', 'correct', 'Austria');
+  // An ancient site or battle by its town's name in the player's language, whatever English calls it.
+  checkIn(ru, 'ru', 'h-ancient-GB', 'Йорк', 'correct', 'Eboracum');
+  checkIn(ru, 'ru', 'h-ancient-SY', 'Хомс', 'correct', 'Homs');
+  checkIn(ru, 'ru', 'h-bt-in-KR-1900s', 'Пусан', 'correct', 'Battle of Pusan Perimeter');
+  checkIn(ru, 'ru', 'h-bt-in-KR-1900s', 'Москва', 'wrong');
   const ruFrance = ru.countryBy2.get('FR');
   assert.equal(ruFrance.local, 'Франция');
 
@@ -1166,6 +1210,9 @@ if (hasHistory && hasEvents) {
   checkIn(he, 'he', 'c-cont-EU', 'צרפת', 'correct', 'France');
   checkIn(he, 'he', 'c-cont-EU', 'גֶּרְמַנְיָה', 'correct', 'Germany');
   checkIn(he, 'he', 'ci-in-FR', 'פריז', 'correct', 'Paris');
+  checkIn(he, 'he', 'h-ancient-SY', 'חלב', 'correct', 'Ancient City of Aleppo');
+  checkIn(he, 'he', 'h-ancient-IT', 'ונציה', 'wrong');
+  assert.equal(he.byKind.get('site').find((e) => e.name === 'Ancient City of Aleppo').local, 'העיר העתיקה של חלב', 'which old city it is');
 
   const hi = atlasIn('hi');
   checkIn(hi, 'hi', 'c-cont-EU', 'फ्रांस', 'correct', 'France');

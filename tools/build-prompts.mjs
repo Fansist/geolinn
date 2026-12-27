@@ -35,6 +35,10 @@ function add(cat, family, id, text, rule, { hint = '', min = 8, since = null, ba
   prompts.push({ cat, family, id, text, hint, rule, min, since, base, of, show });
 }
 const slug = (s) => letters(s).slice(0, 24);
+// Countries whose question about ancient sites came with the second batch
+// (h-anc2-JP). It keeps that id however many sites are added: h-ancient-JP would
+// ask the same thing again, and h-ancient-AF and -SA are Africa and South America.
+const ANCIENT_LATER = ['AF', 'AM', 'AT', 'CA', 'CY', 'HR', 'ID', 'IE', 'JP', 'LY', 'MA', 'MT', 'RS', 'SA', 'SD', 'TH'];
 const byKey = (likely) => likely && Object.fromEntries(Object.entries(likely).map(([name, times]) => [key(name), times]));
 // Olympic hosts come up as often as OLYMPIC_LIKELY says, whatever their fame.
 function hostBoost(...seasons) {
@@ -517,7 +521,7 @@ if (raw.history) {
   const DISPUTED_SITES = ['IL'];
   for (const c of countries) {
     // Countries whose Wikidata ancient-site lists are mostly modern towns.
-    if ((siteCount.get(`ancient:${c.a2}`) || 0) >= 25 && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', ...DISPUTED_SITES].includes(c.a2)) {
+    if ((siteCount.get(`ancient:${c.a2}`) || 0) >= 25 && !ANCIENT_LATER.includes(c.a2) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', ...DISPUTED_SITES].includes(c.a2)) {
       add('history', 'h-ancient-country', `h-ancient-${c.a2}`, `Name an ancient site in ${countryNameIn(c)}`, { kinds: SITE, where: { tag: 'ancient', country: c.a2 } }, { hint: 'Ancient cities, archaeological sites and ruins' });
     }
   }
@@ -714,7 +718,7 @@ if (raw.history && raw.events) {
     if (n >= 8 && n < 20 && byA2.get(cc) && cc !== 'IL') more('h-heritage-more', `h-whs2-${cc}`, `Name a World Heritage Site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'whs', country: cc } }, { hint: 'UNESCO World Heritage Sites' });
   }
   for (const [cc, n] of ancIn) {
-    if (n >= 10 && n < 25 && byA2.get(cc) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', 'IL'].includes(cc)) more('h-ancient-more', `h-anc2-${cc}`, `Name an ancient site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'ancient', country: cc } }, { hint: 'Ancient cities, archaeological sites and ruins' });
+    if (n >= 10 && (n < 25 || ANCIENT_LATER.includes(cc)) && byA2.get(cc) && !['AL', 'BG', 'PT', 'RO', 'RU', 'UA', 'US', 'IL'].includes(cc)) more('h-ancient-more', `h-anc2-${cc}`, `Name an ancient site in ${name(cc)}`, { kinds: ['site'], where: { tag: 'ancient', country: cc } }, { hint: 'Ancient cities, archaeological sites and ruins' });
   }
   // Former countries by continent and the era they ended. (Not by today's country:
   // the data places many states under a single, sometimes wrong, country.)
@@ -932,6 +936,7 @@ const RETIRE = new Set([
   'h-anc2-CA', // mostly modern wrecks and islands
   'c-border2-PSE', 'm-c-border2-PSE', // Palestine's places count as Israel (tools/fold-countries.mjs)
   'c-start-AS-p', // only Pakistan and the Philippines without Palestine
+  'h-lost-AF-1700s', // "a former country in Africa that ended in the 1700s": nobody has ever got one
   // Two right answers: the obvious one and the treasure.
   'c-lang2-guarani', 'c-lang2-quechua', 'c-lang2-greek', 'c-lang2-turkish', 'c-lang2-korean', 'c-lang2-swedish', 'c-lang2-croatian',
 ]);

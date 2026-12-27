@@ -15,6 +15,7 @@ import { cityContinents } from '../js/engine.js';
 import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen, centuryOf } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, SHORT_NAMES, NATIONALITY, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES, KNOWN_EXPLORERS } from './history-extras.mjs';
+import { ANCIENT_TOO, NOT_ANCIENT, ANCIENT_COUNTRIES, ANCIENT_TODAY, ANCIENT_ADDED } from './ancient-places.mjs';
 import { descSays, linesSay, withNationality, asNational } from './people-roles.mjs';
 import { rowsOf } from '../js/columns.js';
 
@@ -97,6 +98,10 @@ function personAliases(name, roles) {
 // Known for it, though their one-line description doesn't say so.
 const ROLE_ANYWAY = { 'Leonardo da Vinci': ['painter', 'inventor'], 'René Magritte': ['painter'], 'John Harrison': ['inventor'], 'Elisha Otis': ['inventor'] };
 for (const name of KNOWN_EXPLORERS) (ROLE_ANYWAY[name] ??= []).push('explorer');
+// Travelled with explorers, and known for something else. Named here, as their
+// lines on Wikidata tip the vote (linesSay) one way or the other as they are edited.
+const ALSO_EXPLORERS = ['Pehr Kalm', 'William Westall', 'John Webber', 'Paul Kane'];
+for (const name of ALSO_EXPLORERS) (ROLE_ANYWAY[name] ??= []).push('explorer');
 // Known for an office their one-line description leaves out.
 const OFFICE_KNOWN = {
   'Adolf Hitler': ['dechancellor'], 'Gustav Stresemann': ['dechancellor'], 'Theobald von Bethmann Hollweg': ['dechancellor'],
@@ -106,6 +111,7 @@ const OFFICE_KNOWN = {
 const ROLE_MINOR = {
   'Johann Wolfgang von Goethe': ['painter'], 'Jean-Jacques Rousseau': ['composer'], 'Yuri Gagarin': ['explorer'],
   'Albert Einstein': ['inventor'], 'Winston Churchill': ['nobellit', 'painter'],
+  ...Object.fromEntries(ALSO_EXPLORERS.map((name) => [name, ['explorer']])),
 };
 // Offices held: always kept, but when the description doesn't mention the office
 // (Alexander the Great as pharaoh), it counts as a rare answer for that office.
@@ -474,8 +480,23 @@ function placeNames(n, ccs) {
 // Wikidata files some listings by a part with a bare name ("Old Town"): the
 // entry takes its fuller name ("Old Town of Edinburgh").
 const GENERIC_SITE = /^(?:the )?(?:Old Town|New Town|Old City|Historic (?:Centre|Center)|Medina|Old Quarter|Upper Town|Lower Town)$/i;
-const extraSiteTags = new Map(readRaw('sites-extra-').map((r) => [r.s, EXTRA_SITES[r.title]]));
+const extraSites = readRaw('sites-extra-');
+const extraSiteTags = new Map(extraSites.map((r) => [r.s, EXTRA_SITES[r.title] || (ANCIENT_ADDED[r.title] ? 'ancient' : '')]));
+// Its other names, and the title it was asked for by: Wikidata's "Danebury Hill Camp" is Danebury.
+const extraSiteNames = new Map(extraSites.map((r) => [r.s, ANCIENT_ADDED[r.title] ? uniq([r.title.replace(/ \([^)]*\)$|, .*$/, ''), ...ANCIENT_ADDED[r.title]]) : []]));
+// The hand-made lists of ancient places (tools/ancient-places.mjs), by name or
+// "name@country". Each name has to be used: a list that has gone stale stops the build.
+const ancientToo = new Set(ANCIENT_TOO);
+const notAncient = new Set(NOT_ANCIENT);
+const ancientCountry = new Map(Object.entries(ANCIENT_COUNTRIES).flatMap(([cc, names]) => names.map((n) => [n, cc])));
+const unused = new Set([...ancientToo, ...notAncient, ...ancientCountry.keys()]);
+const listed = (list, name, ccs) => {
+  for (const n of [name, ...ccs.map((cc) => `${name}@${cc}`)]) if (list.has(n)) return unused.delete(n) || true;
+  return false;
+};
 const builtIn = new Map(readRaw('sites-inception-').map((r) => [r.s, yearOf(r.start)]));
+// "Human settlement" says less than the game's own line, "historic site in Jordan".
+const BARE_TYPE = /^(?:(?:human |ancient )?settlement|city|town|village|commune|municipality|place|building|ruins?|locality|archaeological site)$/i;
 const sites = new Map();
 for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details-', 'whs'], ['heritagex-details-', 'whs'], ['sitesx-details-', null]]) {
   for (const r of readRaw(prefix)) {
@@ -483,6 +504,7 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     const cur = sites.get(r.s);
     if (cur) {
       for (const t of given) cur.tags.add(t);
+      if (given.length) cur.aliases = uniq([...(extraSiteNames.get(r.s) || []).filter((a) => a !== cur.name), ...cur.aliases]);
       continue;
     }
     const alts = String(r.alts || '').split('|').map(tidy).filter(Boolean);
@@ -498,6 +520,7 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     // Corrections by hand (history-extras.mjs), by name or "name@country".
     const fix = EXTRA_SITE_FIXES[`${name}@${ccs[0] || ''}`] || EXTRA_SITE_FIXES[name] || {};
     if (fix.ccs) ccs = fix.ccs.split(' ');
+    if (!ccs.length && listed(ancientCountry, name, [])) ccs = [ancientCountry.get(name)];
     const p = pointOf(r.coord);
     let conts = uniq(ccs.flatMap((cc) => (p ? cityContinents(countryConts, cc, p.lat, p.lon) : countryBy2.get(cc)?.continents || [])));
     if (!conts.length) conts = contsOfPoint(p);
@@ -529,9 +552,12 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     // ancient, unless it is a living town.
     const built = builtIn.get(r.s);
     if (built != null && built < 500 && !living && !NOT_ANCIENT_TEXT.test(desc)) tags.add('ancient');
-    const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...(EXTRA_SITE_ALIASES[name] || []), ...(fix.aliases || []), ...short, ...typed,
+    const too = listed(ancientToo, name, ccs);
+    if (too) tags.add('ancient');
+    if (listed(notAncient, name, ccs)) tags.delete('ancient');
+    const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...(EXTRA_SITE_ALIASES[name] || []), ...(fix.aliases || []), ...(extraSiteNames.get(r.s) || []), ...short, ...typed,
       ...alts].filter((a) => a && okAlias(a, name) && !GENERIC_SITE.test(a)));
-    sites.set(r.s, { name, aliases, short, tags, ccs, conts, sl: +r.sl, living, desc: desc ? shortDesc(desc) : '', ancientText: ANCIENT_TEXT.test(desc) || /\bancient\b/.test(fix.tags || '') });
+    sites.set(r.s, { name, aliases, short, tags, ccs, conts, sl: +r.sl, living: living && !too, desc: desc && !BARE_TYPE.test(desc) ? shortDesc(desc) : '', ancientText: ANCIENT_TEXT.test(desc) || /\bancient\b/.test(`${fix.tags || ''} ${extraSiteTags.get(r.s) || ''}`) });
   }
 }
 // One entry per place: a city's own entry and its World Heritage listing, or a
@@ -562,12 +588,27 @@ for (const b of ordered) {
     if (drop === b) break;
   }
 }
+if (unused.size) throw new Error(`tools/ancient-places.mjs: not in the download: ${[...unused].join('; ')}`);
+// What people call an ancient city today: "York" for Eboracum. A big city's own
+// fame counts too, or "Paris" would score as a rare find for Lutetia.
+const cityFame = new Map();
+for (const row of cities.rows) for (const label of [row[0], ...(row[1] ? row[1].split('|') : [])]) {
+  const k = `${row[2]}:${key(label)}`;
+  cityFame.set(k, Math.max(cityFame.get(k) || 0, row[7]));
+}
+for (const [at, names] of Object.entries(ANCIENT_TODAY)) {
+  const [name, cc] = at.split('@');
+  const site = (byName.get(key(name)) || []).find((s) => s.name === name && !gone.has(s) && s.tags.has('ancient') && (!cc || s.ccs.includes(cc)));
+  if (!site) throw new Error(`tools/ancient-places.mjs: no ancient site called ${at}`);
+  site.aliases = uniq([...names, ...site.aliases]);
+  site.floor = Math.max(...names.flatMap((n) => site.ccs.map((c) => (cityFame.get(`${FOLD[c] || c}:${key(n)}`) || 0) - 35)));
+}
 const siteRows = [...sites.values()].filter((s) => !gone.has(s)).map((s) => {
   // Living cities that Wikidata also files as ancient sites (Cairo, Calais):
   // still accepted, but ranked as if far less known, so ruins lead the lists.
   // Less so when the entry itself is about the ancient city (Tyre, Byblos).
   const penalty = s.living && s.tags.has('ancient') ? (s.ancientText ? 15 : 35) : 0;
-  const fame = Math.max(1, fameOf(s.sl) - penalty);
+  const fame = Math.max(1, fameOf(s.sl) - penalty, s.floor || 0);
   const where = s.ccs.slice(0, 2).map((cc) => countryBy2.get(cc)?.name).filter(Boolean).join(', ');
   const fallback = s.tags.has('ancient') ? `ancient site${where ? ` in ${where}` : ''}` : `World Heritage Site${where ? ` in ${where}` : ''}`;
   return [s.name, s.aliases.slice(0, 12).join('|'), [...s.tags].sort().join(' '), s.ccs.join(' '), s.conts.join(' '), fame, s.desc || fallback];

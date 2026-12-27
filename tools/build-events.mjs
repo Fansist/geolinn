@@ -145,6 +145,8 @@ const FOUGHT_IN = { 'Pingjin Campaign': ['Beijing', 'Tianjin'], 'Huaihai Campaig
 // "Battle of Stalingrad" was fought in today's Volgograd, "Siege of Danzig" in
 // Gdańsk: a battle also answers to its place's other names, old and modern.
 const FOUGHT_AT = /^(?:(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|1st|2nd|3rd|\d+th) )?(Battle|Siege|Sack|Fall|Capture|Relief|Storming|Bombardment|Liberation|Defen[cs]e|Conquest|Occupation|Recapture|Blockade|(?:\p{L}+ )?(?:capture|conquest|siege|sack|landing|occupation|bombardment|liberation))s? (?:of|at) (?:the )?(.+)$/u;
+// "Pusan Perimeter" is the Busan Perimeter as well.
+const AT_SPOT = /^(.{3,}) (Perimeter|Pocket|Cauldron|Ridge|Pass|Heights|Hills?|Forest|Bridge|Bay|Harbou?r)$/;
 const PLACE_NAMES = new Map(); // 'CN|peking' -> ['Beijing', 'Peking', 'Beiping']
 for (const [ccs, ...names] of SAME_PLACES) for (const cc of ccs.split(' ')) for (const n of names) PLACE_NAMES.set(`${cc}|${key(n)}`, names);
 for (const [cc, today, ...olds] of RENAMED_PLACES) {
@@ -166,6 +168,10 @@ function placeAliases(names, where) {
     const parts = m && /^\p{Lu}[^ –]+–\p{Lu}[^ –]+$/u.test(place) ? place.split('–') : [];
     if (m && place.length === 3) out.push(place); // Ulm, Kut, Hue
     if (m) for (const x of parts) if (x.length >= 4) out.push(x, `${m[1]} of ${x}`);
+    const spot = AT_SPOT.exec(place);
+    for (const cc of spot ? where : []) {
+      for (const other of PLACE_NAMES.get(`${cc}|${key(spot[1])}`) || []) if (key(other) !== key(spot[1])) out.push(`${other} ${spot[2]}`);
+    }
     for (const x of [place, ...parts]) {
       for (const cc of where) {
         for (const other of PLACE_NAMES.get(`${cc}|${key(x)}`) || []) {

@@ -89,9 +89,22 @@ const LOCAL_BATTLE = {
   de: 'seeschlacht gefecht seegefecht unternehmen operation feldzug offensive eroberung einnahme invasion angriff fall landung auf in den dem vor vom zur erste zweite dritte vierte funfte',
   id: 'operasi kampanye serangan penaklukan invasi kejatuhan pendaratan laut di ke pertama kedua ketiga keempat',
   ru: 'морское бои бой операция поход кампания наступление оборона взятие штурм захват вторжение падение высадка десант блокада на у в во реке первая вторая третья первое второе третье',
-  el: 'ναυμαχια επιχειρηση εκστρατεια επιθεση αλωση κατακτηση καταληψη εισβολη πτωση αποβαση το στο στη στην στον πρωτη δευτερη τριτη',
+  el: 'ναυμαχια επιχειρηση εκστρατεια επιθεση αλωση κατακτηση καταληψη εισβολη πτωση αποβαση το στο στη στην στον στα στις πρωτη δευτερη τριτη',
   hi: 'ऑपरेशन अभियान आक्रमण कब्जा हमला पतन पर में नौसैनिक पहली दूसरी तीसरी पहला दूसरा तीसरा प्रथम द्वितीय तृतीय',
   he: 'הקרב הקרבות קרבות המצור מבצע המערכה מערכת כיבוש הכיבוש פלישת הפלישה מתקפת המתקפה נפילת נחיתה הנחיתה על של ליד הראשון הראשונה השני השנייה השלישי השלישית',
+};
+// The spot itself (Pocket, Ridge, Forest, Fort, Cape), left out in the same way:
+// "Falaise" for the Bolsa de Falaise, "Vimy" for the crête de Vimy.
+const LOCAL_SPOT = {
+  es: 'bolsa bosque cresta colina colinas cerro altos alturas paso puente cabo fuerte castillo valle campo perimetro saliente playa puerto',
+  pt: 'bolsa bolsao floresta bosque crista colina colinas passo ponte cabo forte castelo vale campo perimetro saliente praia porto',
+  fr: 'poche foret bois crete colline collines hauteurs col pont cap fort chateau vallee plaine perimetre saillant plage port',
+  de: 'kessel kesselschlacht wald hohen hohe hugel pass brucke kap fort burg schloss tal bruckenkopf strand',
+  id: 'kantong kantung hutan bukit perbukitan celah perlintasan jembatan tanjung benteng kastil lembah ladang fort',
+  ru: 'котел лес лесу высоты высот перевал перевале проход проходе мост мосту мыс мыса мысе форт форта крепость крепости замок долина холм холме',
+  el: 'θυλακας θυλακα δασος δασους δρυμου λοφος λοφου υψωματα υψωματων περασμα γεφυρα γεφυρας ακρωτηριο ακρωτηριου φορτ οχυρο φρουριο καστρο',
+  hi: 'पॉकेट वन जंगल पहाड़ी दर्रा दर्रे पुल केप किला किले घाटी रिज हिल फोर्ट फ़ोर्ट घेरा हाइट्स',
+  he: 'כיס יער גבעת רכס מעבר גשר כף פורט מבצר טירת עמק',
 };
 const localGeneric = {};
 /** The generic words of a language, normalized like names. */
@@ -115,22 +128,31 @@ export function looseKey(input, lang = null) {
 }
 
 const battleWords = {};
+const spotWords = {};
 // Russian names a battle by an adjective: Полтавская битва, Бородинское сражение.
-const RU_ADJECTIVE = /ск(?:ая|ое|ии|ие)$/;
+const RU_ADJECTIVE = /ск(?:ая|ое|ии|ие|ом|ого)$/;
 
 /** Keys of the place alone in a battle's name in another language. */
 export function battlePlaceKeys(label, lang) {
   if (!LOCAL_BATTLE[lang]) return [];
   battleWords[lang] ||= new Set(LOCAL_BATTLE[lang].split(' ').map((w) => normalize(w)).filter(Boolean));
   const generic = genericWords(lang);
-  const place = normalize(label).split(' ').filter((w) => w && !generic.has(w) && !battleWords[lang].has(w)).join('');
+  spotWords[lang] ||= new Set(LOCAL_SPOT[lang].split(' ').map((w) => normalize(w)).filter(Boolean));
+  const words = normalize(label).split(' ').filter((w) => w && !generic.has(w) && !battleWords[lang].has(w));
+  const bare = words.filter((w) => !spotWords[lang].has(w));
+  const keys = placeForms(words.join(''), lang);
+  return bare.length && bare.length < words.length ? [...new Set([...keys, ...placeForms(bare.join(''), lang, true)])] : keys;
+}
+/** The forms a place can take inside a battle's name in this language. */
+function placeForms(place, lang, bare = false) {
   if (place.length < 3) return [];
   if (lang === 'ru' && RU_ADJECTIVE.test(place)) {
     const stem = place.replace(RU_ADJECTIVE, '');
     return [place, ...['', 'а', 'о', 'ск', 'ия'].map((end) => stem + end)];
   }
-  // And German by a compound: Skagerrakschlacht, Marneschlacht.
-  if (lang === 'de' && /..schlacht$/.test(place)) return [place, place.slice(0, -8)];
+  // And German by a compound or in -er: Skagerrakschlacht, Ruhrkessel, Hürtgenwald, Seelower Höhen.
+  const part = lang === 'de' && (bare ? /^(.{3,}?)(?:schlacht|er)$/ : /^(.{3,}?)(?:schlacht|kessel|wald|pass)$/).exec(place);
+  if (part) return [place, part[1]];
   return [place];
 }
 
@@ -141,6 +163,26 @@ const BATTLE_WORDS = new Set((
   + 'offensive counteroffensive operation operations action actions skirmish engagement clash combat defence defense defeat destruction '
   + 'occupation surrender burning crossing retreat run race advance expedition track trail uprising '
   + 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth ad bc bce ce').split(' '));
+// The spot itself, which people leave out: "Vimy" for Vimy Ridge, "Falaise" for
+// the Falaise Pocket, "Sumter" for Fort Sumter, "Matapan" for Cape Matapan.
+const SPOT_LAST = new Set((
+  'pocket cauldron perimeter bulge salient bridgehead line ridge hill hills heights height pass gap forest wood woods bridge ford crossing crossroads '
+  + 'ferry creek spring springs run castle fort fortress field farm mill mills church house court courthouse station road roads valley canyon point '
+  + 'moor heath bank bluff bluffs plain plains rock grove harbor harbour cove sound dam reservoir beach bend tavern').split(' '));
+const SPOT_FIRST = new Set('fort cape castle'.split(' '));
+// Too plain to be a place when that is all that's left: "White" of White Plains.
+const NO_SPOT = new Set((
+  'white black red green blue yellow grey gray long short big little great small old new cold hot high low upper lower north south east west '
+  + 'northern southern eastern western central middle royal grand bull goose three four five seven').split(' '));
+function spotless(words) {
+  let from = 0;
+  let to = words.length;
+  while (to - from > 1 && SPOT_LAST.has(words[to - 1])) to--;
+  while (to - from > 1 && SPOT_FIRST.has(words[from])) from++;
+  if (to - from === words.length || (to - from === 1 && (NO_SPOT.has(words[from]) || SPOT_LAST.has(words[from])))) return '';
+  const k = words.slice(from, to).join('');
+  return k.length >= 4 && !/^\d+$/.test(k) ? k : '';
+}
 const NTH = new Set('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth'.split(' '));
 const FIGHT = new Map(('siege blockade capture fall sack conquest assault raid bombardment landing invasion liberation relief campaign offensive '
   + 'operation battle').split(' ').flatMap((w) => [[w, w], [`${w}s`, w]]));
@@ -152,7 +194,8 @@ const HALVES = new Set('saint sainte santa port fort mont monte castle great lit
 /**
  * Where a battle was fought and what kind of fight it was, from its name or a
  * guess: "Vienna Siege", "Siege of Vienna" and "Second Siege of Vienna" are all
- * at "vienna". `parts` are the halves of a double name ("Aspern-Essling").
+ * at "vienna". `parts` are the halves of a double name ("Aspern-Essling") and
+ * the place without its landform ("vimy" for Vimy Ridge).
  */
 export function battlePlace(label) {
   let bare = String(label ?? '');
@@ -168,6 +211,7 @@ export function battlePlace(label) {
   let generic = '';
   let digits = '';
   let dated = false; // the word before was a year
+  const words = [];
   for (const w of normalize(bare).split(' ')) {
     if (!w) continue;
     const c = w.charCodeAt(0);
@@ -185,11 +229,15 @@ export function battlePlace(label) {
       fight ??= FIGHT.get(w) || null;
     } else {
       generic += w;
-      if (!GENERIC_WORDS.has(w)) place += w;
+      if (GENERIC_WORDS.has(w)) continue;
+      place += w;
+      words.push(w);
     }
   }
   const pair = /[-–—/]| and /.test(bare) && PAIR.exec(bare.trim());
-  const parts = pair ? [key(pair[1]), key(pair[2])].filter((x) => x.length >= 4 && !HALVES.has(x) && !BATTLE_WORDS.has(x)) : NO_PARTS;
+  let parts = pair ? [key(pair[1]), key(pair[2])].filter((x) => x.length >= 4 && !HALVES.has(x) && !BATTLE_WORDS.has(x)) : NO_PARTS;
+  const spot = words.length > 1 ? spotless(words) : '';
+  if (spot) parts = [...parts, spot];
   return { k: place || generic || digits, parts, nth, fight, year };
 }
 
@@ -632,7 +680,9 @@ const SITE_WORDS = new Set((
   + 'game marine wilderness wetland wetlands forest forests rainforest rainforests cave caves grotto grottoes temple temples shrine shrines monastery monasteries '
   + 'abbey convent priory cathedral basilica church churches chapel mosque castle castles palace palaces fort forts fortress fortifications citadel '
   + 'kremlin kasbah casbah acropolis necropolis necropolises tomb tombs pyramid pyramids mausoleum lines valley escarpment massif lagoon lagoons '
-  + 'village villages medina walled fortified medieval royal refuge heritage world rock art paintings drawings carvings petroglyphs').split(' '));
+  + 'village villages medina walled fortified medieval royal refuge heritage world rock art paintings drawings carvings petroglyphs '
+  + 'stones dolmen dolmens megalith megaliths megalithic shelter shelters underground prehistoric settlement oppidum barrow broch villa '
+  + 'arena amphitheatre amphitheater theatre theater walls kofun').split(' '));
 // Left over from a site's name, but too plain to be one.
 const PLAIN_WORDS = new Set((
   'summer winter heaven peace nativity christ white black red green blue golden great holy forbidden imperial islamic roman greek christian jewish buddhist '

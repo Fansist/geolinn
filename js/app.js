@@ -471,6 +471,11 @@ function partAdded(file) {
   for (const kind of shownByName.keys()) if (fileOfKind(kind) === file) shownByName.delete(kind);
 }
 
+// A site, battle or event also goes by its town's name, and what that is in the
+// player's language ("חלב" for Aleppo) is in the cities' file.
+const BY_TOWN = new Set(['site', 'battle', 'war', 'event']);
+const townsToCome = (p) => !!atlas.lang && atlas.lang !== 'en' && !atlasParts.has('cities') && !!p?.rule?.kinds.some((k) => BY_TOWN.has(k));
+
 /** Resolves once every answer to a prompt is in the atlas. */
 const answersFor = (p) => Promise.all([...filesFor([p])].map((f) => addFile(f)));
 
@@ -490,7 +495,7 @@ function filesToCome() {
   const play = game ? game.ids.slice(game.idx) : [];
   // On a connection that saves data, only what is being played.
   const daily = navigator.connection?.saveData ? null : dailyIds(dayNumber());
-  const files = [...play, ...(daily || [])].flatMap((id) => [...filesFor([byId.get(id)])]);
+  const files = [...play, ...(daily || [])].map((id) => byId.get(id)).flatMap((p) => [...filesFor([p]), ...(townsToCome(p) ? ['cities'] : [])]);
   return [...new Set([...files, ...(daily ? ANSWER_FILES : [])])].filter((f) => !atlasParts.has(f));
 }
 
@@ -2691,6 +2696,10 @@ function judgeGuess(p, guess) {
   // Nothing of that name fits: one last look for a misspelt answer.
   const last = (x) => (x.status === 'unknown' && matchLoosely(atlas, rule, guess)) || x;
   if (m.status === 'empty' || m.status === 'excluded') return m;
+  // Not refused before the towns are in: the clock waits (lookFurther).
+  if (m.status !== 'correct' && townsToCome(p)) {
+    return Promise.race([addFile('cities'), new Promise((_, late) => setTimeout(late, 6000))]).then(() => judgeGuess(p, guess), () => last(m));
+  }
   // The country on the flag itself: not a village of that name, nor a slip on a city.
   if (namesPictured(p, guess) && (m.status !== 'correct' || m.via === 'fuzzy')) return { status: 'near', e: pictureCountry(p) };
   // "Lanta" is one letter from Lantau, but an island in its own right; "Shaver Lake" isn't Silver Lake.
