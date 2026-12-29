@@ -665,7 +665,8 @@ function describeWrong(atlas, rule, guess, k, hits) {
   const nameOf = (h) => {
     const typed = key(h.label);
     const names = [h.e.k, ...(h.e.local ? [key(h.e.local)] : [])];
-    const own = h.via === 'surname' || names.includes(typed) || ['land', 'region'].includes(groupOf(h.e.kind));
+    // "Brazilia" sounds like Brasília, so it is as good as its name.
+    const own = h.via === 'surname' || names.some((n) => n === typed || skeleton(n) === skeleton(typed)) || ['land', 'region'].includes(groupOf(h.e.kind));
     return { own, part: own || names.some((n) => n.includes(typed)) };
   };
   const likely = [...hits, ...named].filter((h) => {
@@ -681,6 +682,8 @@ function describeWrong(atlas, rule, guess, k, hits) {
     - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0)
     // "Kyiv" is the city before it is the cathedral there.
     - (h.e.kind === 'site' && h.label !== h.e.name ? 15 : 0)
+    // "Brazilia", on a question about cities, is Brasília before it is Brazil in another language.
+    - (asked !== 'land' && groupOf(h.e.kind) === 'land' && key(h.label) !== h.e.k ? 15 : 0)
     // "Victoria" is what goes by that name, not Hong Kong, whose capital was once called that.
     - (nameOf(h).own ? 0 : nameOf(h).part ? 10 : 40);
   const best = likely.sort((a, b) => score(b) - score(a))[0];
@@ -959,7 +962,7 @@ function shortNames(atlas, rule) {
   if (rule.kinds.includes('person')) {
     for (const e of atlas.byKind.get('person') || []) {
       if (!rule.test(e)) continue;
-      put(rulerKey(e.name), e);
+      for (const label of [e.name, ...(e.localNames || [])]) put(rulerKey(label), e);
       // "Constantine XI", whose first name here is Konstantinos.
       for (const label of [e.name, ...e.aliases]) for (const x of numberedKeys(label)) put(x, e);
       if (e.tags.some((t) => FIRST_NAME_TAGS.has(t)) && FIRST_NAME_TAGS.has(rule.tag)) put(firstNameKey(e.name), e);
@@ -1002,10 +1005,15 @@ function sameSite(guess, h) {
  * leave room for more slips in the others.
  */
 function ownLetters(guess, label) {
+  const [a, b] = ownWords(guess, label);
+  return Math.min(a.length, b.length);
+}
+function ownWords(guess, label) {
   const a = normalize(guess).split(' ');
   const b = normalize(label).split(' ');
-  const left = (x, y) => x.filter((w) => !y.includes(w)).join('').length;
-  return Math.min(left(a, b), left(b, a)) || Math.min(a.join('').length, b.join('').length);
+  const left = (x, y) => x.filter((w) => !y.includes(w)).join('');
+  const own = [left(a, b), left(b, a)];
+  return own[0] && own[1] ? own : [a.join(''), b.join('')];
 }
 /** Whether a misspelt guess can be this answer at all. */
 const fits = (atlas, guess, h) => sameSite(guess, h) && !clash(atlas, guess, h.word || h.label, h.e.kind === 'person');
@@ -1470,7 +1478,9 @@ export function matchLoosely(atlas, rule, guess) {
     const d = editDistance(single(k), single(fk), room);
     if (d > room) continue;
     // John Lennon isn't the composer John Bennet: a person's first and last name must both be close.
-    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h) && (h.e.kind !== 'person' || closeNames(guess, fk)));
+    // Nor is the Duchy of Courland that of Poland: what they share says nothing about the rest.
+    const alike = ([a, b]) => a[0] === b[0] && (same || nearly || d <= Math.max(1, 0.4 * Math.min(a.length, b.length)));
+    const hits = ans.hits[i].filter((h) => h.e.fame >= FUZZY_MIN_FAME && fits(atlas, guess, h) && (h.e.kind !== 'person' || closeNames(guess, fk)) && (key(h.label) !== fk || alike(ownWords(guess, h.label))));
     if (!hits.length || off + d > best) continue;
     if (off + d < best) {
       best = off + d;

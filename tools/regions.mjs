@@ -168,6 +168,19 @@ Masovia|Mazovia|PL|36|53,19|Q643843
 Masuria||PL|33|53.6,21.1|Q815834
 Bohemia||CZ|53|49.8,14.3|Q39193
 Moravia||CZ|52|49.5,17|Q43266
+Courland|Kurland;Kurzeme|LV|43|57,22|Q185072
+Podolia||UA MD|38|48.7,26.6|Q191607
+Ruthenia||UA BY|33||Q1147883
+Lusatia||DE PL|40|51.5,14.7|Q32530
+Alsace-Lorraine|Elsass-Lothringen|FR|38|48.7,7|Q155144
+Ingria||RU|37|59.6,29.3|Q14688
+East Prussia||RU PL LT|42|54.7,20.5|Q103801
+West Prussia||PL|34|54.4,18.7|Q161947
+Sandžak||RS ME|35|43.2,19.8|Q579132
+Cilicia||TR|43|37,35.1|Q620864
+Ossetia||GE RU|38|42.5,44|Q106955
+Najd||SA|45|24.3,43.6|Q208154
+Ogaden||ET|34|7.3,44.3|Q137555
 Transylvania||RO|58|46.8,23.6|Q39473
 Wallachia||RO|48|44.4,26.1|Q171393
 Dobruja||RO BG|41|44.5,28.3|Q182660

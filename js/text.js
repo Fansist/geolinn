@@ -628,9 +628,11 @@ export function closeNames(guess, k) {
  */
 export function rulerKey(name) {
   const bare = String(name ?? '').replace(/^(?:Emperor|Empress|King|Queen|Pope|Tsar|Sultan|Saint) (?=\p{Lu})/u, '');
-  const m = /^(\p{L}[\p{L}' -]*?)(?: (?:[IVX]+|the \p{Lu}[\p{L}-]*)(?=$|[\s,(])|, (?:King|Queen|Emperor|Empress|Holy Roman))/u.exec(bare);
+  const m = /^(\p{L}[\p{L}' -]*?)(?: (?:[IVX]+|the \p{Lu}[\p{L}-]*)(?=$|[\s,.(])|, (?:King|Queen|Emperor|Empress|Holy Roman))/u.exec(bare) || RULER_ELSEWHERE.exec(bare);
   return m ? key(m[1]) : '';
 }
+// How a ruler's number is written in Greek («Ερρίκος Η΄»), Hebrew ("הנרי השמיני") and Hindi ("हेनरी अष्टम").
+const RULER_ELSEWHERE = /^(\p{L}[\p{L}\p{M}'’׳ -]*?) (?:[Α-ΩΪ]{1,3}['’΄ʹ´](?=$|[\s,(])|ה(?:ראשו|שני|שלישי|רביעי|חמישי|שישי|ששי|שביעי|שמיני|תשיעי|עשירי|אחד עשר|שנים עשר)|(?:प्रथम|द्वितीय|तृतीय|चतुर्थ|पंचम|षष्ठम|षष्टम|सप्तम|अष्टम|नवम|दशम)(?=$|[\s,(]))/u;
 
 const ROMAN = { I: 1, V: 5, X: 10 };
 /** A ruler's name and number alone, as "charlesv" and "charles5", for "Charles V, Holy Roman Emperor". */

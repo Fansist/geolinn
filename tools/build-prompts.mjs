@@ -703,7 +703,7 @@ if (raw.history && raw.events) {
     const [cc, era] = k.split(':');
     const e = ERAS.find(([id]) => id === era);
     if (!e || n < 10 || !byA2.get(cc) || !settled(cc)) continue;
-    more('h-battle-place-era', `h-bt-in-${cc}-${era}`, `Name a battle fought in ${name(cc)} ${e[1]}`, { kinds: ['battle'], where: { country: cc, ...yearRule(e[2], e[3]) } }, { hint: e[4] || `Between ${e[2]} and ${e[3]}` });
+    more('h-battle-place-era', `h-bt-in-${cc}-${era}`, `Name a battle fought in ${name(cc)} ${e[1]}`, { kinds: ['battle'], where: { country: cc, ...yearRule(e[2], e[3]) } }, { hint: `Within its borders today, ${era === 'ancient' ? 'before 500 AD' : `between ${e[2]} and ${e[3]}`}` });
   }
   // Battles by continent and era. (Wars span too many places in the data to sort by continent and era.)
   for (const ct of Object.keys(CONTS)) {

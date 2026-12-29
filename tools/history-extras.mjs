@@ -92,6 +92,8 @@ export const KNOWN_PEOPLE = [
   'Harriet Tubman', 'Frederick Douglass', 'Booker T. Washington', 'W. E. B. Du Bois', 'Susan B. Anthony', 'Emmeline Pankhurst', 'Helen Keller', 'Florence Nightingale', 'Alexander Hamilton',
   'Paul Revere', 'Benedict Arnold', 'Robert E. Lee', 'Stonewall Jackson', 'William Tecumseh Sherman', 'George S. Patton', 'Douglas MacArthur', 'Geronimo', 'Sitting Bull', 'Crazy Horse',
   'Pocahontas', 'Billy the Kid', 'Jesse James', 'Al Capone', 'Pablo Escobar', 'Blackbeard', 'Jack the Ripper',
+  'Charles Darwin', 'Gregor Mendel', 'Carl Linnaeus', 'Ivan Pavlov', 'Dmitri Mendeleev', 'Stephen Hawking', 'Rosalind Franklin', 'Euclid', 'Hippocrates', 'Ignatius of Loyola',
+  'El Cid', 'Timur', 'Vlad the Impaler', 'Bernard Montgomery', 'Georgy Zhukov', 'Isoroku Yamamoto', 'Adolf Eichmann', 'Boris Yeltsin', 'Idi Amin',
   'Heinrich Himmler', 'Hermann Göring', 'Erwin Rommel', 'Claus von Stauffenberg', 'Oskar Schindler', 'Benito Mussolini', 'Francisco Franco', 'Vladimir Lenin', 'Joseph Stalin',
   'Leon Trotsky', 'Vladimir Putin', 'Volodymyr Zelenskyy', 'Grigori Rasputin', 'Mao Zedong', 'Xi Jinping', 'Kim Jong Un', 'Ho Chi Minh', 'Pol Pot', 'Fidel Castro', 'Hugo Chávez',
   'Saddam Hussein', 'Muammar Gaddafi', 'Ruhollah Khomeini', 'Osama bin Laden', 'Recep Tayyip Erdoğan', 'Simón Bolívar', 'José de San Martín', 'Emiliano Zapata', 'Pancho Villa',
@@ -413,7 +415,11 @@ export const FORMER_NAMES = {
   'Kingdom of Kush': ['Nubia'],
   'Kingdom of France': ['Ancien Régime'],
   'Khanate of Qazan': ['Kazan Khanate', 'Khanate of Kazan'],
-  'Armenian Kingdom of Cilicia': ['Armenian Cilicia', 'Cilician Armenia'],
+  'Armenian Kingdom of Cilicia': ['Armenian Cilicia', 'Cilician Armenia', 'Cilicia', 'Kingdom of Cilicia'],
+  'Duchy of Courland and Semigallia': ['Courland', 'Duchy of Courland'],
+  'Second Saudi State': ['Nejd', 'Najd'],
+  'Malacca sultanate': ['Malacca'],
+  'Manipur State': ['Manipur'],
   'Tuvan People\'s Republic': ['Tuva', 'Tannu Tuva'],
   'Palmyrene Empire': ['Palmyra'],
   'Odrysian kingdom': ['Thrace', 'Kingdom of Thrace'],
@@ -574,6 +580,7 @@ export const HISTORY_AUDIT = {
     // pairs better known together than apart.
     'Josefina Vázquez Mota': { dropTags: 'mxpres mxpres-', tags: 'candidate' },
     // Described when a wrong guess names them (KNOWN_PEOPLE).
+    'Rodrigo Díaz de Villarreal': { name: 'El Cid', aliases: ['Rodrigo Díaz de Vivar', 'Cid'], born: 1043 }, Timur: { aliases: ['Tamerlane'] }, 'Vlad the Impaler': { aliases: ['Dracula'] },
     Homer: { desc: 'legendary Greek poet of the Iliad and the Odyssey' }, Romulus: { desc: 'legendary founder and first king of Rome' }, Mary: { desc: 'mother of Jesus' }, 'David@-1039': { desc: 'biblical king of Israel and Judah' },
     Solomon: { desc: 'biblical king of Israel, son of David' }, 'John the Baptist': { desc: '1st-century Jewish preacher who baptized Jesus' }, 'Benedict Arnold': { desc: 'American general who defected to the British (1741–1801)' },
     'Jane Austen': { desc: 'English novelist (1775–1817)' }, 'Joseph Stalin': { desc: 'leader of the Soviet Union (1878–1953)' }, 'Mao Zedong': { desc: 'founder of the People\'s Republic of China (1893–1976)' }, Gerónimo: { name: 'Geronimo' }, 'Jesus Christ': { name: 'Jesus' },
@@ -701,6 +708,7 @@ export const HISTORY_AUDIT = {
     'Kingdom of Baluba': { name: 'Luba Empire', aliases: ['Kingdom of Luba', 'Luba', 'Luba Kingdom'], desc: 'Central African empire in the Congo basin (to 1889)' },
     'Wari Empire': { desc: 'Andean empire in Peru, before the Inca (600–1100)' },
     'Delian League': { desc: 'league of Greek cities under Athens, the Athenian Empire' },
+    'Principality of Galicia–Volhynia': { aliases: ['Ruthenia'] },
     // Known as "the Aztecs", whose article is far better known than the empire's.
     'Aztec Empire': { fame: 84 },
     // December 2026 test report: modern countries that were wrong (the Ottoman
@@ -769,7 +777,7 @@ export const HISTORY_AUDIT = {
     'Hispanic Monarchy': { conts: 'EU' },
     'Hatti': { conts: 'AS' }, 'Lydia': { conts: 'AS' }, 'Urartu': { conts: 'AS' }, 'Phrygia': { conts: 'AS' }, 'Osroene': { conts: 'AS' },
     'Galatia': { conts: 'AS' }, 'Kingdom of Armenia': { conts: 'AS' }, 'Yuezhi': { conts: 'AS' }, 'Xianbei state': { conts: 'AS' },
-    'Moghulistan': { conts: 'AS' }, 'Aq Qoyunlu': { conts: 'AS' }, 'Shaybanids': { conts: 'AS' }, 'Four Oirats': { conts: 'AS' },
+    'Moghulistan': { conts: 'AS' }, 'Aq Qoyunlu': { conts: 'AS' }, 'Shaybanids': { conts: 'AS' }, 'Four Oirats': { conts: 'AS', aliases: ['Oirat', 'Oirat Confederation'] },
     'Khanate of Bukhara': { conts: 'AS' }, 'Dzungar Khanate': { conts: 'AS' }, 'Kazakh Khanate': { conts: 'AS' },
     'Siberian Khanate': { conts: 'AS' }, 'Beylik of Dulkadir': { conts: 'AS' }, 'Beylik of Adana': { conts: 'AS' }, 'Jaxa': { conts: 'AS' },
     'Skewbald Horde': { conts: 'AS' }, 'Persian Empire': { conts: 'AS' }, 'Qajar Iran': { conts: 'AS' },

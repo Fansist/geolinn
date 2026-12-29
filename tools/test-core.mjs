@@ -934,6 +934,30 @@ if (hasHistory) {
     if (p.id.startsWith('m-')) for (const x of p.rule.also) assert.match(x, /^(?:country|territory)\|/, `${p.id}: ${x} can't be tapped`);
   }
 }
+// What a wrong guess is told as, and what a loose reading must not make of it.
+if (hasHistory) {
+  console.log('told as what was meant');
+  const read = (id, guess) => {
+    const rule = compileRule(byId.get(id).rule);
+    const m = matchGuess(atlas, rule, guess);
+    const at = m.status === 'unknown' ? matchLoosely(atlas, rule, guess) || m : m;
+    return `${at.status} ${at.e?.name}`;
+  };
+  for (const [id, list] of [
+    ['ci-regcap-BR', 'brazilia=Brasília|Brazil=Brazil'], ['h-p-philosopher-AU', 'Darwin=Charles Darwin'], ['h-p-explorer', 'Tamerlane=Timur|Dracula=Vlad the Impaler|El Cid=El Cid'],
+    ['h-empire-AS', 'Oirat=Four Oirats'], ['h-bt-in-LT', 'Courland Pocket=Courland Pocket'], ['h-lost-EU', 'East Prussia=East Prussia|Alsace-Lorraine=Alsace-Lorraine'],
+  ]) for (const [guess, name] of list.split('|').map((x) => x.split('='))) assert.equal(read(id, guess), `wrong ${name}`, `${id}: ${guess}`);
+  for (const [id, list] of [
+    ['h-lost-EU', 'Courland=Duchy of Courland and Semigallia|Duchy of Courland=Duchy of Courland and Semigallia|Ruthenia=Principality of Galicia–Volhynia|Dutchy of Milan=Duchy of Milan'],
+    ['h-lost-AS', 'Cilicia=Armenian Kingdom of Cilicia|Najd=Second Saudi State|Malacca=Malacca sultanate|Oirat=Four Oirats'], ['ci-in-AU', 'Darwin=Darwin'],
+  ]) for (const [guess, name] of list.split('|').map((x) => x.split('='))) assert.equal(read(id, guess), `correct ${name}`, `${id}: ${guess}`);
+  // The words two names share say nothing about the rest.
+  const poland = compileRule({ kinds: ['pastcountry'], where: { continent: 'EU', yearFrom: 1100, yearTo: 1250 } });
+  assert.equal(matchGuess(atlas, poland, 'Duchy of Poland').status, 'correct');
+  assert.equal(matchLoosely(atlas, poland, 'Duchy of Courland'), null, 'Courland is not Poland');
+  // A battle fought in a country is one within its borders today, and the question says so.
+  for (const p of prompts) if (/^h-bt2?-in-/.test(p.id) && !p.retired) assert.match(p.hint, /within its borders today/i, p.id);
+}
 // Countries and states however they are spelt: an answer counts, and another one is
 // told as the wrong one it is. A real town is no slip, unless only its vowels are off.
 if (hasHistory) {
