@@ -64,7 +64,7 @@ export function matchOutline(atlas, rule, guess) {
   const m = matchGuess(atlas, rule, guess);
   if (m.status !== 'unknown') return m;
   const other = matchGuess(atlas, compileRule(ANY_COUNTRY), guess);
-  return other.status === 'correct' ? { ...other, status: 'wrong' } : m;
+  return other.status === 'correct' ? { ...other, status: 'wrong' } : closestLand(atlas, rule, guess) || m;
 }
 
 /**
@@ -1360,12 +1360,17 @@ function matchOnce(atlas, rule, guess, slips = true) {
       // Autocorrect only ever corrects towards the prompt's own answers.
       const near = nearest(ans, k, sk, allow, { fit });
       const cands = near ? near.idx.filter((i) => !slip || ans.keys[i][0] === k[0]).flatMap((i) => ans.hits[i].filter((h) => may(h, i, Math.floor(near.rank)))) : [];
-      if (cands.length) return { status: 'correct', ...pickBest(fuzzy(cands)) };
+      // Of two just as close, the one with the same consonants: "Slovania" is Slovenia, not Slovakia.
+      const voiced = cands.length > 1 ? cands.filter((h) => consonants(skeleton(key(h.word || h.label))) === consonants(sk)) : [];
+      if (cands.length) return { status: 'correct', ...pickBest(fuzzy(voiced.length ? voiced : cands)) };
       // Not where the question gives letters away: every made-up "-berg" is close to a real one.
       const small = slip || rule.bySpelling ? [] : smallSlips(ans, k, sk, lk, allow, fit).flatMap((i) => ans.hits[i]).filter((h) => fits(atlas, guess, h));
       if (small.length) return { status: 'correct', ...pickBest(fuzzy(small)) };
     }
   }
+  // "Eretria" is a town in Greece, but on a question about countries it's a slip on Eritrea.
+  const land = wrong && LANDS.includes(rule.asked[0]) && spelled && hits.every(isMinor) ? closestLand(atlas, rule, guess, true) : null;
+  if (land) return land;
   if (wrong) return told();
   // "Holocost": a slip on something left out on purpose gets the same explanation.
   if (events && k.length >= 6 && atlas.excluded) {
@@ -1383,6 +1388,51 @@ function matchOnce(atlas, rule, guess, slips = true) {
   return { status: 'unknown' };
 }
 
+const LANDS = ['country', 'territory', 'state'];
+/** Nothing by a name that anyone would mean on a question about countries: a small town, a battle. */
+const isMinor = ({ e }) => ['person', 'battle', 'war', 'event'].includes(e.kind)
+  || (['town', 'nature', 'past'].includes(groupOf(e.kind)) && e.fame < 50 && !(e.kind === 'city' && e.flags & 5));
+/**
+ * The country (or US state) that a guess on a question about countries (or
+ * states) must mean, however it is spelt: "lichstien" for Liechtenstein,
+ * "kygrstan" for Kyrgyzstan. There are few enough of them to forgive more slips
+ * than elsewhere, as long as no other is nearly as close. An answer comes
+ * first; another country is told as the wrong one it is. Or null. With `sure`,
+ * only its vowels and doubled letters may be off.
+ */
+function closestLand(atlas, rule, guess, sure = false) {
+  const k = key(guess);
+  if (k.length < (sure ? 6 : 5) || AS_TYPED.has(k)) return null;
+  const sk = skeleton(k);
+  const cons = consonants(sk);
+  const near = [];
+  for (const kind of LANDS) {
+    if (!rule.asked.includes(kind) && !(kind === 'territory' && rule.asked.includes('country'))) continue;
+    for (const e of atlas.byKind.get(kind) || []) {
+      let d = Infinity;
+      let label = null;
+      for (const name of [e.name, ...e.aliases, ...(e.localNames || [])]) {
+        const nk = key(name);
+        if (nk.length < 5 || nk[0] !== k[0]) continue;
+        const max = Math.floor(0.43 * Math.max(k.length, nk.length));
+        const nsk = skeleton(nk);
+        const x = Math.min(editDistance(k, nk, max), editDistance(sk, nsk, max) + 0.5);
+        if (x > max || x >= d || (sure && consonants(nsk) !== cons)) continue;
+        // Three slips on a short name leave its start and its consonants as they are: Narnia isn't Namibia.
+        if (x > 2.5 && k.length < 9 && (nk[1] !== k[1] || editDistance(cons, consonants(nsk), 1) > 1)) continue;
+        d = x;
+        label = name;
+      }
+      if (label && fits(atlas, guess, { e, label })) near.push({ e, label, d, right: rule.test(e, label) });
+    }
+  }
+  near.sort((a, b) => a.d - b.d);
+  const alone = (list) => list.length === 1 || list[1].d >= list[0].d + 1;
+  const right = near.filter((x) => x.right);
+  if (right.length && right[0].d <= near[0].d && alone(right)) return { status: 'correct', e: right[0].e, label: right[0].label, via: 'fuzzy' };
+  return near.length && !near[0].right && alone(near) ? { status: 'wrong', e: near[0].e, label: near[0].label, via: 'fuzzy' } : null;
+}
+
 /**
  * A last look at a guess nothing else matched, once it is known not to be some
  * other place. Finds the one well-known answer that
@@ -1390,9 +1440,14 @@ function matchOnce(atlas, rule, guess, slips = true) {
  * - has them give or take one, with the same start ("Belle Horiluzonte" for
  *   Belo Horizonte, "Johanburg" for Johannesburg), or
  * - is long, starts the same and is three letters off ("Charlagmange").
- * Returns null when nothing, or more than one, fits.
+ * Returns null when nothing, or more than one, fits. On a question about
+ * countries or states, a slip on one that isn't an answer is told as that one.
  */
 export function matchLoosely(atlas, rule, guess) {
+  if (LANDS.includes(rule.asked[0]) && rule.guessOk(guess)) {
+    const land = closestLand(atlas, rule, guess);
+    if (land) return land;
+  }
   const k = key(guess);
   if (k.length < 7 || AS_TYPED.has(k) || !(rule.guessOk(guess) || (atlas.lang && atlas.lang !== 'en'))) return null;
   const cons = consonants(skeleton(k));

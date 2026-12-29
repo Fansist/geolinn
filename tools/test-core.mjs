@@ -934,6 +934,30 @@ if (hasHistory) {
     if (p.id.startsWith('m-')) for (const x of p.rule.also) assert.match(x, /^(?:country|territory)\|/, `${p.id}: ${x} can't be tapped`);
   }
 }
+// Countries and states however they are spelt: an answer counts, and another one is
+// told as the wrong one it is. A real town is no slip, unless only its vowels are off.
+if (hasHistory) {
+  console.log('badly misspelt countries');
+  const read = (id, guess) => {
+    const rule = compileRule(byId.get(id).rule);
+    const m = matchGuess(atlas, rule, guess);
+    const at = m.status === 'unknown' ? matchLoosely(atlas, rule, guess) || m : m;
+    return `${at.status} ${at.e?.name}`;
+  };
+  for (const [id, list] of [
+    ['c-cont-EU', 'lichstien=Liechtenstein|lichestein=Liechtenstein|holand=Netherlands|cypress=Cyprus|Checz=Czechia|Czeck=Czechia|Slovania=Slovenia'],
+    ['c-cont-AF', 'eretria=Eritrea|Burkina=Burkina Faso'], ['c-cont-AS', 'kygrstan=Kyrgyzstan|Burney=Brunei'], ['c-cont-SA', 'Uragary=Uruguay'],
+  ]) for (const [guess, name] of list.split('|').map((x) => x.split('='))) assert.equal(read(id, guess), `correct ${name}`, `${id}: ${guess}`);
+  for (const [id, list] of [
+    ['pf-c-border-PAK', 'tajiskstan=Tajikistan'], ['c-lang2-serbian', 'Monterngero=Montenegro'], ['us-border-MI', 'Maschaussets=Massachusetts|Mississipi=Mississippi'],
+    ['c-cont-AF', 'Malabo=Malabo|Algiers=Algiers|Burney=Brunei'], ['c-cont-EU', 'Limerick=Limerick'],
+  ]) for (const [guess, name] of list.split('|').map((x) => x.split('='))) assert.equal(read(id, guess), `wrong ${name}`, `${id}: ${guess}`);
+  for (const guess of ['Narnia', 'Wakanda', 'Genovia', 'Sokovia']) for (const id of ['c-cont-EU', 'c-cont-AF']) assert.equal(read(id, guess), 'unknown undefined', `${id}: ${guess}`);
+  // The outline game reads them the same way.
+  const liechtenstein = compileRule({ kinds: ['country'], where: { in: ['LIE'] } });
+  assert.equal(matchOutline(atlas, liechtenstein, 'lichstien').status, 'correct');
+  assert.equal(matchOutline(atlas, liechtenstein, 'kygrstan').e?.name, 'Kyrgyzstan');
+}
 // No live question asks what another one asks (Japan's ancient sites have one id,
 // however many are added).
 {
