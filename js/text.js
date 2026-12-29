@@ -459,6 +459,17 @@ const HAPPENED = [
   [/^(.{3,}?)s? (?:murder|murdered|killed|killing|shot|shooting|assassinated|death|dies|died)$/, 'assassination of $1'],
   [/^(?:the )?(?:murder|killing|shooting|death) of (.{3,})$/, 'assassination of $1'],
   [/^(.{3,}) (?:erupts|erupted|erupting)$/, 'eruption of $1'],
+  // "Telephone invention", "Suez Canal opening", "creation of the internet",
+  // "inventing the wheel", "construction of the pyramids".
+  [/^(.{3,}?)s? (invention|discovery|opening|building|founding|coronation|abdication|execution|trial|funeral|election|impeachment|resignation|repeal|abolition|introduction|launch|birth|death)$/, '$2 of $1'],
+  [/^(?:the )?(?:creation|development|birth|making|introduction|introducing|origins?|rise|start|beginning) of (?:the )?(.{3,})$/, 'invention of $1'],
+  [/^(?:inventing|creating|developing) (?:the )?(.{3,})$/, 'invention of $1'],
+  [/^(?:discovering|finding|the finding of|finding of) (?:the )?(.{3,})$/, 'discovery of $1'],
+  [/^(?:the )?invention of (?:the )?(.{3,})$/, 'discovery of $1'],
+  [/^(?:the )?discovery of (?:the )?(.{3,})$/, 'invention of $1'],
+  [/^(?:the )?(?:construction|constructing|completion|creation|erection|making) (?:of )?(?:the )?(.{3,})$/, 'building of $1'],
+  [/^(?:building|constructing) (?:the )?(.{3,})$/, 'building of $1'],
+  [/^(?:the )?(?:foundation|creation|establishment|birth|start|formation) of (?:the )?(.{3,})$/, 'founding of $1'],
   [/^(?:the )?burning of (.{3,})$/, 'great fire of $1'],
   // The start, the end or the signing of something is still that thing.
   [/^(?:the )?(?:start|beginning|outbreak|end|ending|signing) of (?:the )?(.{3,})$/, '$1'],
@@ -659,6 +670,19 @@ const EVENT_WORDS = new Set([
   'succession', 'world', 'wreck', 'sinking', 'assassination', 'massacre', 'gold', 'rush', 'restoration', 'reign', 'period',
 ]);
 
+// What happened, in "discovery of …" and the like: no name for it by itself.
+const HAPPENING = new Set([
+  'discovery', 'invention', 'building', 'construction', 'opening', 'founding', 'foundation', 'birth', 'death', 'murder', 'execution', 'trial',
+  'election', 'abdication', 'coronation', 'impeachment', 'resignation', 'funeral', 'publication', 'launch', 'arrival', 'introduction', 'cloning',
+  'unveiling', 'repeal', 'exile', 'conversion', 'disappearance', 'abolition', 'destruction', 'partition', 'annexation', 'unification', 'reunification',
+  'declaration', 'proclamation', 'council', 'congress', 'conference', 'panic', 'occupation', 'reform', 'reforms', 'golden', 'little', 'black', 'summer',
+  'winter', 'separation', 'dissolution', 'collapse', 'creation', 'establishment', 'signing', 'expulsion', 'crossing', 'voyage', 'journey', 'visit',
+  'settlement', 'domestication', 'adoption', 'release', 'capture', 'attack', 'raid', 'storming', 'burning', 'theft',
+]);
+
+/** "Assassination", "the discovery": says what kind of event, and no event at all. */
+export const saysNoEvent = (guess) => normalize(guess).split(' ').every((w) => EVENT_WORDS.has(w) || HAPPENING.has(w));
+
 /**
  * What a war or event is called by alone: "algerian" for the Algerian War,
  * "american" for the American Revolutionary War, "spanishsuccession" and
@@ -668,11 +692,15 @@ export function eventShortKeys(name, own = true) {
   const words = normalize(String(name ?? '').replace(/ \([^)]*\)$/, '')).split(' ').filter(Boolean);
   let rest = words.filter((w) => !EVENT_WORDS.has(w));
   if (rest.some((w) => !/^\d+$/.test(w))) rest = rest.filter((w) => !/^\d+$/.test(w));
-  if (!rest.length || rest.length > 3 || rest.length === words.length) return [];
+  if (!rest.length || rest.length > 3 || rest.length === words.length || (rest.length === 1 && HAPPENING.has(rest[0]))) return [];
   const out = [rest.join('')];
   // "Cuban" is the Cuban Missile Crisis, but "French" isn't the First Indochina
-  // War for one of its other names, the French Indochina War.
-  if (rest.length > 1 && rest[0].length >= 5 && (own || !nationOf(rest[0]))) out.push(rest[0]);
+  // War for one of its other names, the French Indochina War, and "discovery"
+  // isn't the Discovery of Brazil.
+  if (rest.length > 1 && rest[0].length >= 5 && !HAPPENING.has(rest[0]) && (own || !nationOf(rest[0]))) out.push(rest[0]);
+  // "Assassination of Garfield", "Trial of Galilei": the surname is enough.
+  const whose = /^((?:Assassination|Murder|Execution|Death|Trial|Coronation|Funeral|Abdication|Impeachment|Resignation|Election|Exile) of) (?:\p{Lu}[\p{L}.'’-]* )+(\p{Lu}[\p{Ll}'’-]{3,})$/u.exec(String(name ?? ''));
+  if (whose) out.push(key(`${whose[1]} ${whose[2]}`));
   return out.filter((k) => k.length >= 4);
 }
 

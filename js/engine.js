@@ -3,7 +3,7 @@
 // game and the Node build/test scripts.
 
 import {
-  key, AS_TYPED, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, namedInYear, skeleton, surnamesOf, closeNames, eventShortKeys,
+  key, AS_TYPED, saysNoEvent, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, namedInYear, skeleton, surnamesOf, closeNames, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
@@ -1068,6 +1068,7 @@ function inItsYear(atlas, rule, guess, asked) {
 export function matchGuess(atlas, rule, guess) {
   const m = matchOnce(atlas, rule, guess);
   const right = (x) => x?.status === 'correct';
+  if (right(m) && m.via === 'fuzzy' && EVENT_KINDS.has(m.e.kind) && saysNoEvent(guess)) return { status: 'unknown' };
   if (m.status === 'empty' || m.status === 'excluded' || (right(m) && m.via !== 'fuzzy')) return m;
   // "Prince William" is Diana's son, not a king called William.
   if (m.status === 'wrong' && m.via === 'exact' && rule.kinds.includes('person') && isKnown(m)) return m;
@@ -1463,7 +1464,7 @@ export function matchLoosely(atlas, rule, guess) {
     if (land) return land;
   }
   const k = key(guess);
-  if (k.length < 7 || AS_TYPED.has(k) || !(rule.guessOk(guess) || (atlas.lang && atlas.lang !== 'en'))) return null;
+  if (k.length < 7 || AS_TYPED.has(k) || (rule.kinds.some((kind) => EVENT_KINDS.has(kind)) && saysNoEvent(guess)) || !(rule.guessOk(guess) || (atlas.lang && atlas.lang !== 'en'))) return null;
   const cons = consonants(skeleton(k));
   const vowel = (c) => /[aeiou]/.test(c);
   const single = (x) => x.replace(/(.)\1+/g, '$1'); // doubled letters aren't slips here

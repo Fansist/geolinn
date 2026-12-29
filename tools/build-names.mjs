@@ -155,8 +155,9 @@ for (const lang of LANGS) {
         for (const raw of list.slice(1)) {
           const n = tidy(raw);
           const k = key(n);
-          if (more.length >= max || !usable(n, lang) || !k || seen.has(k)) continue;
-          if (rule.shared && !words(n).some((w) => mainWords.has(w))) continue;
+          if (!usable(n, lang) || !k || seen.has(k)) continue;
+          // Names written by hand all count; Wikidata's lists hold odd ones.
+          if (!fixed && (more.length >= max || (rule.shared && !words(n).some((w) => mainWords.has(w))))) continue;
           seen.add(k);
           more.push(n);
         }

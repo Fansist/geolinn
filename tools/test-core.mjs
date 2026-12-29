@@ -978,6 +978,25 @@ if (hasEvents) {
     if (got !== name) { failures++; console.log(`FAIL ${id}: ${guess} is ${got ?? m.status}, not ${name ?? 'refused'}`); }
   }
   assert.equal(answer('h-war-any', 'Tigray War').status, 'excluded');
+
+  // Inventions, discoveries, deaths, games and killings, however they're worded.
+  console.log('famous events and moments');
+  for (const [id, guess, name] of [
+    ['h-ev-nonmil', 'telephone invention', 'Invention of the telephone'], ['h-ev-nonmil', 'creation of the internet', 'Invention of the internet'],
+    ['h-ev-nonmil', 'inventing the wheel', 'Invention of the wheel'], ['h-ev-nonmil', 'discovery of the wheel', 'Invention of the wheel'],
+    ['h-ev-nonmil', 'construction of the pyramids', 'Building of the Great Pyramid'], ['h-ev-any', 'Suez Canal opening', 'Opening of the Suez Canal'],
+    ['h-ev-any', 'Assassination of Garfield', 'Assassination of James A. Garfield'], ['h-ev-assassination', 'Gandhi', 'Assassination of Mahatma Gandhi'],
+    ['h-ev-assassination', 'Umberto I', 'Assassination of Umberto I of Italy'], ['h-ev-assassination', 'Michael Collins', 'Assassination of Michael Collins'],
+    ['h-ev-any', 'Olympics of 1936', '1936 Summer Olympics'], ['h-ev-any', 'London 2012', '2012 Summer Olympics'], ['h-ev-any', '1966 World Cup', '1966 FIFA World Cup'],
+    ['h-ev-any', 'DNA', 'Discovery of the structure of DNA'], ['h-ev-any', 'NHS', 'Founding of the NHS'], ['h-ev-any', 'North Pole', 'Race to the North Pole'],
+    ['h-ev-any', 'Sack of Rome 410', 'Sack of Rome (410)'], ['h-ev-any', 'British Empire', null], ['h-ev-any', 'Discovery', null], ['h-ev-any', 'Invention', null],
+    ['h-ev-any', 'Death', null], ['h-ev-any', 'Building', null], ['h-ev-any', 'Assassination', null], ['h-ev-era-1900s', 'Invention of the telephone', null],
+  ]) {
+    const m = answer(id, guess);
+    const got = m.status === 'correct' ? m.e.name : null;
+    if (got !== name) { failures++; console.log(`FAIL ${id}: ${guess} is ${got ?? m.status}, not ${name ?? 'refused'}`); }
+  }
+  for (const guess of ['Slave trade', 'Munich massacre', 'Annexation of Crimea', 'Indian Removal Act']) assert.equal(answer('h-ev-any', guess).status, 'excluded', guess);
   for (const r of wars) assert.ok(!/^List of|[Oo]ccupation of (?!Araucan)|^\d{4} in the/.test(r[0]), `${r[0]} is no war`);
 }
 
@@ -1337,6 +1356,9 @@ if (hasHistory && hasEvents) {
   // Epidemics as people call them, and an event by its country or city.
   for (const [id, guess, name] of [['h-ev-epidemic', 'чума', 'Black Death'], ['h-ev-epidemic', 'корона', 'COVID-19 pandemic'], ['h-ev-epidemic', 'СПИД', 'HIV/AIDS'], ['h-ev-epidemic', 'холера', 'Third cholera pandemic'],
     ['h-ev-epidemic', 'оспа', 'Smallpox in the Americas'], ['h-ev-earthquake', 'Лиссабон', '1755 Lisbon earthquake'], ['h-ev-revolution', 'Куба', 'Cuban Revolution'], ['h-war-civil', 'Испания', 'Spanish Civil War']]) checkIn(ru, 'ru', id, guess, 'correct', name);
+  // Events whose article is about something bigger have names of their own (tools/i18n/event-names.mjs).
+  for (const [guess, name] of [['Изобретение колеса', 'Invention of the wheel'], ['колесо', 'Invention of the wheel'], ['смерть Сталина', 'Death of Stalin'], ['интернет', 'Invention of the internet'],
+    ['Марко Поло', "Marco Polo's journey to China"], ['Калигула', 'Assassination of Caligula']]) checkIn(ru, 'ru', name.startsWith('Assass') ? 'h-ev-assassination' : 'h-ev-any', guess, 'correct', name);
   for (const [guess, name] of [['Гренландия', 'Greenland'], ['Гонконг', 'Hong Kong'], ['Пуэрто-Рико', 'Puerto Rico']]) {
     assert.equal(checkIn(ru, 'ru', 'c-start-a', guess, 'wrong', name).e.kind, 'territory', guess);
   }

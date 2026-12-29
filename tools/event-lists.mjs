@@ -120,6 +120,14 @@ export const EXCLUDED_FAMOUS = [
   'Night of the Long Knives', 'Great Purge', 'Red Terror', 'Killing Fields', 'Oklahoma City bombing',
   'Tigray War', 'War in Donbas', 'Donbas War', 'Boko Haram insurgency', 'Dersim rebellion', 'Dersim massacre', 'Simko Shikak revolt',
   'Harrying of the North', 'Vendée War',
+  'Munich massacre', 'Kent State shootings', 'Kent State', 'Sharpeville massacre', 'Sharpeville', 'Tulsa race massacre', 'Tulsa massacre',
+  "St. Valentine's Day Massacre", "Saint Valentine's Day Massacre", "Valentine's Day Massacre", 'Execution of the Romanovs', 'Romanov execution',
+  'Execution of the Romanov family', 'Murder of the Romanovs', 'Murder of the Romanov family', 'Jack the Ripper', 'Lindbergh kidnapping', 'Bonnie and Clyde',
+  'My Lai', 'Lockerbie', 'Lockerbie bombing', 'Black Hole of Calcutta', 'Bloody Sunday 1905', 'Bloody Sunday of 1905', '1905 Bloody Sunday',
+  'Atlantic slave trade', 'Transatlantic slave trade', 'Trans-Atlantic slave trade', 'Slave trade', 'African slave trade', 'Triangular trade', 'Triangle trade',
+  'Middle Passage', 'Slavery', 'Ruby Ridge', 'Waco siege', 'Jonestown massacre', 'Columbine massacre', 'Columbine High School massacre',
+  'Death of Osama bin Laden', 'Killing of Osama bin Laden', 'Annexation of Crimea', 'Russian annexation of Crimea', 'Brexit',
+  'Indian Removal Act', 'Indian Removal', 'Hillsborough disaster', 'Dropping of the atomic bomb', 'Dropping the atomic bomb', 'Atomic bombings', 'Atomic bombing', 'Atom bomb dropped on Japan', 'Bombing of Japan',
 ];
 
 // Filter inherited links whose dates cannot overlap the conflict. The French

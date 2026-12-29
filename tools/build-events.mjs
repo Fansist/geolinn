@@ -307,8 +307,8 @@ for (const r of readRaw('events-details-')) {
   const namedYear = /\((\d{4})\)$/.exec(name);
   // "1863 cavalry raid during the Vicksburg campaign": the description opens with the year.
   const toldYear = FIGHTS.some((g) => groups.has(g)) ? /^(?:the )?(\d{3,4})\b(?! ?(?:BC|AD))|\((\d{4})(?:[–-]\d{2,4})?\)/.exec(r.desc || '') : null;
-  let start = extra?.start ?? yearOf(r.start, r.s) ?? yearOf(r.time, r.s) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : toldYear ? Number(toldYear[1] || toldYear[2]) : null);
-  const end = extra?.end ?? (extra?.start != null ? null : yearOf(r.end, r.s));
+  let start = extra?.start !== undefined ? extra.start : yearOf(r.start, r.s) ?? yearOf(r.time, r.s) ?? (r.end ? null : namedYear ? Number(namedYear[1]) : toldYear ? Number(toldYear[1] || toldYear[2]) : null);
+  const end = extra?.end ?? (extra?.start !== undefined ? null : yearOf(r.end, r.s));
   if (start != null && end != null && end < start) start = end;
   // A wrecked ship's own dates run from its launch to its loss: the loss is the event.
   if (groups.has('shipwreck') && end != null) start = end;
@@ -409,11 +409,18 @@ for (const r of readRaw('events-details-')) {
   if (!conts.length) conts = contsOfPoint(p);
   // The short everyday forms first ("Waterloo", "Spanish flu"), then Wikidata's
   // own; an all-lowercase alias ("plague", "unification") is too vague to count.
-  const aliases = uniq([...(extra?.aliases || []), ...(extra && extra.title !== name ? [extra.title, tidy(r.label)] : []), ...eventAliases(name, kind, tags), ...String(r.alts || '').split('|').map(tidy)])
-    .filter((a) => okAlias(a, name) && a.length >= 4 && /[\p{Lu}0-9]/u.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a)).slice(0, 10);
+  // Names given by hand all count, however short ("DNA").
+  const given = (extra?.aliases || []).filter((a) => okAlias(a, name));
+  const aliases = uniq([...given, ...[...(extra && extra.title !== name ? [extra.title, tidy(r.label)] : []), ...eventAliases(name, kind, tags), ...String(r.alts || '').split('|').map(tidy)]
+    .filter((a) => okAlias(a, name) && a.length >= 4 && /[\p{Lu}0-9]/u.test(a) && !ATROCITY.test(a) && !/^Tour:|\bAct \d{4}$/.test(a))]).slice(0, Math.max(10, given.length + 4));
   const when = span(start, end && end !== start ? end : null).replace(/–$/, '');
-  let desc = extra?.desc || r.desc ? shortDesc(extra?.desc || r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
-  if (when && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${when})`;
+  // A person's article tells their life: say when they were killed instead.
+  const killed = /^Assassination of /.test(name) && start != null && extra && !/assassination|murder|killing/i.test(extra.title);
+  const life = (d) => d.replace(/\s*\([^()]*\d[^()]*\)/g, '').replace(/ from \d{2,4} (?:to|until) .*?(?= and |$)/g, '').replace(/,? \d{4}(?:[–-]\d{2,4})?$/, '').replace(/^The /, 'the ');
+  const killedIn = start > 0 && start < 100 ? `AD ${start}` : span(start, start);
+  let desc = killed ? `${shortDesc(life(extra.desc || r.desc || 'killed'), 56)}, killed in ${killedIn}` : extra?.desc || r.desc ? shortDesc(extra?.desc || r.desc) : `${kind === 'event' ? [...tags][0] || 'event' : kind}${where.length ? ` in ${countryBy2.get(where[0]).name}` : ''}`;
+  const dated = saysWhen(desc) || (start != null && new RegExp(`\\b${Math.abs(start)}\\b`).test(desc));
+  if (when && !killed && !dated && desc.length < 60) desc = `${desc} (${when})`;
   const row = [name, aliases.join('|'), kind, [...tags].sort().join(' '), start, end, where.join(' '), conts.join(' '), extra?.fame ?? fameOf(r.sl), desc];
   row.q = r.s;
   // A raid on the coast doesn't make a country one the war was fought in.
