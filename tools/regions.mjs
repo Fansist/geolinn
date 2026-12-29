@@ -59,7 +59,8 @@ Chhattisgarh||IN|63|21.7,81.9|Q1168
 Haryana||IN|64|29.2,76.3|Q1174
 Kashmir||IN PK CN|59|34.5,76|Q43100
 Ladakh||IN|52|34.2,77.6|Q200667
-Daman and Diu||IN|50|20.4,72.9|Q66710
+Daman and Diu|Daman;Diu|IN|50|20.4,72.9|Q66710
+Puducherry|Pondicherry|IN|54|11.9,79.8|Q66743
 Sindh|Sind|PK|57|24.9,67.1|Q37211
 Balochistan|Baluchistan|PK IR AF|48|28.9,64.4|Q181103
 Khyber Pakhtunkhwa|North-West Frontier Province|PK|48|34.3,72.2|Q183314
@@ -131,7 +132,7 @@ Hesse|Hessen|DE|75|50.6,9|Q1199
 Brandenburg||DE|74|52.4,13.1|Q1208
 Thuringia|Thüringen|DE|73|51,11|Q1205
 Saarland||DE|73|49.4,6.9|Q1201
-Lower Saxony|Niedersachsen|DE|72|52.8,9.4|Q1197
+Lower Saxony|Niedersachsen|DE|73|52.8,9.4|Q1197
 North Rhine-Westphalia|NRW|DE|75|51.5,7.6|Q1198
 Baden-Württemberg||DE|75|48.5,9|Q985
 Rhineland-Palatinate||DE|73|49.9,7.4|Q1200
@@ -182,7 +183,7 @@ Thessaly||GR|38|39.6,22.2|Q166919
 Attica||GR|40|38,23.7|Q758056
 Donbas|Donbass|UA|46|48,37.8|Q605714
 Siberia||RU|75|60,105|Q5428
-Caucasus|Caucasia|GE AM AZ RU|72|42.8,44.5|Q18869
+Caucasus|Caucasia|GE AM AZ RU|73|42.8,44.5|Q18869
 Chechnya||RU|75|43.4,45.7|Q5187
 Dagestan||RU|72|43,47.5|Q5118
 Tatarstan||RU|72|55.6,50.9|Q5481
@@ -240,6 +241,7 @@ Kanto|Kantō|JP|53|36.2,139.8|Q132480
 Tohoku|Tōhoku|JP|50|38.9,140.7|Q129465
 Sabah||MY|52|5.5,116.8|Q179029
 Sarawak||MY|53|2.5,113|Q170462
+Malacca|Melaka|MY|48|2.2,102.3|Q185221
 Aceh||ID|56|5.6,95.3|Q1823
 Kalimantan||ID|46|-1,114|Q3795
 Papua||ID|47|-2.5,140.7|Q5095
@@ -313,7 +315,7 @@ Rust Belt||US|33|40.9,-79.9|Q781973
 Latin America||MX BR AR CO CU|73|-1.1,-68.1|Q12585
 Central America||GT HN NI CR PA|75|12,-86|Q27611
 Caribbean|the Caribbean|CU JM DO HT BS|74|15,-73|Q664609
-West Indies|the West Indies|CU JM DO HT BS|47|22,-79|Q669037
+West Indies|the West Indies;British West Indies|CU JM DO HT BS|47|22,-79|Q669037
 Mesoamerica||MX GT BZ HN SV|48|16,-93|Q13703
 Melanesia||PG SB VU FJ|65|-9,161|Q37394
 Polynesia||WS TO TV NZ|68|-16.9,148.4|Q35942

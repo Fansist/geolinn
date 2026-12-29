@@ -472,9 +472,16 @@ export function buildAtlas({ names = null, ...data }) {
 
 // ------------------------------------------------------------------ rules
 
+/** The kinds of answer a rule takes, those that count `also` included. */
+export const kindsOfRule = (rule) => (rule.also ? [...new Set([...rule.kinds, ...rule.also.map((x) => x.slice(0, x.indexOf('|')))])] : rule.kinds);
+/** How much less often than its fame says an answer is given that only counts `also`, by its kind (their fames aren't on one scale). */
+const ALSO_ROLE = { state: 1, region: 0.1, pastcountry: 0.012, other: 0.05 };
+
 /**
  * Compile a prompt rule ({ kinds: [...], where: {...} }) into a test.
  * Entity tests look at facts; spelling tests look at the name the player used.
+ * `also` lists, as "kind|key", what counts without fitting them: Virginia is no
+ * country, but it was a British colony (tools/colonies.mjs).
  */
 export function compileRule(rule) {
   const kinds = new Set(rule.kinds);
@@ -554,7 +561,9 @@ export function compileRule(rule) {
   if (w.lacks) spell.push((n) => !letters(n).includes(w.lacks));
   if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
   // Tagged "never": known by name, but no question's answer (World War III hasn't happened).
-  const entityOk = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && (w.tag === 'shipwreck' || !e.tags?.includes('ship')) && tests.every((t) => t(e));
+  const fitsAsked = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && (w.tag === 'shipwreck' || !e.tags?.includes('ship')) && tests.every((t) => t(e));
+  const also = rule.also ? new Set(rule.also) : null;
+  const entityOk = also ? (e) => fitsAsked(e) || also.has(`${e.kind}|${e.k ?? key(e.name)}`) : fitsAsked;
   const spellOk = (label) => spell.every((t) => t(label));
   // Spelling prompts ask about the English name, in every language: a name in
   // the player's language ("Alemania", "Кения") is judged by the English name.
@@ -568,9 +577,11 @@ export function compileRule(rule) {
   const shipName = (e, label) => e.placeNames && label !== e.name && !e.aliases.includes(label)
     && (e.placeNames.includes(label) || !normalize(label).includes(' '));
   const labelOk = (e, label) => e.kind !== 'event' || w.tag === 'shipwreck' || !e.tags?.includes('shipwreck') || !shipName(e, label);
-  const often = (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1);
+  const often = (e) => (w.tag && e.minor?.includes(w.tag) ? e.w * MINOR_ROLE : e.w) * (also && !fitsAsked(e) ? ALSO_ROLE[e.kind] ?? ALSO_ROLE.other : 1) * (rule.boost?.[e.a3 ?? key(e.name)] ?? 1);
   return {
-    kinds: [...kinds],
+    kinds: [...kindsOfRule(rule)],
+    // What the question asks for, without what only counts as well.
+    asked: rule.kinds,
     keepKnownNames: rule.keepKnownNames,
     tag: w.tag || null,
     gem: rule.gem ? key(rule.gem) : null,
@@ -646,7 +657,7 @@ const PLACES = new Set(['land', 'region', 'town', 'nature']);
 /** Someone who is only in the game to say who a wrong guess is (KNOWN_PEOPLE in tools/history-extras.mjs). */
 const isKnown = ({ e }) => e.kind === 'person' && e.tags[0] === 'known';
 function describeWrong(atlas, rule, guess, k, hits) {
-  const asked = groupOf(rule.kinds[0]);
+  const asked = groupOf(rule.asked[0]);
   const words = (s) => normalize(s).split(' ').length;
   // "Cromwell", on a question about events, is Oliver and not a town in Connecticut.
   const named = asked === 'event' ? [...(atlas.surnames.get(k) || []), ...(atlas.index.get(k) || []).filter(isKnown)].map((h) => ({ ...h, via: 'surname' })) : [];
@@ -658,7 +669,7 @@ function describeWrong(atlas, rule, guess, k, hits) {
     return { own, part: own || names.some((n) => n.includes(typed)) };
   };
   const likely = [...hits, ...named].filter((h) => {
-    if (rule.kinds.includes(h.e.kind) || h.via === 'surname') return true;
+    if (rule.asked.includes(h.e.kind) || h.via === 'surname') return true;
     const { own, part } = nameOf(h);
     // A place was asked for: nobody means the inventor Richard Drew, or a pope called John.
     if (h.e.kind === 'person' && PLACES.has(asked)) return own && h.e.fame >= 80;
@@ -666,7 +677,7 @@ function describeWrong(atlas, rule, guess, k, hits) {
     // Reno was once Lakes Crossing, but "Crossing" isn't Reno; nor is "Tango" Tanggu, by another spelling.
     return h.e.fame >= (part ? 40 : 60) && !(h.via === 'loose' && words(h.label) > words(guess));
   });
-  const score = (h) => h.e.fame - (rule.kinds.includes(h.e.kind) ? 0 : FARTHER[asked][groupOf(h.e.kind)] ?? 0)
+  const score = (h) => h.e.fame - (rule.asked.includes(h.e.kind) ? 0 : FARTHER[asked][groupOf(h.e.kind)] ?? 0)
     - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0)
     // "Kyiv" is the city before it is the cathedral there.
     - (h.e.kind === 'site' && h.label !== h.e.name ? 15 : 0)
@@ -678,7 +689,7 @@ function describeWrong(atlas, rule, guess, k, hits) {
   if (asked === 'land' && k.length >= 5 && groupOf(best?.e.kind) !== 'land' && !(groupOf(best?.e.kind) === 'region' && best.via === 'exact')) {
     const sk = skeleton(k);
     let found = null;
-    for (const kind of rule.kinds) {
+    for (const kind of rule.asked) {
       for (const e of atlas.byKind.get(kind) || []) {
         // Never one that would have been right: "Tunis" is the city, not a slip on Tunisia.
         if ((found && found.e.fame >= e.fame) || rule.test(e)) continue;

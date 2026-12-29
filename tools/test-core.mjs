@@ -905,6 +905,35 @@ if (hasHistory) {
   }
   for (const p of prompts) assert.ok(!p.retired ? !p.rule.kinds.includes('region') && !p.rule.kinds.includes('continent') : true, `${p.id} asks for a region`);
 }
+// Former colonies that are no country today count as well (tools/colonies.mjs).
+if (hasHistory) {
+  console.log('former colonies that are no country today');
+  for (const [id, names] of [
+    ['h-part-spanish', 'Florida|New Mexico|Hispaniola|Texas|New Spain|Rio de la Plata|Haiti|Western Sahara|Spanish Louisiana|Fernando Po'],
+    ['h-part-french', 'Louisiana|Quebec|New France|Indochina|Cochinchina|Saint-Domingue|Pondicherry|Canada|Greater Lebanon'],
+    ['h-part-british', "Virginia|Virgina|New York|Georgia|Newfoundland|New South Wales|Tasmania|Van Diemen's Land|Hong Kong|British Raj|Heligoland|Rhodesia|Ceylon|13 colonies"],
+    ['h-part-portuguese', 'Goa|Daman|Macau|Portuguese East Africa|Zanzibar|East Timor'],
+    ['h-part-british-NA', 'Massachusetts|Nova Scotia'], ['h-part-spanish-NA', 'California'], ['h-part-french-AS', 'Tonkin'], ['h-part-portuguese-AF', 'Portuguese Guinea'], ['h-part-british-OC', 'Queensland'],
+    ['m-h-part-british-AF', 'Cameroon'],
+  ]) for (const name of names.split('|')) check(id, name, 'correct');
+  // Still ruled, never a colony, or another power's.
+  for (const [id, names] of [
+    ['h-part-spanish', 'United States|Spain|Canary Islands|Virginia'], ['h-part-french', 'Martinique|Egypt|Florida'], ['h-part-british', 'Bermuda|Gibraltar|England|Hawaii|Nepal'], ['h-part-portuguese', 'Azores|Mexico'],
+    ['h-part-british-AF', 'Virginia|Queensland'], ['m-h-part-british', 'Virginia'],
+  ]) for (const name of names.split('|')) check(id, name, 'wrong');
+  // A state or region of today by its bare name is no former country.
+  for (const name of ['Virginia', 'Florida', 'Queensland', 'Tasmania', 'New South Wales', 'British Columbia', 'Plymouth']) check('h-lost-any', name, 'wrong');
+  for (const p of prompts.filter((x) => x.rule.also)) {
+    const own = compileRule({ ...p.rule, also: undefined });
+    const groups = [...answerGroups(atlas, compileRule(p.rule)).values()];
+    const share = (list) => list.reduce((sum, g) => sum + g.w, 0) / groups.reduce((sum, g) => sum + g.w, 0);
+    const extra = groups.filter((g) => !own.test(g.e));
+    assert.ok(extra.length && share(extra) < 0.2, `${p.id}: the extra answers are ${share(extra).toFixed(2)} of the estimate`);
+    assert.ok(!own.test(groups.sort((a, b) => b.w - a.w)[0].e) === false, `${p.id}: the likeliest answer is one of its own`);
+    assert.ok(!p.rule.gem || answerGroups(atlas, own).has(key(p.rule.gem)), `${p.id}: treasure ${p.rule.gem}`);
+    if (p.id.startsWith('m-')) for (const x of p.rule.also) assert.match(x, /^(?:country|territory)\|/, `${p.id}: ${x} can't be tapped`);
+  }
+}
 // No live question asks what another one asks (Japan's ancient sites have one id,
 // however many are added).
 {

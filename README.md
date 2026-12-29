@@ -176,6 +176,7 @@ tools/empires.txt            the hand-picked states for it, with the year of eac
 tools/build-prompts.mjs      generates the prompt catalogue, answer counts and treasures
 tools/supplement.mjs         hand-curated natural features
 tools/regions.mjs            well-known regions (Queensland, Siberia, New England), to tell a wrong guess as what it is
+tools/colonies.mjs           former colonies that are no country today (Virginia, Goa, New Spain), which count as well
 tools/us-states.mjs          hand-curated US state facts
 tools/test-core.mjs          matching, scoring and daily-rotation checks
 ```

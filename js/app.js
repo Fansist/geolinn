@@ -4,7 +4,7 @@ import {
   startAtlas, atlasPart, groupSteps, answerKeySteps, compileRule, isNameOf, matchGuess, describe, answerGroups, scoreAnswer, summarize, rateAnswers, blendGroups,
   dailyPrompts, historyDailyPrompts, historyDayNumber, historyTheme, HISTORY_DAILY_FROM, freeRoamPick, markSeen, dayNumber, CATEGORIES, PROMPTS_PER_GAME,
   themeDailyPrompts, themeDailyLabel, themeDayNumber, THEME_DAILY_FROM, CONTINENTS, spellsEnglish, SUMMIT_FROM,
-  OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf,
+  OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf, kindsOfRule,
 } from './engine.js';
 import { MAX_TAPS, empireRounds, empireDailyIds, empireDayNumber, randomEmpires, stateKey, matchEmpire, wayToEmpire, roundFile } from './empires.js';
 import { lookUp, moreApplies, warmUp } from './more.js';
@@ -394,7 +394,7 @@ function filesFor(list) {
   for (const p of list) {
     if (!p || isOutline(p) || p.find) continue; // judged without the big files
     const { tag, anyTag } = p.rule.where || {};
-    for (const k of p.rule.kinds) {
+    for (const k of kindsOfRule(p.rule)) {
       const own = fileOfKind(k);
       if (own) need.add(own);
       // What history made of today's countries and cities ("was part of the
@@ -670,7 +670,7 @@ function groupsWith(groups, r) {
 }
 
 /** The kinds of answer a prompt takes, for shownName. */
-const kindsOf = (p) => p?.rule?.kinds || null;
+const kindsOf = (p) => (p?.rule ? kindsOfRule(p.rule) : null);
 
 // A date known only to its century is the middle of it, with a half: 450.5 shows as "~450".
 const plainYear = (y) => `${y % 1 ? '~' : ''}${Math.trunc(Math.abs(y))}`;

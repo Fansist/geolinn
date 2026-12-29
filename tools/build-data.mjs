@@ -155,6 +155,7 @@ const MANUAL_COUNTRY_ALIASES = {
   CZE: ['Czech Republic'],
   COD: ['Congo', 'Zaire', 'Democratic Republic of the Congo', 'Congo Kinshasa'],
   COG: ['Congo Republic', 'Congo Brazzaville'],
+  WSM: ['Western Samoa'],
   KOR: ['Korea', 'Republic of Korea'],
   PRK: ['DPRK'],
   ARE: ['UAE', 'Emirates', 'The Emirates'],

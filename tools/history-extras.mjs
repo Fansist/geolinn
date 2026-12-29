@@ -1,4 +1,5 @@
 import { MORE_EVENTS } from './famous-events.mjs';
+import { COLONY_TITLES } from './colonies.mjs';
 
 // Famous answers that the class-based Wikidata downloads miss or file oddly,
 // keyed by English Wikipedia article title (what players type, and stable).
@@ -246,6 +247,7 @@ export const KNOWN_RULERS = {
 
 // Former countries, kingdoms and empires: title -> tags.
 export const EXTRA_STATES = {
+  ...Object.fromEntries(COLONY_TITLES.map((title) => [title, ''])),
   Sparta: '',
   'Macedonia (ancient kingdom)': '',
   Zaire: '',
@@ -731,7 +733,28 @@ export const HISTORY_AUDIT = {
     'United Belgian States': { ccs: 'BE' }, 'Latin League': { ccs: 'IT' }, 'Loulan Kingdom': { ccs: 'CN' },
     'Kingdom of Burgundy': { ccs: 'FR' }, 'Polish Underground State': { ccs: 'PL' },
     'Provisional Government of the French Republic': { ccs: 'FR' },
-    'French Indochina': { ccs: 'VN KH LA', conts: 'AS' },
+    'French Indochina': { ccs: 'VN KH LA', conts: 'AS', aliases: ['Indochina', 'Indochine'] },
+    // Former colonies (tools/colonies.mjs). A US state's or region's bare name is no
+    // former country's: the questions about colonies count Florida itself.
+    'Louisiana@1682': { name: 'French Louisiana', dropAliases: ['Louisiana'] }, 'Louisiana@1762': { name: 'Spanish Louisiana', dropAliases: ['Louisiana'] },
+    'Thirteen Colonies': { ccs: 'US', aliases: ['13 Colonies', 'Original Thirteen Colonies', 'British America'], dropAliases: ['provinces in America', 'provinces in North America'] }, 'Spanish Florida': { dropAliases: ['Florida'], end: 1821 }, 'Colony of Virginia': { dropAliases: ['Virginia'] },
+    'Dominion of New England': { dropAliases: ['New England'] }, 'Colony of New South Wales': { ccs: 'AU', dropAliases: ['New South Wales'] },
+    'East Florida': { ccs: 'US', conts: 'NA', end: 1821, desc: 'British, then Spanish colony in North America (1763–1821)' }, 'West Florida': { start: 1763, desc: 'British, then Spanish colony in North America (1763–1821)' },
+    'Alta California': { ccs: 'US' }, 'The Californias': { ccs: 'US MX' }, "Rupert's Land": { ccs: 'CA' }, 'Upper Canada': { ccs: 'CA' }, "Van Diemen's Land": { ccs: 'AU' },
+    'Roanoke Colony': { ccs: 'US', start: 1585, end: 1590 }, Acadia: { fame: 52 }, 'British Hong Kong': { ccs: 'HK', dropAliases: ['British Administration', 'HK (British colony)', 'HK (British)', 'HK (colonial)'] },
+    'Straits Settlements': { ccs: 'SG MY' }, 'Gilbert and Ellice Islands': { ccs: 'KI TV', aliases: ['Ellice Islands'] }, 'Tanganyika Territory': { dropAliases: ['Tanganyika'] },
+    'Plymouth Colony': { dropAliases: ['Plymouth'] }, 'West Indies Federation': { ccs: 'JM TT BB', dropAliases: ['West Indies'] }, 'British Leeward Islands': { ccs: 'AG KN DM' }, 'British Windward Islands': { ccs: 'GD LC VC' },
+    'Colony of Vancouver Island': { start: 1849, dropAliases: ['Vancouver Island'] }, 'Colony of British Columbia': { start: 1858, end: 1871, dropAliases: ['British Columbia'], desc: 'British colony in North America (1858–1871)' },
+    'Colony of Queensland': { ccs: 'AU', dropAliases: ['Queensland'] }, 'Colony of Victoria': { dropAliases: ['Victoria'] }, 'Colony of Tasmania': { dropAliases: ['Tasmania'] }, 'Swan River Colony': { ccs: 'AU', conts: 'OC' },
+    'Crown Colony of Sarawak': { dropAliases: ['Sarawak'] }, 'British Cyprus': { end: 1960, desc: 'British protectorate, then colony (1878–1960)' },
+    'French Cochinchina': { ccs: 'VN', conts: 'AS', aliases: ['Cochinchina'], desc: 'French colony in the south of Vietnam (1862–1949)' },
+    'French Tonkin': { start: 1884, end: 1949, aliases: ['Tonkin'], desc: 'French protectorate in the north of Vietnam (1884–1949)' },
+    'French Cameroons': { aliases: ['French Cameroon'] }, 'French Dahomey': { ccs: 'BJ' }, 'Alawite State': { aliases: ['Alaouites', 'Alawites', 'State of the Alawites'] }, 'French Congo': { ccs: 'CG GA', aliases: ['Middle Congo'], dropAliases: ['Gaboon'] }, 'French Madagascar': { dropAliases: ['French Comoros'] },
+    'French Mandate for Syria and the Lebanon': { ccs: 'SY LB', aliases: ['French Syria', 'Syria and Lebanon'] }, 'Spanish West Indies': { ccs: 'CU DO PR', conts: 'NA' },
+    'Captaincy General of Venezuela': { ccs: 'VE', desc: 'Spanish possession in South America (1777–1823)' }, 'Captaincy General of Puerto Rico': { ccs: 'PR' }, 'Spanish East Indies': { ccs: 'PH GU FM PW', conts: 'AS OC' },
+    'Spanish Jamaica': { aliases: ['Colony of Santiago'], dropAliases: ['Santiago island'] }, 'Captaincy General of the Philippines': { aliases: ['Spanish Philippines'] },
+    'Viceroyalty of New Granada': { ccs: 'CO EC PA VE', dropAliases: ['Firm Land', 'Terra Firma'] }, 'Viceroyalty of the Río de la Plata': { ccs: 'AR UY PY BO', aliases: ['Río de la Plata', 'Viceroyalty of the River Plate'] },
+    'Portuguese Angola': { start: 1575, end: 1975 }, 'Portuguese Timor': { end: 1975 }, 'East Africa Protectorate': { aliases: ['British East Africa'] },
     'Assyrian Empire': { ccs: 'IQ SY TR IR EG', conts: 'AS AF', dropAliases: ['Early Period'] },
     'Tang dynasty': { conts: 'AS' },
     // December 2026 fact check: states whose modern countries span two

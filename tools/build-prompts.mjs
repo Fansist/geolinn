@@ -20,6 +20,7 @@ import { letters } from '../js/text.js';
 import { viewFor } from '../js/geo.js';
 import { WORLD_CUP_HOSTS, OLYMPIC_HOSTS, CARIBBEAN_ISLAND_COUNTRIES, US_PRESIDENTS_BY_ERA } from './prompt-lists.mjs';
 import { OLYMPIC_LIKELY, FORMER_CAPITAL_KNOWN, worldWarsBoost } from './history-lists.mjs';
+import { coloniesOf } from './colonies.mjs';
 import { GROUPS, REALMS, MONARCHIES, INDEPENDENCE, COASTS, RIVERS, RANGES, FLAG_SYMBOLS, MORE_CAPITALS } from './country-lists.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -1031,6 +1032,26 @@ const final = [
 ];
 kept.length = 0;
 kept.push(...final);
+
+// Former colonies that are no country today, or that few would think of, count
+// as well (tools/colonies.mjs). On a map only what has a shape there can be tapped.
+const shapes = read('world.json').countries;
+const COLONY_ID = /^(m-)?h-part-(british|french|spanish|portuguese)(?:-([A-Z]{2}))?$/;
+for (const p of kept) {
+  delete p.rule.also;
+  const [, onMap, power, continent] = COLONY_ID.exec(p.id) || [];
+  if (!power) continue;
+  const rule = compileRule(p.rule);
+  const also = new Set();
+  for (const [kind, name] of coloniesOf(power, continent)) {
+    const e = atlas.byKind.get(kind)?.find((x) => x.name === name);
+    if (!e) throw new Error(`tools/colonies.mjs: no ${kind} called ${name}`);
+    if (rule.test(e)) console.log(`tools/colonies.mjs: ${name} is ${power} by its tag already`);
+    else if (!onMap || kind === 'country' || (kind === 'territory' && shapes[e.a2])) also.add(`${kind}|${e.k ?? key(e.name)}`);
+  }
+  if (also.size) p.rule.also = [...also];
+  p.n = answerGroups(atlas, compileRule(p.rule)).size;
+}
 
 // One answer can dwarf the rest (the Amazon for a river in South America), so
 // that even the second best known would score 75 or more. Past this share of
