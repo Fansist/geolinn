@@ -3,6 +3,11 @@
 // answers ("Name a battle of the Napoleonic Wars" on the day of Waterloo).
 //
 //   node tools/build-onthisday.mjs --raw <raw history dir>
+//   node tools/build-onthisday.mjs --recheck
+//
+// --recheck asks Wikidata nothing: after the events were rebuilt, it gives
+// another prompt to an anniversary that no longer answers its own (a "war" that
+// was only an incident), drops one whose event is gone, and leaves the rest.
 //
 // Only events already in data/events.json are used, so anything left out of
 // the game on purpose (atrocities, recent political events) stays out here too.
@@ -21,8 +26,9 @@ const arg = (name) => {
 };
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const rawDir = arg('--raw');
-if (!rawDir) {
-  console.error('usage: node tools/build-onthisday.mjs --raw <raw history dir>');
+const recheck = process.argv.includes('--recheck');
+if (!rawDir && !recheck) {
+  console.error('usage: node tools/build-onthisday.mjs --raw <raw history dir> | --recheck');
   process.exit(1);
 }
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -41,13 +47,13 @@ for (const kind of ['battle', 'war', 'event']) {
   for (const e of atlas.byKind.get(kind) || []) if (e.fame >= MIN_FAME) events.set(key(e.name), e);
 }
 const qidOf = new Map(); // QID -> entity
-for (const f of fs.readdirSync(rawDir).filter((x) => x.startsWith('events-details-')).sort()) {
+for (const f of (recheck ? [] : fs.readdirSync(rawDir)).filter((x) => x.startsWith('events-details-')).sort()) {
   for (const r of readJson(path.join(rawDir, f))) {
     const e = events.get(key(r.label || ''));
     if (e && !qidOf.has(r.s)) qidOf.set(r.s, e);
   }
 }
-console.log(`${events.size} famous events, ${qidOf.size} found in the raw downloads`);
+if (!recheck) console.log(`${events.size} famous events, ${qidOf.size} found in the raw downloads`);
 
 // ------------------------------------------------------------- exact days
 
@@ -92,7 +98,7 @@ for (let i = 0; i < qids.length; i += CHUNK) {
   }
   dates.push(...rows);
 }
-console.log(`\n${dates.length} dates given to the day`);
+if (!recheck) console.log(`\n${dates.length} dates given to the day`);
 
 /** Julian calendar date from a proleptic Gregorian one (Wikidata converts Julian dates). */
 function gregorianToJulian(y, m, d) {
@@ -161,6 +167,28 @@ function bonusPrompt(e, used) {
     if (!pick || score < pick.score) pick = { id: c.p.id, score };
   }
   return pick?.id || null;
+}
+
+if (recheck) {
+  const at = path.join(root, 'data', 'onthisday.json');
+  const now = readJson(at);
+  const named = new Map(); // every battle, war and event, famous or not
+  for (const kind of ['event', 'war', 'battle']) for (const e of atlas.byKind.get(kind) || []) named.set(key(e.name), e);
+  for (const [day, picks] of Object.entries(now.days)) {
+    const used = new Set(picks.map((p) => p[3]));
+    now.days[day] = picks.flatMap(([name, year, began, id]) => {
+      const mine = compiled.find((c) => c.p.id === id);
+      if (mine && answersOf(mine).has(key(name))) return [[name, year, began, id]];
+      const e = named.get(key(name));
+      const other = e && bonusPrompt(e, used);
+      console.log(`${day}: ${name}: ${id} -> ${other || 'left out'}`);
+      if (!other) return [];
+      used.add(other);
+      return [[name, year, began && (e.kind === 'war' || e.end > e.start) ? 1 : 0, other]];
+    });
+  }
+  fs.writeFileSync(at, `${JSON.stringify(now)}\n`);
+  process.exit(0);
 }
 
 // Not an anniversary to mark with a quiz.

@@ -154,6 +154,7 @@ tools/famous-events.mjs      famous events that Wikidata files too oddly to down
 tools/ancient-places.mjs     what counts as ancient, by hand: missing places, today's names, countries
 tools/world-heritage.mjs     UNESCO's list as of July 2026: missing sites, other names, sites taken off it
 tools/shipwrecks.mjs         ships lost before 1950, with the year each was lost
+tools/war-places.mjs         which of today's countries each war was fought in, by hand (Wikidata has none for some 680)
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
 tools/build-pictures.mjs     builds data/pictures.json: public-domain pictures of History answers, for the picture of the day
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
@@ -293,7 +294,7 @@ node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder
 python3 tools/build-empires.py --geo path/to/cliopatria.geojson   # needs shapely 2.1; then node tools/build-empire-names.mjs
 node tools/build-prompts.mjs
-node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-history   # asks Wikidata for exact days
+node --max-old-space-size=6144 tools/build-onthisday.mjs --raw path/to/raw-history   # asks Wikidata for exact days; --recheck instead only re-asks anniversaries that no longer fit their question
 node --max-old-space-size=8000 tools/build-pictures.mjs --raw path/to/raw-history     # asks Wikidata and Commons for images and licences
 node tools/test-core.mjs
 ```

@@ -138,7 +138,7 @@ const LABEL_FIXES = {
   Q20016751: 'Battle of Purutué Bank', Q2340910: 'Battle of Brailov (1666)', Q11156122: 'Battle of Panský Bor',
   Q17001408: 'Battle of Dhu al-Qassah', Q3485925: 'Siege of Lille (1792)', Q55710028: 'Battle of São Borja',
   Q10369351: 'Juazeiro Sedition', Q17629318: 'Great Fire of Quebec City', Q106080075: "1971 Dutch farmers' revolt",
-  Q10718136: 'Västergötland rebellion',
+  Q10718136: 'Västergötland rebellion', Q2511385: 'Primera Junta',
   // Two peasant wars of one name: this one is Basel's, of 1591.
   Q670984: 'Rappenkrieg (Basel)',
 };

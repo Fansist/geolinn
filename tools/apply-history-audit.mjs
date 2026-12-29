@@ -11,6 +11,7 @@ import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST, SITE_COUNTRIES } from './world-heritage.mjs';
 import { SHIPWRECKS, LOST_IN } from './shipwrecks.mjs';
+import { WAR_PLACES } from './war-places.mjs';
 import { span } from './wiki-helpers.mjs';
 import { key } from '../js/text.js';
 
@@ -185,6 +186,8 @@ export function applyEventAudit(events) {
       r.tags = 'coldwar';
       r.aliases = r.aliases.split('|').filter((alias) => alias !== 'Cold War').join('|');
     }
+    // An occupation is part of a war, not one (but Araucanía's was a conquest).
+    if (r.kind === 'war' && /\b[Oo]ccupation of (?!Araucan)/.test(r.name)) r.kind = 'event';
     const from = r.start ?? r.end;
     const to = r.end ?? from;
     if (from == null) return r;
@@ -194,9 +197,33 @@ export function applyEventAudit(events) {
     }).join(' ');
     return r;
   });
+  placesOfWars(events);
   operationsThatWereNotBattles(events);
   shipwrecks(events);
   battlesOfTheirWars(events);
+}
+
+// Where each war was fought, by today's countries (tools/war-places.mjs).
+function placesOfWars(events) {
+  const col = Object.fromEntries(events.cols.map((c, i) => [c, i]));
+  const countries = JSON.parse(fs.readFileSync(new URL('../data/countries.json', import.meta.url), 'utf8'));
+  const continents = new Map(countries.map((c) => [c.a2, c.continents]));
+  const named = new Map();
+  for (const row of events.rows) named.set(row[col.name], [...(named.get(row[col.name]) || []), row]);
+  for (const line of WAR_PLACES.split('\n').filter(Boolean)) {
+    const [where, list] = line.split(/: (.*)/);
+    const [ccs, conts] = where.split('/');
+    for (const cc of ccs.split(' ')) if (!continents.has(cc)) throw new Error(`no country ${cc}: ${line.slice(0, 60)}`);
+    for (const entry of list.split(/;\s*/)) {
+      const [name, year] = entry.trim().split('@');
+      const all = (named.get(name) || []).filter((r) => !year || (r[col.start] ?? r[col.end]) === Number(year));
+      const wars = all.filter((r) => r[col.kind] === 'war');
+      const rows = wars.length ? wars : all.filter((r) => r[col.kind] === 'event'); // an occupation, listed with them
+      if (rows.length !== 1) throw new Error(`${rows.length || 'no'} wars are called ${entry.trim()}`);
+      rows[0][col.ccs] = ccs;
+      rows[0][col.conts] = conts || [...new Set(ccs.split(' ').flatMap((cc) => continents.get(cc)))].join(' ');
+    }
+  }
 }
 
 // Battles tagged by hand with the war they were part of (EVENT_WARS).

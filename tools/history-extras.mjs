@@ -903,6 +903,51 @@ Battle of Sanfengshan;Sack of Chernigov;Battle of Waliyan;Siege of Khokhanaberd;
   hundredyears: "Siege of Breteuil",
 };
 export const EVENT_AUDIT = {
+  // Filed as wars, but none: plans, incidents, armies, lists, single years, things to come.
+  'Soviet withdrawal from Afghanistan': { kind: 'event', dropTags: 'war', tags: 'coldwar' },
+  '1983 Soviet nuclear false alarm incident': { kind: 'event', dropTags: 'war', tags: 'coldwar' },
+  'Anaconda Plan': { kind: 'event', dropTags: 'war' },
+  'Laconia incident': { kind: 'event', dropTags: 'war', tags: 'ww2' },
+  "Charles IV of Habsburg's attempts to retake the throne of Hungary": { kind: 'event', dropTags: 'war', tags: 'coup' },
+  'Teutonic takeover of Danzig': { kind: 'event', dropTags: 'war' },
+  'United Nations Angola Verification Mission I': { kind: 'event', dropTags: 'war' },
+  'Denmark in World War II': { kind: 'event', dropTags: 'war', tags: 'ww2' },
+  'German military administration in occupied France during World War II': { kind: 'event', dropTags: 'war', tags: 'ww2' },
+  'Shelling of Mainila': { kind: 'event', dropTags: 'war', tags: 'ww2' },
+  "Fujiwara no Nakamaro's planned invasion of Silla": { kind: 'event', dropTags: 'war' },
+  'End of the 19th Dynasty': { kind: 'event', dropTags: 'war' },
+  'Iraq War troop surge of 2007': { kind: 'event', dropTags: 'war' },
+  'La retirada': { kind: 'event', dropTags: 'war' },
+  'Action of 22 May 1811': { kind: 'battle', dropTags: 'war', tags: 'battle naval napoleonic' },
+  'Israeli-occupied territories': { drop: true },
+  'List of wars involving Saudi Arabia': { drop: true },
+  'List of wars involving Sweden': { drop: true },
+  'American Expeditionary Force': { drop: true },
+  'American Expeditionary Force, North Russia': { drop: true },
+  '1961 in the Vietnam War': { drop: true },
+  '1972 in the Vietnam War': { drop: true },
+  'Liberation of Taiwan': { drop: true },
+  Spamouflage: { drop: true },
+  'Drone strikes in Pakistan': { drop: true },
+  'December 2019 United States airstrikes in Iraq and Syria': { drop: true },
+  'August 2024 Lebanon strikes': { drop: true },
+  '1952 raid on Beit Jala': { drop: true },
+  '2021 Tripura Riots': { drop: true },
+  'Crisis de seguridad en Sinaloa de 2024': { drop: true },
+  // One war listed twice.
+  'Hungarian Independence War': { drop: true },
+  'Hungarian Revolution of 1848': { tags: 'independence', aliases: ['Hungarian War of Independence', 'Hungarian Independence War', 'Hungarian Revolution and War of Independence', 'Hungarian War of Independence of 1848'] },
+  // Dutch wars against Bone on Sulawesi, not the fossil hunters' Bone Wars.
+  'Bone wars': { name: 'Second Bone War', start: 1859, end: 1860, desc: 'Dutch war against Bone, in Sulawesi (1859–1860)' },
+  'First Bone War': { start: 1824, end: 1825, desc: 'Dutch war against Bone, in Sulawesi (1824–1825)' },
+  'Contra insurgency': {
+    name: 'Contra War', fame: 52, tags: 'civilwar coldwar', aliases: ['Contras', 'Contra', 'Nicaraguan Civil War', 'Contra–Sandinista War'],
+    desc: "US-backed rebels against Nicaragua's Sandinistas (1981–1990)",
+  },
+  'Anglo–Turkish War': { start: 1920, end: 1922, desc: "Mosul front of the Turkish War of Independence (1920–1922)" },
+  'Primera Junta': { dropAliases: ['Messi', 'Primera Junta y messi'] },
+  // The Vendée's burnings and killings of 1794, left out like the war itself.
+  'Infernal columns': { exclude: true },
   'Battle of Bunker Hill': { aliases: ["Breed's Hill", "Battle of Breed's Hill"] }, // where most of it was fought
   'Battle of the Maureaco Fields': {
     name: 'Battle of the Catalaunian Plains',
@@ -1024,6 +1069,8 @@ export const EVENT_AUDIT = {
   // A Portuguese liner, not the one torpedoed in 1915.
   'SS Lusitania': { name: 'Wreck of SS Lusitania (1911)', dropAliases: ['SS Lusitania'] },
   'World War III': { tags: 'never' },
+  'World War IV': { tags: 'never' },
+  'Second American Civil War': { tags: 'never' },
   'Anfal campaign': { exclude: true },
   'Ottoman conquest of Adrianople': {
     start: 1362, desc: 'conquest of Edirne by the Ottomans in the 1360s',

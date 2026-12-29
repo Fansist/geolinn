@@ -947,6 +947,24 @@ if (hasHistory) {
 }
 // Wikidata can be vandalised: names and descriptions that give it away, and
 // descriptions that name other years than the row's own.
+// Where wars were fought (tools/war-places.mjs): without a country, a question
+// about one refused them ("a war fought in China": the Second Opium War).
+if (hasEvents) {
+  console.log('where wars were fought');
+  const wars = read('events.json').rows.filter((r) => r[2] === 'war' && !/\bnever\b/.test(r[3]));
+  assert.deepEqual(wars.filter((r) => !r[6]).map((r) => r[0]), [], 'wars with no country');
+  const inPlace = (name, ccs, conts) => {
+    const r = wars.find((x) => x[0] === name);
+    assert.deepEqual([r[6], r[7]], [ccs, conts], name);
+  };
+  inPlace('Second Opium War', 'CN', 'AS');
+  inPlace('Haitian Revolution', 'HT DO', 'NA');
+  inPlace('First Barbary War', 'LY MA', 'AF');
+  inPlace('French invasion of Russia', 'RU BY LT', 'EU');
+  inPlace('Pastry War', 'MX', 'NA');
+  for (const r of wars) assert.ok(!/^List of|[Oo]ccupation of (?!Araucan)|^\d{4} in the/.test(r[0]), `${r[0]} is no war`);
+}
+
 if (hasHistory && hasEvents) {
   console.log('no vandalised rows');
   const events = read('events.json');
