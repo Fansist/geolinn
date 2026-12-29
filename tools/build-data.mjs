@@ -17,6 +17,7 @@ import path from 'node:path';
 import { key, looseKey } from '../js/text.js';
 import { usStates } from './us-states.mjs';
 import { supplement } from './supplement.mjs';
+import { regions } from './regions.mjs';
 import { foldCountries, foldCities, foldPhysical } from './fold-countries.mjs';
 import { loadNature, fameFrom } from './nature-places.mjs';
 import { packTable, threeDigits } from '../js/columns.js';
@@ -415,7 +416,7 @@ function addFeature(type, name, { aliases = [], ccs = [], conts = [], fame = 1, 
   physicalLoose.get(lk).push(f);
 }
 // Natural Earth regions filed under the wrong kind (the Darién Gap is jungle, not an island).
-const NOT_A_FEATURE = new Set(['island:Darien Gap']);
+const NOT_A_FEATURE = new Set(['island:Darien Gap', 'island:Labrador', 'desert:Punjab']);
 function addNE(type, features, { filter = () => true, samples = 60 } = {}) {
   for (const f of features) {
     const p = f.properties;
@@ -556,6 +557,8 @@ for (const f of physicalList) {
   const k = `${f.type}:${key(f.name)}`;
   famousName.set(k, Math.max(famousName.get(k) || 0, f.fame));
 }
+// Regions come last: they are no feature, and never merge with one.
+for (const r of regions()) physicalList.push({ ...r, conts: uniq(r.ccs.flatMap((cc) => countryBy2.get(cc)?.continents || [])), elev: 0, volcano: false });
 const notOthersName = (f) => (a) => !((famousName.get(`${f.type}:${key(a)}`) || 0) > f.fame);
 const physicalRows = physicalList.map((f) => [
   f.name,

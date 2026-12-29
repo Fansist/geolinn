@@ -167,7 +167,7 @@ const fmt = (n) => fmtNum(n);
 /** The collections shown as rows: [label, count, goal or null]. */
 function collections(s, totals) {
   const k = s.byKind;
-  const physical = ['river', 'lake', 'mountain', 'range', 'island', 'peninsula', 'desert', 'plateau', 'waterfall', 'sea', 'bay', 'strait', 'ocean'];
+  const physical = ['river', 'lake', 'mountain', 'range', 'island', 'peninsula', 'desert', 'plateau', 'waterfall', 'sea', 'bay', 'strait', 'ocean', 'region'];
   const sumOf = (list) => list.reduce((a, x) => a + (k[x] || 0), 0);
   const rows = [
     ['Countries named', k.country || 0, totals.countries],

@@ -175,6 +175,7 @@ tools/build-empires.py       builds data/empires.json and data/empires/ (shapes 
 tools/empires.txt            the hand-picked states for it, with the year of each outline (their order, easy to hard, is in build-empires.py)
 tools/build-prompts.mjs      generates the prompt catalogue, answer counts and treasures
 tools/supplement.mjs         hand-curated natural features
+tools/regions.mjs            well-known regions (Queensland, Siberia, New England), to tell a wrong guess as what it is
 tools/us-states.mjs          hand-curated US state facts
 tools/test-core.mjs          matching, scoring and daily-rotation checks
 ```

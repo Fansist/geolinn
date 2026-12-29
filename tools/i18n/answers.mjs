@@ -21,6 +21,8 @@ export const strings = [
   ['kind:strait', 'estrecho', 'estreito', 'détroit', 'Meerenge', 'selat', 'пролив', 'στενό', 'जलडमरूमध्य', 'מצר'],
   ['kind:ocean', 'océano', 'oceano', 'océan', 'Ozean', 'samudra', 'океан', 'ωκεανός', 'महासागर', 'אוקיינוס'],
   ['kind:peninsula', 'península', 'península', 'péninsule', 'Halbinsel', 'semenanjung', 'полуостров', 'χερσόνησος', 'प्रायद्वीप', 'חצי אי'],
+  ['kind:region', 'región', 'região', 'région', 'Region', 'wilayah', 'регион', 'περιοχή', 'क्षेत्र', 'אזור'],
+  ['kind:continent', 'continente', 'continente', 'continent', 'Kontinent', 'benua', 'континент', 'ήπειρος', 'महाद्वीप', 'יבשת'],
   ['kind:plateau', 'meseta', 'planalto', 'plateau', 'Hochebene', 'dataran tinggi', 'плато', 'οροπέδιο', 'पठार', 'רמה'],
   ['kind:person', 'persona', 'pessoa', 'personne', 'Person', 'tokoh', 'человек', 'πρόσωπο', 'व्यक्ति', 'אדם'],
   ['kind:pastcountry', 'antiguo país', 'antigo país', 'ancien pays', 'ehemaliges Land', 'bekas negara', 'бывшее государство', 'πρώην κράτος', 'पूर्व देश', 'מדינה לשעבר'],

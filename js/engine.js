@@ -110,6 +110,7 @@ const KIND_LABELS = {
   country: 'country', territory: 'territory', state: 'US state', city: 'city', river: 'river', lake: 'lake',
   mountain: 'mountain', range: 'mountain range', island: 'island', desert: 'desert', waterfall: 'waterfall',
   sea: 'sea', bay: 'gulf or bay', strait: 'strait', ocean: 'ocean', peninsula: 'peninsula', plateau: 'plateau',
+  region: 'region', continent: 'continent',
   person: 'person', pastcountry: 'former country', site: 'historic site',
   battle: 'battle', war: 'war', event: 'historical event', typed: 'accepted after a player’s claim',
 };
@@ -630,18 +631,18 @@ function pickBest(hits) {
 
 // What a wrong guess is taken for is the thing of that name nearest to what was
 // asked: on a question about states, "Delaware" is the state, not a town in Ohio.
-const GROUPS = { country: 'land', territory: 'land', state: 'land', city: 'town', pastcountry: 'past', site: 'past', battle: 'event', war: 'event', event: 'event', person: 'person' };
+const GROUPS = { country: 'land', territory: 'land', state: 'land', region: 'region', continent: 'region', city: 'town', pastcountry: 'past', site: 'past', battle: 'event', war: 'event', event: 'event', person: 'person' };
 const groupOf = (kind) => GROUPS[kind] || 'nature';
 /** By the group asked for: how much better known a namesake from another one has to be to come first. */
 const FARTHER = {
-  land: { land: 5, town: 200, nature: 200, past: 210, event: 240, person: 260 },
-  town: { land: 10, nature: 20, past: 45, event: 60, person: 60 },
-  nature: { nature: 5, land: 15, town: 15, past: 35, event: 60, person: 60 },
-  past: { past: 5, land: 15, town: 15, nature: 20, event: 30, person: 40 },
-  event: { event: 0, past: 10, land: 10, town: 10, nature: 15, person: 10 },
-  person: { past: 20, event: 25, land: 20, town: 20, nature: 25 },
+  land: { land: 5, region: 20, town: 200, nature: 200, past: 210, event: 240, person: 260 },
+  town: { land: 10, region: 10, nature: 20, past: 45, event: 60, person: 60 },
+  nature: { nature: 5, region: 10, land: 15, town: 15, past: 35, event: 60, person: 60 },
+  past: { past: 5, land: 15, region: 15, town: 15, nature: 20, event: 30, person: 40 },
+  event: { event: 0, past: 10, land: 10, region: 10, town: 10, nature: 15, person: 10 },
+  person: { past: 20, event: 25, land: 20, region: 20, town: 20, nature: 25 },
 };
-const PLACES = new Set(['land', 'town', 'nature']);
+const PLACES = new Set(['land', 'region', 'town', 'nature']);
 /** Someone who is only in the game to say who a wrong guess is (KNOWN_PEOPLE in tools/history-extras.mjs). */
 const isKnown = ({ e }) => e.kind === 'person' && e.tags[0] === 'known';
 function describeWrong(atlas, rule, guess, k, hits) {
@@ -649,26 +650,32 @@ function describeWrong(atlas, rule, guess, k, hits) {
   const words = (s) => normalize(s).split(' ').length;
   // "Cromwell", on a question about events, is Oliver and not a town in Connecticut.
   const named = asked === 'event' ? [...(atlas.surnames.get(k) || []), ...(atlas.index.get(k) || []).filter(isKnown)].map((h) => ({ ...h, via: 'surname' })) : [];
-  const likely = [...hits, ...named].filter((h) => {
-    if (rule.kinds.includes(h.e.kind) || h.via === 'surname') return true;
+  // Its very name (a country's or region's other names are as good), a part of it, or an old or little-used one.
+  const nameOf = (h) => {
     const typed = key(h.label);
     const names = [h.e.k, ...(h.e.local ? [key(h.e.local)] : [])];
-    const own = names.includes(typed) || groupOf(h.e.kind) === 'land';
+    const own = h.via === 'surname' || names.includes(typed) || ['land', 'region'].includes(groupOf(h.e.kind));
+    return { own, part: own || names.some((n) => n.includes(typed)) };
+  };
+  const likely = [...hits, ...named].filter((h) => {
+    if (rule.kinds.includes(h.e.kind) || h.via === 'surname') return true;
+    const { own, part } = nameOf(h);
     // A place was asked for: nobody means the inventor Richard Drew, or a pope called John.
     if (h.e.kind === 'person' && PLACES.has(asked)) return own && h.e.fame >= 80;
     if (own) return true;
     // Reno was once Lakes Crossing, but "Crossing" isn't Reno; nor is "Tango" Tanggu, by another spelling.
-    const part = names.some((n) => n.includes(typed));
     return h.e.fame >= (part ? 40 : 60) && !(h.via === 'loose' && words(h.label) > words(guess));
   });
   const score = (h) => h.e.fame - (rule.kinds.includes(h.e.kind) ? 0 : FARTHER[asked][groupOf(h.e.kind)] ?? 0)
     - (h.via === 'loose' ? 15 : 0) - (h.via === 'surname' ? 5 : 0) - (h.second ? 10 : 0)
     // "Kyiv" is the city before it is the cathedral there.
-    - (h.e.kind === 'site' && h.label !== h.e.name ? 15 : 0);
+    - (h.e.kind === 'site' && h.label !== h.e.name ? 15 : 0)
+    // "Victoria" is what goes by that name, not Hong Kong, whose capital was once called that.
+    - (nameOf(h).own ? 0 : nameOf(h).part ? 10 : 40);
   const best = likely.sort((a, b) => score(b) - score(a))[0];
   // On a question about countries, "Columbia" is a slip on Colombia and not a city in
   // South Carolina: right or wrong, that is what it's read as.
-  if (asked === 'land' && k.length >= 5 && groupOf(best?.e.kind) !== 'land') {
+  if (asked === 'land' && k.length >= 5 && groupOf(best?.e.kind) !== 'land' && !(groupOf(best?.e.kind) === 'region' && best.via === 'exact')) {
     const sk = skeleton(k);
     let found = null;
     for (const kind of rule.kinds) {

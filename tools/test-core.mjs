@@ -885,6 +885,26 @@ if (hasHistory) {
   const plain = atlas.byKind.get('site').filter((e) => /^(?:human settlement|settlement|city|town|village|ruins)$/i.test(e.desc));
   assert.deepEqual(plain.map((e) => e.name), [], 'sites with nothing but a type as their description');
 }
+// Regions (tools/regions.mjs): never an answer to a question about places, but a
+// guess is told as what it is, not as a town or park that happens to share the name.
+if (hasHistory) {
+  console.log('regions are told as regions');
+  for (const [id, names] of [
+    ['ci-in-NO', 'New England|Queensland|New South Wales|Ontario|Goa|Siberia|Punjab|Victoria?|Middle East|Normandy|Bavaria|Midwest|Donbass|Sakha|Donbas'],
+    ['c-cont-OC', 'Queensland|Victoria|British Columbia|Kerala|Styria|Patagonia|South Asia|Yorkshire'], ['n-mountain-6000', 'Siberia|Tuscany|Alberta'],
+  ]) {
+    for (const name of names.split('|').filter((n) => !n.endsWith('?'))) {
+      const m = matchGuess(atlas, compileRule(byId.get(id).rule), name);
+      assert.equal(`${m.status} ${m.e?.kind}`, 'wrong region', `${id}: "${name}" is ${m.e?.name} (${m.e?.kind})`);
+    }
+  }
+  assert.equal(matchGuess(atlas, compileRule(byId.get('ci-in-NO').rule), 'Africa').e?.kind, 'continent');
+  // What goes by the name comes before what was once called that; a city or island stays one.
+  for (const [id, name, kind] of [['c-cont-OC', 'Tasmania', 'island'], ['ci-in-NO', 'Quebec', 'city'], ['ci-in-NO', 'Bombay', 'city'], ['c-cont-OC', 'Bavaria', 'region'], ['ci-in-NO', 'Amazon', 'river'], ['c-cont-OC', 'Scotland', 'country']]) {
+    assert.equal(matchGuess(atlas, compileRule(byId.get(id).rule), name).e?.kind, kind, `${id}: ${name}`);
+  }
+  for (const p of prompts) assert.ok(!p.retired ? !p.rule.kinds.includes('region') && !p.rule.kinds.includes('continent') : true, `${p.id} asks for a region`);
+}
 // No live question asks what another one asks (Japan's ancient sites have one id,
 // however many are added).
 {
