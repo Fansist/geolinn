@@ -12,7 +12,7 @@ import { FOLD, foldHistory } from './fold-countries.mjs';
 import path from 'node:path';
 import { editDistance, key } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
-import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen, centuryOf } from './wiki-helpers.mjs';
+import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, addTitles, saysWhen, centuryOf } from './wiki-helpers.mjs';
 import { COUNTRY_TAGS, NICKNAMES, SHORT_NAMES, NATIONALITY, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES, KNOWN_EXPLORERS } from './history-extras.mjs';
 import { ANCIENT_TOO, NOT_ANCIENT, ANCIENT_COUNTRIES, ANCIENT_TODAY, ANCIENT_ADDED } from './ancient-places.mjs';
@@ -223,7 +223,7 @@ for (const r of details.values()) {
   };
   take([...(NICKNAMES[name] || []), ...personAliases(name, tags)], own);
   take(String(r.alts || '').split('|').map(tidy), aliases);
-  people.push([name, [...own, ...pickNames(name, aliases, Math.max(0, (tags[0] === 'known' ? 6 : namesKept(fame)) - own.length))].join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)]);
+  people.push(Object.assign([name, [...own, ...pickNames(name, aliases, Math.max(0, (tags[0] === 'known' ? 6 : namesKept(fame)) - own.length))].join('|'), tags.join(' '), born, died, fame, shortDesc(desc, 60)], { q: r.p }));
 }
 
 // ---------------------------------------------------- lost countries/empires
@@ -267,7 +267,8 @@ const extraStates = new Set(readRaw('states-extra-').map((r) => r.s));
 for (const r of readRaw('states-details-')) {
   if (seenStates.has(r.s)) continue;
   seenStates.add(r.s);
-  const name = tidy(r.label);
+  // "county of Anjou" is the County of Anjou (but al-Andalus stays al-Andalus).
+  const name = tidy(r.label).replace(/^[a-z](?![a-z]*-)/, (c) => c.toUpperCase());
   // A today's country's former name (Zaire, Siam) is allowed; its name today is not.
   if (!isLatin(name) || name.length > 60 || /^Q\d+$/.test(name) || (todayKeys.has(key(name)) && !FORMER_NAMES[name])) continue;
   // Wikidata calls Hamburg and Venice "historical countries" too. Without an end
@@ -300,7 +301,7 @@ for (const r of readRaw('states-details-')) {
   const aliases = uniq([...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)]
     .filter((a) => okAlias(a, name) && !todayKeys.has(key(a))).slice(0, 12)
     .concat((FORMER_NAMES[name] || []).filter((a) => key(a) !== key(name))));
-  states.push([name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc]);
+  states.push(Object.assign([name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc], { q: r.s }));
 }
 
 // States only Cliopatria has. Its Wikidata links also name peoples, cities,
@@ -378,7 +379,7 @@ for (const r of readRaw('clio-details-')) {
   });
   const aliases = uniq([...names, ...stems, ...String(r.alts || '').split('|').map(tidy), ...stateAliases(name)])
     .filter((a) => okAlias(a, name) && !/[()]/.test(a) && !todayKeys.has(key(a))).slice(0, 12);
-  const row = [name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc];
+  const row = Object.assign([name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc], { q: r.s });
   addStateKeys(row, states.length);
   states.push(row);
   clioAdded++;
@@ -557,7 +558,7 @@ for (const [prefix, tag] of [['ancient-details-', 'ancient'], ['heritage-details
     if (listed(notAncient, name, ccs)) tags.delete('ancient');
     const aliases = uniq([...(SITE_SHORT_NAMES[name] || []), ...(EXTRA_SITE_ALIASES[name] || []), ...(fix.aliases || []), ...(extraSiteNames.get(r.s) || []), ...short, ...typed,
       ...alts].filter((a) => a && okAlias(a, name) && !GENERIC_SITE.test(a)));
-    sites.set(r.s, { name, aliases, short, tags, ccs, conts, sl: +r.sl, living: living && !too, desc: desc && !BARE_TYPE.test(desc) ? shortDesc(desc) : '', ancientText: ANCIENT_TEXT.test(desc) || /\bancient\b/.test(`${fix.tags || ''} ${extraSiteTags.get(r.s) || ''}`) });
+    sites.set(r.s, { qs: [r.s], name, aliases, short, tags, ccs, conts, sl: +r.sl, living: living && !too, desc: desc && !BARE_TYPE.test(desc) ? shortDesc(desc) : '', ancientText: ANCIENT_TEXT.test(desc) || /\bancient\b/.test(`${fix.tags || ''} ${extraSiteTags.get(r.s) || ''}`) });
   }
 }
 // One entry per place: a city's own entry and its World Heritage listing, or a
@@ -582,6 +583,7 @@ for (const b of ordered) {
     for (const t of drop.tags) keep.tags.add(t);
     keep.aliases = uniq([...keep.aliases, drop.name, ...drop.aliases].filter((x) => key(x) !== key(keep.name)));
     keep.sl = Math.max(keep.sl, drop.sl);
+    keep.qs.push(...drop.qs);
     keep.ancientText ||= drop.ancientText;
     if (!keep.desc) keep.desc = drop.desc;
     gone.add(drop);
@@ -611,7 +613,7 @@ const siteRows = [...sites.values()].filter((s) => !gone.has(s)).map((s) => {
   const fame = Math.max(1, fameOf(s.sl) - penalty, s.floor || 0);
   const where = s.ccs.slice(0, 2).map((cc) => countryBy2.get(cc)?.name).filter(Boolean).join(', ');
   const fallback = s.tags.has('ancient') ? `ancient site${where ? ` in ${where}` : ''}` : `World Heritage Site${where ? ` in ${where}` : ''}`;
-  return [s.name, s.aliases.slice(0, 12).join('|'), [...s.tags].sort().join(' '), s.ccs.join(' '), s.conts.join(' '), fame, s.desc || fallback];
+  return Object.assign([s.name, s.aliases.slice(0, 12).join('|'), [...s.tags].sort().join(' '), s.ccs.join(' '), s.conts.join(' '), fame, s.desc || fallback], { qs: s.qs });
 });
 
 // ------------------------------------------------------------- country tags
@@ -663,6 +665,29 @@ const cityTags = [...cityTagMap].map(([k, tags]) => {
   const i = k.indexOf(':');
   return [k.slice(i + 1), k.slice(0, i), [...tags].sort().join(' ')];
 });
+
+// Everything also counts by its English article's title, unless that is
+// another one's own name (Wikidata's "Neville Francis Fitzgerald Chamberlain",
+// who thought up snooker, isn't who people mean by Neville Chamberlain).
+const ownNames = (rows) => {
+  const by = new Map();
+  for (const row of rows) by.set(key(row[0]), [...(by.get(key(row[0])) || []), row]);
+  return (name, row) => (by.get(key(name)) || []).filter((other) => other !== row);
+};
+const [person, state, site] = [people, states, siteRows].map(ownNames);
+const titled = [
+  // "Henry Addington, 1st Viscount Sidmouth" is Henry Addington. A surname
+  // counts already where the person's own name has it.
+  addTitles(rawDir, people, { more: (title, row) => {
+    const bare = title.replace(/, .*$/, '');
+    const own = key(row[0]);
+    return [bare, ...personAliases(bare, row[2].split(' ')).filter((a) => / /.test(a) || !own.includes(key(a)))];
+  }, skip: (name, row) => person(name, row).length }),
+  addTitles(rawDir, states, { more: stateAliases, skip: (name, row) => todayKeys.has(key(name)) || state(name, row).length }),
+  // "White City, Tel Aviv" is also the White City.
+  addTitles(rawDir, siteRows, { more: (title) => [title.replace(/, [^,]+$/, '')], skip: (name, row) => todayKeys.has(key(name)) || GENERIC_SITE.test(name) || site(name, row).some((o) => !o[3] || !row[3] || o[3].split(' ').some((cc) => row[3].split(' ').includes(cc))) }),
+];
+console.log(`Names from article titles: ${titled[0]} for people, ${titled[1]} for states, ${titled[2]} for sites`);
 
 const out = {
   note: 'Generated by tools/build-history.mjs from Wikidata (CC0) and hand-curated lists. Fame is from Wikipedia sitelink counts.',

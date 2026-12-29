@@ -12,7 +12,7 @@ import { foldEvents, FOLD } from './fold-countries.mjs';
 import path from 'node:path';
 import { key, eventShortKeys } from '../js/text.js';
 import { cityContinents } from '../js/engine.js';
-import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, saysWhen } from './wiki-helpers.mjs';
+import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf, contsOfPoint, useRoughDates, addTitles, saysWhen } from './wiki-helpers.mjs';
 import { EVENT_GROUPS, ANCESTORS, FAMOUS_EVENTS, EXCLUDED_FAMOUS, SAME_PLACES, RENAMED_PLACES } from './event-lists.mjs';
 import { EXTRA_EVENTS } from './history-extras.mjs';
 import { loadCountryAt } from './country-at.mjs';
@@ -124,7 +124,24 @@ for (const row of WAR_IN_DESC) row[0] = new RegExp(`(?<![\\p{L}–-])(?:${row[0]
 const WAR_NAMED = /\b[Ww]ars?$|\b[Ww]ars? of\b/;
 const SET_IN_WAR = /\b(?:in|during|after|before|of|from|into|on) (?:the )?(?:[^ ]+ ){0,4}[Ww]ars?$|\b(?:in|during) (?:the )?World War|\bof the [^ ]+ (?:[^ ]+ )?Wars?\b/;
 // Labels damaged on Wikidata at download time.
-const LABEL_FIXES = { Q150995: 'Peace of Westphalia' };
+const LABEL_FIXES = {
+  Q150995: 'Peace of Westphalia',
+  // Vandalised when they were downloaded ("Battle of Deez Nutz"), or in Arabic.
+  Q2265575: 'Siege of Brest (1342)', Q2717440: 'Battle of Acosta Ñu', Q2890450: 'Battle of the Acul',
+  Q4560858: '1920 Mendoza earthquake', Q18071930: 'Siege of Kobanî',
+  // Labels that were damaged, or in another language ("Tratado de Puno").
+  Q15542964: 'Italian War of 1542–1546', Q3240757: '1985 Algarrobo earthquake', Q7573336: 'Spanish conquest of Petén',
+  Q4577217: '1976 Moro Gulf earthquake', Q9360733: 'Treaty of the Three Black Eagles', Q495202: 'Peruvian–Bolivian War of 1841–42',
+  Q884161: 'Treaty of Tsarskoye Selo', Q876806: 'Treaty of Nymphenburg', Q25052814: 'Sleeping sickness of Kalachi',
+  Q59420732: "1964 Sailors' Revolt", Q3538416: '1843 Guadeloupe earthquake', Q21888117: 'Boundary Treaty of 1874 between Chile and Bolivia',
+  Q49202540: 'Treaty of Puno', Q2890782: 'Battle of Lircay', Q31190798: 'Battle of Karaharman', Q1606520: 'Plan of Iguala',
+  Q20016751: 'Battle of Purutué Bank', Q2340910: 'Battle of Brailov (1666)', Q11156122: 'Battle of Panský Bor',
+  Q17001408: 'Battle of Dhu al-Qassah', Q3485925: 'Siege of Lille (1792)', Q55710028: 'Battle of São Borja',
+  Q10369351: 'Juazeiro Sedition', Q17629318: 'Great Fire of Quebec City', Q106080075: "1971 Dutch farmers' revolt",
+  Q10718136: 'Västergötland rebellion',
+  // Two peasant wars of one name: this one is Basel's, of 1591.
+  Q670984: 'Rappenkrieg (Basel)',
+};
 // Military units Wikidata files as "expeditionary forces" (the Afrika Korps).
 const UNIT = /\b(Army|Armies|Korps|Corps|Division|Brigade|Regiment|Forces?|Fleet|Legion|Squadron|Battalion|Detachment)\b/;
 // Everyday names Wikidata does not list.
@@ -420,6 +437,7 @@ for (const [row, tag] of warTagOf) {
   row[6] = ccs.join(' ');
   row[7] = uniq([...row[7].split(' ').filter(Boolean), ...ccs.flatMap((cc) => countryConts.get(cc) || [])]).join(' ');
 }
+const titled = addTitles(rawDir, rows, { more: (title, row) => eventAliases(title, row[2], new Set(row[3].split(' '))) });
 // "Battle of Humaitá" for a siege that has no battle of that name.
 const known = new Set(rows.flatMap((r) => [r[0], ...r[1].split('|')]).map(key));
 for (const row of rows) {
@@ -454,4 +472,5 @@ fs.writeFileSync(path.join(rawDir, 'qids-events.json'), JSON.stringify(out.rows.
 const size = fs.statSync(path.join(dataDir, 'events.json')).size;
 const count = (k) => rows.filter((r) => r[2] === k).length;
 console.log(`events.json: ${count('battle')} battles, ${count('war')} wars, ${count('event')} other events, ${(size / 1e6).toFixed(2)} MB`);
+console.log(`${titled} names from article titles`);
 console.log(`skipped: ${Object.entries(skipped).map(([k, v]) => `${v} ${k}`).join(', ')}`);

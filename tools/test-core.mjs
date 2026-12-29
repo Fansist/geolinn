@@ -934,6 +934,36 @@ if (hasHistory) {
     if (p.id.startsWith('m-')) for (const x of p.rule.also) assert.match(x, /^(?:country|territory)\|/, `${p.id}: ${x} can't be tapped`);
   }
 }
+// Each thing also counts by the title of its English article (tools/fetch-titles.mjs).
+if (hasHistory) {
+  console.log('names from article titles');
+  for (const [id, list] of [
+    ['h-war-any', 'Burundian Civil War|Dominican War of Independence|War on Terror|Iraqi–Kurdish War'], ['h-bt-ww2', 'Raseiniai|Velikiye Luki'], ['h-bt-any', 'Passchendaele|Siege of Vienna|Siege of Kobani'],
+    ['h-ancient-EG', 'Hierakonpolis'], ['h-lost-any', 'Isaaq Sultanate|Indo-Scythian Kingdom'], ['h-whs-any', 'Moai|Iron Pillar of Delhi|Piazza del Campo'],
+  ]) {
+    const rule = compileRule(byId.get(id).rule);
+    for (const guess of list.split('|')) assert.equal(matchGuess(atlas, rule, guess).status, 'correct', `${id}: ${guess}`);
+  }
+}
+// Wikidata can be vandalised: names and descriptions that give it away, and
+// descriptions that name other years than the row's own.
+if (hasHistory && hasEvents) {
+  console.log('no vandalised rows');
+  const events = read('events.json');
+  const history = read('history.json');
+  const rude = /\b(?:deez|nutz|boyyz|lol|lmao|poop|yolo|bruh|skibidi|sugma|ligma|penesote|ganadores|jimin|por siempre)\b/i;
+  const foreign = /\b(?:guerra|terremoto|bataille|batalla|erdbeben|gruppe|segun)\b/i;
+  const other = new Set(['Single European Act', 'War of the League of Cambrai', 'Japan–Korea Protocol of February 1904', 'Sino-American Mutual Defense Treaty', 'Battle of Hingakaka', "Seven Months' War", 'Gedesby boat']);
+  for (const r of events.rows) {
+    if (r[0] !== 'Operation Harekate Yolo') for (const text of [r[0], r[1], r[9]]) assert.doesNotMatch(text, rude, r[0]);
+    assert.doesNotMatch(r[9], foreign, r[0]);
+    const from = r[4] ?? r[5], to = r[5] ?? r[4];
+    if (from == null || other.has(r[0]) || /BC/.test(r[9])) continue;
+    const said = [...r[9].matchAll(/\b(1\d{3}|20[0-2]\d)\b/g)].map((m) => +m[1]);
+    assert.ok(!said.length || said.some((y) => y >= from - 12 && y <= to + 12), `${r[0]} (${from}–${to}): ${r[9]}`);
+  }
+  for (const part of ['people', 'states', 'sites']) for (const r of history[part].rows) for (const text of [r[0], r[1], r[r.length - 1]]) assert.doesNotMatch(text, rude, r[0]);
+}
 // What a wrong guess is told as, and what a loose reading must not make of it.
 if (hasHistory) {
   console.log('told as what was meant');

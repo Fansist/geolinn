@@ -166,6 +166,7 @@ tools/country-at.mjs         which of today's countries a map point lies in
 tools/history-lists.mjs      hand-curated history lists (colonies, Olympic hosts…)
 tools/fetch-events.mjs       downloads battles, wars and other events from Wikidata
 tools/build-events.mjs       builds data/events.json from them
+tools/fetch-titles.mjs       downloads the titles of the English articles, which everything in the history data also counts by
 tools/event-lists.mjs        which kinds of event to download, the wars battles are grouped under, places with several names (Beijing, Peking), and what is left out
 tools/people-roles.mjs       whether someone counts as a painter, explorer…, and their nationality
 tools/wiki-helpers.mjs       shared clean-up of Wikidata names, dates and places
@@ -286,6 +287,7 @@ node --max-old-space-size=6000 tools/cliopatria.mjs --in path/to/cliopatria.geoj
 node tools/fetch-history.mjs --out path/to/raw-history   # Wikidata, about 30 minutes; rerun to resume
 node tools/fetch-events.mjs --out path/to/raw-history    # Wikidata, about 20 minutes; rerun to resume
 node tools/fetch-rough-dates.mjs --out path/to/raw-history   # which dates are only a century or a decade
+node tools/fetch-titles.mjs --raw path/to/raw-history    # the English articles' titles, accepted as names too; only asks for new ones
 node tools/build-history.mjs --raw path/to/raw-history
 node tools/build-events.mjs --raw path/to/raw-history
 node tools/build-world.mjs --ne path/to/natural-earth-folder

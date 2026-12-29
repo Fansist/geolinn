@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { key } from '../js/text.js';
 
 const LATIN = /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+$/u;
 export const isLatin = (s) => LATIN.test(s) && /[A-Za-z]/.test(s);
@@ -61,6 +62,34 @@ export const shortDesc = (d, max = 72) => {
   const cut = d.slice(0, max);
   return `${cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : max)}…`;
 };
+/**
+ * Each thing also counts by the title of its English article, the name people
+ * know it by where Wikidata's own label is another one ("Burundi Civil War").
+ * tools/fetch-titles.mjs downloads the titles; `row.q` is a row's item (or
+ * `row.qs`, all of those it was made from). Done once everything else about the
+ * rows is settled, so that a title can't rename, merge or push out anything.
+ * `more` gives further names to read out of a title; `skip` says which names to
+ * leave (and where that is the title itself, all it gives).
+ */
+const VAGUE = /^(?:Emperor|Empress|King|Queen|Prince|Princess|Duke|Duchess|Count|Countess|Earl|Baron|Lama|Khan|Shah|Pasha|Sultan|Caliph|Maharishi|Singh|Devi|Sahib|Elder|Younger|Revolution|Federation|Rebellion|Uprising|Conclave|Pandemic|Village|Downtown|City Cent(?:re|er)|Castle|Cathedral|Fortress|Museum|Palace|Temple|\p{Ll}.*)$/u;
+export function addTitles(rawDir, rows, { more = () => [], skip = () => false } = {}) {
+  const titles = JSON.parse(fs.readFileSync(path.join(rawDir, 'titles-en.json'), 'utf8'));
+  let added = 0;
+  for (const row of rows) {
+    const have = new Set([row[0], ...row[1].split('|')].map(key));
+    for (const q of row.qs || [row.q]) {
+      const title = tidy(titles[q]).replace(/ \([^()]*\)$/, '');
+      if (!title || skip(title, row)) continue;
+      for (const name of [title, ...more(title, row)]) {
+        if (!okAlias(name, row[0]) || VAGUE.test(name) || have.has(key(name)) || skip(name, row)) continue;
+        have.add(key(name));
+        row[1] = row[1] ? `${row[1]}|${name}` : name;
+        added++;
+      }
+    }
+  }
+  return added;
+}
 export const okAlias = (a, name) => a && a !== name && isLatin(a) && a.length <= 48 && !/^Q\d+$/.test(a) && /[a-z]/i.test(a);
 export const pointOf = (wkt) => {
   const m = /Point\(([-\d.eE]+) ([-\d.eE]+)\)/.exec(wkt || '');

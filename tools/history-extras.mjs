@@ -575,6 +575,7 @@ export const CLIO_STATES = {
 // rather than the modern state of a participant or a colonial administrator.
 export const HISTORY_AUDIT = {
   people: {
+    'Manuel Aguirre y Monsalbe': { desc: 'Spanish painter (1822–1856)' }, // vandalised: "1012-1080?"
     // Ran for president of Mexico, but never was. The row stays, under a tag no
     // question uses: the local names (lang/) are lined up with the rows. And
     // pairs better known together than apart.
@@ -1267,4 +1268,41 @@ export const EVENT_AUDIT = {
   'Spanish American wars of independence': { ccs: 'UY MX CU CL AR PE VE PY EC CO BO GT HN DO SV CR PA NI PR', conts: 'SA NA' },
   'Umayyad conquest of Hispania': { ccs: 'ES PT FR AD GI', conts: 'EU' },
   'Reconstruction Era': { ccs: 'US', conts: 'NA', kind: 'event', dropTags: 'operation' },
+  // Descriptions and dates that were vandalised or wrong when they were downloaded.
+  'Siege of Brest (1342)': { aliases: ['Battle of Brest'], desc: 'siege and sea battle of the Breton Civil War (1342)' },
+  'Battle of Acosta Ñu': { dropAliases: ['Por siempre'], desc: '1869 battle of the Paraguayan War' },
+  'Battle of the Acul': { desc: '1794 battle of the Haitian Revolution' },
+  'Siege of Kobanî': { aliases: ['Kobanî', 'Kobane', 'Battle of Kobanî', 'Battle of Kobane'], dropAliases: ['Siege of en alarab Battle of Kobanê', 'Siege of Ken alarabi'] },
+  'Rappenkrieg (Basel)': { start: 1591, end: 1594, desc: 'peasant uprising around Basel (1591–1594)' },
+  'Battle of Calderón Bridge': { start: 1811, desc: '1811 battle of the Mexican War of Independence' },
+  '1689 Boston revolt': { start: 1689 },
+  'Siege of Suncheon': { desc: 'Korean and Chinese siege of a Japanese castle in the Imjin War (1598)' },
+  'Conquest of the Desert': { start: 1878, end: 1885, desc: 'Argentine campaign that took Patagonia (1878–1885)' },
+  'Treaty of Constantinople (1562)': { desc: 'truce between the Holy Roman and Ottoman Empires (1562)' },
+  'Battle of the Strait': { start: 1274, end: 1350, desc: 'struggle for the Strait of Gibraltar in the Reconquista (1274–1350)' },
+  'Battle of Thessalonica@950.5': { start: 995, desc: 'battle between Byzantium and Bulgaria (995)' },
+  'Battle of Bomboná': { desc: '1822 battle of the Spanish American wars of independence' },
+  'Battle of Cúcuta': { desc: '1813 battle of the Spanish American wars of independence' },
+  'Battle of Vinegar Hill@1798': { desc: 'major battle of the Irish Rebellion of 1798' },
+  'Uprising of Polish political exiles in Siberia': { desc: 'uprising of Polish exiles near Lake Baikal (1866)' },
+  'Battle of Braddock Down': { desc: '1643 battle of the First English Civil War' },
+  'Capture of Trincomalee@1782': { desc: '1782 battle in the Fourth Anglo-Dutch War' },
+  'Battle of Gorgonzola': { desc: 'battle between imperial and Milanese forces at Gorgonzola' },
+  'Mongol conquest of Tibet': { desc: 'Mongol invasions that brought Tibet under their rule (1251–1253)' },
+  '1976 Moro Gulf earthquake': { desc: 'earthquake and tsunami in the Philippines (1976)' },
+  '1985 Algarrobo earthquake': { aliases: ['1985 Santiago earthquake', 'Santiago earthquake'] },
+  'Peruvian–Bolivian War of 1841–42': { aliases: ['Peruvian–Bolivian War'], dropAliases: ['Guerra de la Union y la Fuerza'], desc: 'war between Peru and Bolivia (1841–1842)' },
+  '1843 Guadeloupe earthquake': { desc: 'earthquake in the Caribbean (1843)' },
+  'Sleeping sickness of Kalachi': { desc: 'mystery illness in a village in Kazakhstan (2013)' },
+  'Battle of São Borja': { desc: '1865 battle of the Paraguayan War' },
+  'Battle of Lircay': { desc: '1829–1830 battle that ended the Chilean Civil War' },
+  'Battle of Dorylaeum@1147': { desc: '1147 battle of the Second Crusade' },
+  '1854 Ansei-Nankai earthquake': { desc: 'earthquake in Japan (1854)' },
+  '1222 Brescia earthquake': { desc: 'earthquake in Italy (1222)' },
+  'Terremoto de Miyazaki de 2025': { name: '2025 Miyazaki earthquake', desc: 'earthquake in Japan (2025)' },
+  'Missão Artística Francesa': { aliases: ['French Artistic Mission'], desc: 'French artists who came to Brazil in 1816' },
+  'Battle of Las Carreras': { desc: '1849 battle of the Dominican War of Independence' },
+  WMATA: { drop: true },
+  // Atrocities by other names, left out like the rest.
+  'Battle of Salt River Canyon': { exclude: true }, 'Wilmington Insurrection of 1898': { exclude: true },
 };
