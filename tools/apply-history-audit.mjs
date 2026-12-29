@@ -11,7 +11,7 @@ import { FORMER_CAPITALS_TOO } from './history-lists.mjs';
 import { EVENT_TAG_YEARS } from './event-lists.mjs';
 import { HERITAGE_NAMES, HERITAGE_ADDED, HERITAGE_LOST, SITE_COUNTRIES } from './world-heritage.mjs';
 import { SHIPWRECKS, LOST_IN } from './shipwrecks.mjs';
-import { WAR_PLACES } from './war-places.mjs';
+import { ALSO_WARS, CAMPAIGNS_AS_WARS, WAR_PLACES } from './war-places.mjs';
 import { span } from './wiki-helpers.mjs';
 import { key } from '../js/text.js';
 
@@ -203,26 +203,48 @@ export function applyEventAudit(events) {
   battlesOfTheirWars(events);
 }
 
-// Where each war was fought, by today's countries (tools/war-places.mjs).
+// Where each war was fought, by today's countries, and what else was a war
+// (tools/war-places.mjs).
 function placesOfWars(events) {
   const col = Object.fromEntries(events.cols.map((c, i) => [c, i]));
   const countries = JSON.parse(fs.readFileSync(new URL('../data/countries.json', import.meta.url), 'utf8'));
   const continents = new Map(countries.map((c) => [c.a2, c.continents]));
   const named = new Map();
   for (const row of events.rows) named.set(row[col.name], [...(named.get(row[col.name]) || []), row]);
-  for (const line of WAR_PLACES.split('\n').filter(Boolean)) {
-    const [where, list] = line.split(/: (.*)/);
-    const [ccs, conts] = where.split('/');
-    for (const cc of ccs.split(' ')) if (!continents.has(cc)) throw new Error(`no country ${cc}: ${line.slice(0, 60)}`);
-    for (const entry of list.split(/;\s*/)) {
-      const [name, year] = entry.trim().split('@');
-      const all = (named.get(name) || []).filter((r) => !year || (r[col.start] ?? r[col.end]) === Number(year));
-      const wars = all.filter((r) => r[col.kind] === 'war');
-      const rows = wars.length ? wars : all.filter((r) => r[col.kind] === 'event'); // an occupation, listed with them
-      if (rows.length !== 1) throw new Error(`${rows.length || 'no'} wars are called ${entry.trim()}`);
-      rows[0][col.ccs] = ccs;
-      rows[0][col.conts] = conts || [...new Set(ccs.split(' ').flatMap((cc) => continents.get(cc)))].join(' ');
+  const continentsOf = (ccs) => [...new Set(ccs.flatMap((cc) => continents.get(cc)))].join(' ');
+  /** The one row each entry of a table names, of the first of these kinds that has any. */
+  function* entries(table, ...kinds) {
+    for (const line of table.split('\n').filter(Boolean)) {
+      const [where, list] = line.split(/: (.*)/);
+      const [codes, conts] = where.split('/');
+      const ccs = codes === '-' ? [] : codes.split(' ');
+      for (const cc of ccs) if (!continents.has(cc)) throw new Error(`no country ${cc}: ${line.slice(0, 60)}`);
+      for (const entry of list.split(/;\s*/)) {
+        const [title, tag] = entry.trim().split(' +');
+        const [name, year] = title.split('@');
+        const all = (named.get(name) || []).filter((r) => !year || (r[col.start] ?? r[col.end]) === Number(year));
+        const rows = kinds.map((kind) => all.filter((r) => r[col.kind] === kind)).find((some) => some.length) || [];
+        if (rows.length !== 1) throw new Error(`${rows.length || 'no'} wars are called ${title}`);
+        yield { row: rows[0], ccs, conts, tag };
+      }
     }
+  }
+  for (const { row, ccs, conts } of entries(WAR_PLACES, 'war', 'event')) { // an occupation is listed with them
+    row[col.ccs] = ccs.join(' ');
+    row[col.conts] = conts || continentsOf(ccs);
+  }
+  for (const { row, ccs, conts, tag } of entries(ALSO_WARS, 'event', 'war')) {
+    row[col.kind] = 'war';
+    row[col.ccs] = ccs.join(' ');
+    row[col.conts] = conts || continentsOf(ccs);
+    if (tag) row[col.tags] = [...new Set([...row[col.tags].split(' ').filter(Boolean), tag])].sort().join(' ');
+  }
+  for (const { row, ccs } of entries(CAMPAIGNS_AS_WARS, 'battle')) {
+    const had = row[col.ccs].split(' ').filter(Boolean);
+    const more = ccs.filter((cc) => !had.includes(cc));
+    row[col.ccs] = [...had, ...more].join(' ');
+    row[col.conts] = [...new Set([...row[col.conts].split(' '), ...continentsOf(more).split(' ')])].filter(Boolean).join(' ');
+    row[col.tags] = [...new Set([...row[col.tags].split(' ').filter(Boolean), 'ownwar'])].sort().join(' ');
   }
 }
 

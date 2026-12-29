@@ -1,5 +1,6 @@
 // Famous events whose kind on Wikidata is too particular to be downloaded as a
-// class: church councils, conferences, laws, affairs, crises, reforms, fronts.
+// class: church councils, conferences, laws, affairs, crises, reforms, fronts,
+// and wars filed as disputes, feuds, periods or by the country alone.
 // Found by going through everything dated there with 30 or more Wikipedia
 // languages (December 2026).
 //
@@ -304,6 +305,68 @@ Rubella ~48|1964–1965 rubella epidemic||epidemic|1964|1965|US|Rubella;Rubella 
 Whooping cough ~48|Whooping cough epidemics||epidemic|2012||US|Whooping Cough;Whooping Cough Epidemic;Whooping Cough Outbreak;Pertussis;Pertussis Epidemic|such as Washington State's
 Lassa fever ~44|2018 Nigeria Lassa fever outbreak||epidemic|2018||NG|Lassa;Lassa Fever;Lassa Fever Epidemic;Lassa Fever Outbreak;Lassa Virus|the largest known until then
 Hepatitis A ~46|1988 Shanghai hepatitis A epidemic||epidemic|1988||CN|Hepatitis;Hepatitis A;Hepatitis Epidemic;Hepatitis Outbreak;Hepatitis A Epidemic;Shanghai Hepatitis Epidemic|some 300,000 people fell ill from eating raw clams
+Russo-Turkish War (1877–1878)|Russo-Turkish War of 1877–1878|war|independence-|1877|1878|BG RO TR GE AM|Russo-Turkish War;Russo-Turkish War of 1877-1878;Tenth Russo-Turkish War;Bulgarian War of Liberation;Bulgarian War of Independence;Liberation of Bulgaria
+Ten-Day War||war|independence|1991|1991|SI|Slovenian War of Independence;Slovenian Independence War;10 Day War
+Latvian War of Independence||war|independence|1918|1920|LV|Latvian Liberation War
+Revolt of the Batavi||war|rebellion|69|70|NL DE|Batavian Rebellion;Batavian Revolt;Revolt of Civilis
+Warring States period ~55||war||-475|-221|CN|Warring States;Warring States Era;Warring States Wars;Wars of the Warring States
+Second Fitna||war|civilwar|680|692|SA IQ SY|Second Islamic Civil War;Second Muslim Civil War
+Early Muslim conquests||war||622|750|SA IQ SY EG IR LY TN DZ MA ES PT|Muslim Conquests;Arab Conquests;Islamic Conquests;Arab Muslim Conquests;Muslim Expansion;Islamic Expansion
+Three Kingdoms ~50|Three Kingdoms period|war|threekingdoms|184|280|CN|Three Kingdoms;Three Kingdoms War;Three Kingdoms Wars;War of the Three Kingdoms;Chinese Three Kingdoms
+Guelphs and Ghibellines ~50||war||1125|1392|IT|Guelphs vs Ghibellines;Guelph–Ghibelline Wars;War of the Guelphs and Ghibellines
+Moroccan–Portuguese conflicts||war||1415|1769|MA|Moroccan–Portuguese Wars;Portuguese–Moroccan War;Moroccan–Portuguese War
+Sengoku period ~52||war||1467|1615|JP|Sengoku;Sengoku Jidai;Sengoku Era;Sengoku Wars;Japanese Warring States;Japanese Warring States Period;Warring States Period of Japan
+Rough Wooing||war||1543|1551|GB|Eight Years' War of Scotland;War of the Rough Wooing
+Spanish–Moro conflict||war||1565|1898|PH|Spanish–Moro Wars;Spanish–Moro War
+Anglo-French War (1627–1629)||war||1627|1629|FR|Anglo-French War;Anglo-French War of 1627
+Three Hundred and Thirty Five Years' War||war||1651|1986|GB|335 Years' War;335 Year War;335 Years War;Dutch–Scilly War
+Sino-Russian border conflicts||war||1652|1689|RU CN|Sino-Russian Border War;Russo-Manchu War;Sino-Russian War
+Kettle War||war||1784|1784|NL BE|
+Mfecane||war||1815|1840|ZA LS SZ ZW MZ|Difaqane;Lifaqane;The Crushing
+1838 Mormon War||war||1838|1838|US|Missouri Mormon War;Mormon War;Mormon War of 1838
+Bleeding Kansas||war|civilwar|1854|1859|US|Bloody Kansas;Border War;Kansas–Missouri Border War
+Åland War||war||1854|1856|FI|Aland War
+Utah War||war||1857|1858|US|Utah Expedition;Buchanan's Blunder;Mormon War of 1857;Mormon Rebellion
+Second French intervention in Mexico||war||1861|1867|MX|French Intervention in Mexico;Franco-Mexican War;French Invasion of Mexico;Mexican–French War;War of the French Intervention;Maximilian Affair
+Qing reconquest of Xinjiang||war||1876|1878|CN|Reconquest of Xinjiang
+Lincoln County War||war||1878|1878|US|
+Johnson County War||war||1889|1893|US|War on Powder River;Wyoming Range War
+Anglo-Aro War||war||1901|1902|NG|Aro War;Aro Expedition
+Unification of Saudi Arabia||war||1902|1932|SA|Saudi Unification;Saudi War of Unification
+Sochi conflict||war||1918|1919|GE RU|Georgian–Volunteer Army War
+Heimosodat||war||1918|1922|FI RU EE|Kinship Wars;Kindred Nations Wars;Finnish Kinship Wars
+Iraqi Revolt||war|rebellion independence|1920|1920|IQ|Great Iraqi Revolution;1920 Iraqi Revolt;Iraqi Revolution of 1920;Iraqi War of Independence
+Saudi conquest of Hejaz||war||1924|1925|SA|Hejaz War;Second Saudi–Hashemite War;Hejaz–Nejd War;Conquest of the Hejaz
+Great Syrian Revolt||war|rebellion independence|1925|1927|SY LB|Druze War;Syrian Revolt;Druze Revolt;Syrian War of Independence;Great Druze Revolt;Syrian Revolution of 1925
+Ikhwan revolt||war|rebellion|1927|1930|SA KW IQ|Ikhwan Rebellion
+January 28 incident||battle||1932|1932|CN|Shanghai Incident;First Battle of Shanghai;Shanghai War of 1932;January 28 Shanghai Incident
+First Taiwan Strait Crisis||battle|coldwar|1954|1955|TW CN|
+Cod Wars||war||1958|1976|IS GB|Cod War;First Cod War;Second Cod War;Third Cod War;Icelandic Cod Wars;Anglo-Icelandic Cod Wars
+Bizerte crisis||battle|coldwar|1961|1961|TN|Bizerta Crisis;Bizerte;Bizerte War
+Lobster War||war||1961|1963|BR|Lobster Operation
+Nathu La and Cho La clashes||battle|coldwar|1967|1967|IN CN|Nathu La;Cho La;Sino-Indian War of 1967;1967 Sino-Indian War
+The Troubles||war|civilwar|1968|1998|GB IE|Troubles;Northern Ireland Conflict;Irish Troubles;Northern Irish Troubles;Northern Ireland Troubles
+Gombe Chimpanzee War ~40||war||1974|1978|TZ|Chimpanzee War;Chimp War;Gombe War;Four-Year War of Gombe
+Siachen conflict||war||1984|2003|IN PK|Siachen War;Siachen Glacier Conflict
+Mauritania–Senegal Border War||war||1989|1991|MR SN|Senegal–Mauritania Border War;Senegal River War
+Chiapas conflict||war|rebellion|1994||MX|Zapatista Uprising;Zapatista Rebellion;Zapatista War;EZLN Uprising;Zapatistas
+Caprivi conflict||war||1994|1999|NA|Caprivi War
+Cola wars|||never|1975||US|Cola War
+Turbot War||war||1995|1995|CA|Halibut War
+Third Taiwan Strait Crisis||event||1995|1996|TW CN|
+Batken conflict||war||1999|1999|KG|Batken War
+Insurgency in the Preševo Valley||war||1999|2001|RS|Preševo Valley Conflict;Presevo Valley Conflict
+Castle Hill convict rebellion||event|rebellion|1804||AU|Castle Hill Rebellion;Second Battle of Vinegar Hill;Castle Hill Uprising
+Chesapeake–Leopard affair||battle|naval|1807||US|Chesapeake Affair
+Newport Rising||event|rebellion|1839||GB|Chartist Uprising;Newport Uprising
+31 January 1891 revolt||event|rebellion|1891||PT|Porto Revolt;Oporto Revolt
+Theriso revolt||event|rebellion|1905||GR|
+Malissori uprising||event|rebellion|1911||AL|Albanian Revolt of 1911
+Battle for Lake Tanganyika||battle|naval ww1|1915|1916|TZ CD|Lake Tanganyika;Battle of Lake Tanganyika
+British campaign in the Baltic (1918–1919)||battle|naval russiancivil|1918|1919|EE LV RU|British Campaign in the Baltic
+Patrona Halil revolt||event|rebellion|1730||TR|Patrona Halil Uprising
+Revolt of the Comuneros (New Granada)||event|rebellion|1781||CO|Comuneros Revolt;Comunero Revolt
+Cordobazo||event|rebellion|1969||AR|Cordoba Uprising
 `;
 
 const number = (s) => (s === '' || s == null ? undefined : Number(s));

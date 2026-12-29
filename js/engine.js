@@ -472,8 +472,12 @@ export function buildAtlas({ names = null, ...data }) {
 
 // ------------------------------------------------------------------ rules
 
-/** The kinds of answer a rule takes, those that count `also` included. */
-export const kindsOfRule = (rule) => (rule.also ? [...new Set([...rule.kinds, ...rule.also.map((x) => x.slice(0, x.indexOf('|')))])] : rule.kinds);
+/** "Name a war": campaigns tagged "ownwar" count too, wars of their own like the Suez Crisis (tools/war-places.mjs). */
+const asksWars = (rule) => rule.kinds.length === 1 && rule.kinds[0] === 'war';
+/** The kinds of answer a rule takes, those that only count as well included. */
+export const kindsOfRule = (rule) => (rule.also || asksWars(rule)
+  ? [...new Set([...rule.kinds, ...(asksWars(rule) ? ['battle'] : []), ...(rule.also || []).map((x) => x.slice(0, x.indexOf('|')))])]
+  : rule.kinds);
 /** How much less often than its fame says an answer is given that only counts `also`, by its kind (their fames aren't on one scale). */
 const ALSO_ROLE = { state: 1, region: 0.1, pastcountry: 0.012, other: 0.05 };
 
@@ -561,7 +565,9 @@ export function compileRule(rule) {
   if (w.lacks) spell.push((n) => !letters(n).includes(w.lacks));
   if (w.double) spell.push((n) => /(.)\1/.test(letters(n)));
   // Tagged "never": known by name, but no question's answer (World War III hasn't happened).
-  const fitsAsked = (e) => kinds.has(e.kind) && !e.tags?.includes('never') && (w.tag === 'shipwreck' || !e.tags?.includes('ship')) && tests.every((t) => t(e));
+  const wars = asksWars(rule);
+  const kindOk = (e) => kinds.has(e.kind) || (wars && e.kind === 'battle' && e.tags?.includes('ownwar'));
+  const fitsAsked = (e) => kindOk(e) && !e.tags?.includes('never') && (w.tag === 'shipwreck' || !e.tags?.includes('ship')) && tests.every((t) => t(e));
   const also = rule.also ? new Set(rule.also) : null;
   const entityOk = also ? (e) => fitsAsked(e) || also.has(`${e.kind}|${e.k ?? key(e.name)}`) : fitsAsked;
   const spellOk = (label) => spell.every((t) => t(label));
@@ -925,7 +931,7 @@ export function* answerKeySteps(atlas, rule) {
       if (e.kind === 'war' || e.kind === 'event') {
         for (const label of [e.name, ...e.aliases]) {
           if (!rule.spellOk(label)) continue;
-          for (const s of eventShortKeys(label)) put(s, e, e.name, true, { word: label });
+          for (const s of eventShortKeys(label, label === e.name)) put(s, e, e.name, true, { word: label });
         }
       }
     }

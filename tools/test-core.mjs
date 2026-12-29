@@ -952,7 +952,7 @@ if (hasHistory) {
 if (hasEvents) {
   console.log('where wars were fought');
   const wars = read('events.json').rows.filter((r) => r[2] === 'war' && !/\bnever\b/.test(r[3]));
-  assert.deepEqual(wars.filter((r) => !r[6]).map((r) => r[0]), [], 'wars with no country');
+  assert.deepEqual(wars.filter((r) => !r[6]).map((r) => r[0]), ['Cold War'], 'wars with no country');
   const inPlace = (name, ccs, conts) => {
     const r = wars.find((x) => x[0] === name);
     assert.deepEqual([r[6], r[7]], [ccs, conts], name);
@@ -962,6 +962,22 @@ if (hasEvents) {
   inPlace('First Barbary War', 'LY MA', 'AF');
   inPlace('French invasion of Russia', 'RU BY LT', 'EU');
   inPlace('Pastry War', 'MX', 'NA');
+  // What was a war by another name: an uprising, and a campaign that the
+  // questions about battles take too.
+  const answer = (id, guess) => matchGuess(atlas, compileRule(byId.get(id).rule), guess);
+  for (const [id, guess, name] of [
+    ['h-war-any', 'Suez Crisis', 'Suez Crisis'], ['h-bt-any', 'Suez Crisis', 'Suez Crisis'],
+    ['h-war-cont-AF', 'Suez War', 'Suez Crisis'], ['h-war-in-CN', 'Satsuma Rebellion', null],
+    ['h-war-in-JP', 'Satsuma Rebellion', 'Satsuma Rebellion'], ['h-war-1900s', 'Cuban Revolution', 'Cuban Revolution'],
+    ['h-war-independence', 'Transvaal War', 'First Boer War'], ['h-war-independence', 'Philippines', 'Philippine Revolution'],
+    ['h-war-any', 'Stalingrad', null], ['h-war-any', 'Cola Wars', null], ['h-war-independence', 'French', null],
+    ['h-war-in-CN', 'Three Kingdoms', 'Three Kingdoms period'], ['h-war-1900s', 'Shanghai Incident', 'January 28 incident'],
+  ]) {
+    const m = answer(id, guess);
+    const got = m.status === 'correct' ? m.e.name : null;
+    if (got !== name) { failures++; console.log(`FAIL ${id}: ${guess} is ${got ?? m.status}, not ${name ?? 'refused'}`); }
+  }
+  assert.equal(answer('h-war-any', 'Tigray War').status, 'excluded');
   for (const r of wars) assert.ok(!/^List of|[Oo]ccupation of (?!Araucan)|^\d{4} in the/.test(r[0]), `${r[0]} is no war`);
 }
 
@@ -1072,7 +1088,7 @@ if (hasHistory && hasEvents) {
     ['h-whs-AS', 'Hagia Sophia'], ['h-whs-EU', 'Kerguelen Islands'],
     ['h-whs-US', 'Bethlehem, Pennsylvania'], ['h-whs-PL', 'Monowitz'],
     ['h-ancient-TN', 'Jebil National Park'], ['h-ancient-PK', 'Rigvedic rivers'],
-    ['h-war-any', 'Cold War'], ['h-war-civil', 'Arab Spring'], ['h-war-in-FR', 'American Civil War'],
+    ['h-war-in-RU', 'Cold War'], ['h-war-civil', 'Arab Spring'], ['h-war-in-FR', 'American Civil War'],
     ['h-war-in-US', 'Vietnam War'], ['h-war-in-JP', 'Korean War'], ['h-war-cont-SA', "Thirty Years' War"],
     ['h-war-in-TR', 'American Revolutionary War'], ['h-war-cont-AF', 'Spanish Civil War'],
     ['h-war-cont-AS', 'Russo-Ukrainian war'],
@@ -1144,7 +1160,7 @@ if (hasHistory && hasEvents) {
     ['Burning of Rome', 'Great Fire of Rome'], ['Apollo 13', 'Apollo 13'], ['The plague', 'Black Death'], ['Vikings', 'Viking Age'], ['Mongol invasion', 'Mongol invasions and conquests'],
     ['First man in space', 'Vostok 1'], ['Library of Alexandria', 'Destruction of the Library of Alexandria']]) check('h-ev-any', guess, 'correct', name);
   // A number or a nation is never a slip, nor is another real event.
-  for (const guess of ['Brexit', 'Swiss independence', 'Independence of Kenya', 'Independence of Georgia', 'Apollo 19']) {
+  for (const guess of ['Brexit', 'Swiss independence', 'Independence of Jamaica', 'Independence of Georgia', 'Apollo 19']) {
     const match = matchGuess(atlas, compileRule(byId.get('h-ev-any').rule), guess);
     assert.notEqual(match.status, 'correct', `${guess} isn't in the atlas, but counted as ${match.e?.name}`);
   }

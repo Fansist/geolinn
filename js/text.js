@@ -664,13 +664,15 @@ const EVENT_WORDS = new Set([
  * "american" for the American Revolutionary War, "spanishsuccession" and
  * "spanish" for the War of the Spanish Succession.
  */
-export function eventShortKeys(name) {
+export function eventShortKeys(name, own = true) {
   const words = normalize(String(name ?? '').replace(/ \([^)]*\)$/, '')).split(' ').filter(Boolean);
   let rest = words.filter((w) => !EVENT_WORDS.has(w));
   if (rest.some((w) => !/^\d+$/.test(w))) rest = rest.filter((w) => !/^\d+$/.test(w));
   if (!rest.length || rest.length > 3 || rest.length === words.length) return [];
   const out = [rest.join('')];
-  if (rest.length > 1 && rest[0].length >= 5) out.push(rest[0]);
+  // "Cuban" is the Cuban Missile Crisis, but "French" isn't the First Indochina
+  // War for one of its other names, the French Indochina War.
+  if (rest.length > 1 && rest[0].length >= 5 && (own || !nationOf(rest[0]))) out.push(rest[0]);
   return out.filter((k) => k.length >= 4);
 }
 

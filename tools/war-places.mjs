@@ -431,3 +431,140 @@ BO: Basque-Vicuña War
 BO AR: Tarija War
 PY AR: Paraguay campaign
 `;
+
+// Uprisings, revolutions and conflicts that were wars, though Wikidata files
+// them otherwise: long fighting between organised forces, or called a war by
+// one of their own names. "Name a war" takes them; the questions about events
+// still do. The same format; "+tag" after a name adds a tag.
+export const ALSO_WARS = `
+-/EU: Cold War
+CD: Congo Crisis +civilwar; Simba Rebellion
+KE: Mau Mau rebellion +independence
+AO: Cabinda Conflict
+ZA: Maritz Rebellion; Bambatha Rebellion
+MG: Malagasy Uprising
+NE: Kaocen Revolt
+CF CM CG TD: Kongo-Wara rebellion
+DZ TN: Gildonic revolt
+MA DZ TN ES: Berber (Amazigh) Revolt
+CU: Cuban Revolution; Escambray rebellion
+NI: Nicaraguan Revolution +civilwar
+CO: Colombian conflict
+PE: Internal conflict in Peru
+PE BO: Rebellion of Túpac Amaru II
+BR: Constitutionalist Revolution; Araguaia guerrilla; Cabanagem
+US: Regulator Movement
+CA: Lower Canada Rebellion; Rebellions of 1837; North-West Rebellion
+CA US: Upper Canada Rebellion
+
+EG LY CY IL IQ/AF AS: Diaspora Revolt
+IL: Bar Kokhba revolt +independence; Maccabean Revolt +independence
+YE: Aden Emergency +independence
+OM: Dhofar Rebellion
+TR: Sheikh Said rebellion; Ararat rebellion; Revolt of the Satraps
+TR/AS: Celali Revolts
+TR IQ SY/AS: Kurdish–Turkish conflict
+IQ: Iraqi–Kurdish conflict
+IR: Medo-Persian conflict
+TM IR IQ SY EG: Abbasid Revolution
+UZ TJ TM KG KZ: Basmachi movement
+CY: Cyprus Emergency +independence
+CN: Dungan revolt; Nian Rebellion; Red Turban Rebellion@1351; Red Turban Rebellion@1854; White Lotus Rebellion; Huang Chao Rebellion; Late Ming peasant rebellions; Revolt of the Three Feudatories; Rebellion of the Seven States; Red Eyebrows; Liang Province rebellion; Wu Hu uprising; Ili Rebellion; Kumul Rebellion; Xinhai Revolution
+CN VN: Sino-Vietnamese conflicts 1979–1991
+VN: Lam Sơn uprising +independence
+JP: Satsuma Rebellion; Shimabara Rebellion
+KP: Hong Gyeong-Rae's Rebellion
+KR KP: Donghak Peasant Revolution; Korean DMZ Conflict
+KR: Sambyeolcho Rebellion
+PH: Hukbalahap Rebellion; Moro Rebellion; Moro conflict; New People's Army rebellion
+MY: Communist insurgency in Malaysia; Communist insurgency in Sarawak
+TH: Communist insurgency in Thailand
+LA: Insurgency in Laos
+ID: Insurgency in Aceh
+
+UA PL BY MD/EU: Khmelnytsky Uprising
+PL LT BY/EU: Kościuszko Uprising
+PL LT BY UA LV/EU: January Uprising
+PL: Greater Poland uprising@1918; Silesian Uprisings
+PL RU LT/EU: Prussian uprisings
+RU/EU: Pugachev's Rebellion; Razin's Rebellion; Bulavin Rebellion; Bolotnikov Rebellion; Tambov Rebellion; Kazan Rebellion of 1552–1556
+LT EE LV: Guerilla war in the Baltic states
+BG: Uprising of Asen and Peter +independence; Uprising of Ivaylo
+AL MK: Skanderbeg's rebellion
+AL XK MK: Albanian revolt of 1912 +independence
+RS: Serbian Revolution +independence; First Serbian Uprising; Second Serbian Uprising
+BA ME: Herzegovina Uprising
+BE NL: Belgian Revolution +independence
+BE: Revolt of Ghent@1449
+NL: Frans van Brederode's rebellion of 1488–1490
+DE FR: Princes' Revolt
+FR: Huguenot rebellions; Flour War
+ES: Irmandiño revolts; Rebellion of the Alpujarras@1568; Rebellion of the Alpujarras@1499
+GB: Glyndŵr Rebellion +independence; Jacobite risings; Jacobite rising of 1715; Jacobite rising of 1719; Monmouth Rebellion; Boudican revolt
+IE: Irish Rebellion of 1641; Irish Rebellion of 1798; Desmond Rebellions
+`;
+
+// Campaigns and invasions that were wars of their own. The questions about
+// battles take them as before, those about wars take them as well (their tag
+// "ownwar", js/engine.js). Countries are added to those they have.
+export const CAMPAIGNS_AS_WARS = `
+EG: Suez Crisis; French invasion of Egypt and Syria; Arab conquest of Egypt; Crusader invasions of Egypt
+DZ: French conquest of Algeria
+TN: French conquest of Tunisia; Bizerte crisis
+MA: First Melillan campaign
+AO: Cuban intervention in Angola
+ET: British expedition to Abyssinia
+CY: Turkish invasion of Cyprus
+KW: Iraqi invasion of Kuwait
+IQ: 2003 invasion of Iraq; Julian's Persian expedition
+AF: United States invasion of Afghanistan; Islamic conquest of Afghanistan
+IR AF IN PK: Campaigns of Nader Shah
+LB: South Lebanon conflict@1978
+SY LB IL: Mongol invasions of the Levant
+IN: Annexation of Goa; Mongol invasions of India; Nadir Shah's invasion of India; Indian campaign of Alexander the Great
+IN PK BD: Muslim conquest in the Indian subcontinent
+MN: Battles of Khalkhin Gol
+CN: Northern Expedition; Mongol conquest of the Song dynasty; Mongol conquest of Western Xia; Jingkang Incident; Japanese invasion of Manchuria; Russian invasion of Manchuria; Soviet invasion of Xinjiang; British expedition to Tibet; Zhuge Liang's Northern Expeditions; Conquest of Shu by Wei; Conquest of Wu by Jin; January 28 incident
+CN IN: Nathu La and Cho La clashes
+CN MM VN NP: Ten Great Campaigns
+TW CN: First Taiwan Strait Crisis; Second Taiwan Strait Crisis
+TW: Japanese invasion of Taiwan@1874
+KP KR: Mongol invasions of Korea; First Manchu invasion of Korea; Second Manchu invasion of Korea; Han conquest of Gojoseon
+KR: French campaign against Korea; United States expedition to Korea
+JP: Shimonoseki Campaign; Bombardment of Kagoshima; Invasion of Ryukyu
+VN: Mongol invasions of Vietnam; Cochinchina campaign; Tonkin Campaign
+MM: First Mongol invasion of Burma
+ID: Mongol invasion of Java
+ID MY: Chola invasion of Srivijaya
+TL: Indonesian invasion of East Timor
+KZ KG: Mongol conquest of the Qara Khitai
+GE: Mongol invasions of Georgia; Timurid invasions of Georgia; Red Army invasion of Georgia
+AZ: Red Army invasion of Azerbaijan
+AM: Red Army invasion of Armenia
+RU UA BY: Mongol invasion of Kievan Rus'
+RU: Mongol invasion of Volga Bulgaria; Azov campaigns; Allied intervention in the Russian Civil War
+RU UA PL HU BG CZ SK RO HR RS: Mongol invasion of Europe
+HU: First Mongol invasion of Hungary; Hungarian conquest of the Carpathian Basin
+PL: Second Mongol invasion of Poland; Third Mongol invasion of Poland
+MD RO UA: Pruth River Campaign
+LV EE RU BY: Livonian campaign of Stephen Báthory
+FI: First Swedish Crusade; Second Swedish Crusade
+BG: Crusade of Varna; Byzantine conquest of Bulgaria
+BA: Austro-Hungarian campaign in Bosnia and Herzegovina in 1878
+AL: Italian invasion of Albania
+TR: Siege of Constantinople@860
+IT: Expedition of the Thousand; Norman conquest of southern Italy; Muslim conquest of Sicily; Ottoman invasion of Otranto
+FR BE: Hundred Days
+FR: Umayyad invasion of Gaul
+DE: German campaign of 1813; Early Imperial campaigns in Germania
+BE NL: Ten Days' Campaign
+ES PT: Roman conquest of Hispania
+ES: Conquest of the Canary Islands; Spanish conquest of Iberian Navarre
+GB: Roman conquest of Britain; Caesar's invasions of Britain; Conquest of Wales by Edward I of England; Norman invasion of Wales
+IE: Norman invasion of Ireland; Tudor conquest of Ireland
+AR: Conquest of the Desert
+AR UY: British invasions of the River Plate
+MX: Spanish conquest of Yucatán; Pancho Villa Expedition
+GD: 1983 Invasion of Grenada
+PA: United States invasion of Panama
+`;

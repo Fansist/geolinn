@@ -154,7 +154,7 @@ tools/famous-events.mjs      famous events that Wikidata files too oddly to down
 tools/ancient-places.mjs     what counts as ancient, by hand: missing places, today's names, countries
 tools/world-heritage.mjs     UNESCO's list as of July 2026: missing sites, other names, sites taken off it
 tools/shipwrecks.mjs         ships lost before 1950, with the year each was lost
-tools/war-places.mjs         which of today's countries each war was fought in, by hand (Wikidata has none for some 680)
+tools/war-places.mjs         which of today's countries each war was fought in, and which uprisings and campaigns were wars, by hand
 tools/build-onthisday.mjs    builds data/onthisday.json: anniversaries for every date, with a bonus prompt each
 tools/build-pictures.mjs     builds data/pictures.json: public-domain pictures of History answers, for the picture of the day
 tools/must-accept.mjs        famous answers every history prompt must accept (checked by test-core)
@@ -316,6 +316,8 @@ An event question about a period ("a historical event of the 1800s") takes what 
 Wikidata calls far too many people composers, painters or philosophers, so a role counts only when it is borne out by the person's one-line description, in English or in at least two (and half) of six other languages (`tools/people-roles.mjs`; those only the others mention are listed as minor). Famous exceptions are in `EXTRA_PEOPLE` and `KNOWN_EXPLORERS` in `tools/history-extras.mjs`. About 250 very famous people who answer no question (Freud, Shakespeare, Michael Jackson) are in `KNOWN_PEOPLE` there, only so that a wrong guess is described as the person meant. Nationality questions read the description too, with `NATIONALITY` in `tools/history-lists.mjs` for the well known whose line leaves it out.
 
 Battles include sieges, sacks, raids, landings and offensives, which Wikidata files apart from battles (`EVENT_GROUPS` in `tools/event-lists.mjs`; those only found there need a date, so that hostage sieges and police raids stay out). Players needn't know what a fight is officially called: "Battle of Rome" counts as the Sack of Rome and "Vienna Siege" as the Battle of Vienna, as long as the place, and any year or number given, fit an answer to the question (`battlePlace` in `js/text.js`). The place counts without its landform too: "Falaise" for the Falaise Pocket, "Vimy" for Vimy Ridge. Where Wikidata doesn't say which war a battle belonged to, `EVENT_WARS` in `tools/history-extras.mjs` does.
+
+Wars (`tools/war-places.mjs`): Wikidata has no country for some 680 of them and files others as uprisings, revolutions or campaigns. The Cuban Revolution is a war here; the Suez Crisis stays a battle for the questions about battles and counts as a war as well (its tag `ownwar`). A war that only led to a country's independence is tagged `independence-`: accepted, but scored as rarely named.
 
 Shipwrecks (`tools/shipwrecks.mjs`, about 1,290 ships lost before 1950) carry the year the ship was lost, from Wikidata checked against the fate given in each ship's Wikipedia article; the class downloads only had a date for 46. A wreck by a bare name that could be anything ("Dresden", "Arizona") counts on the shipwreck question only. Ships few would name as a wreck are tagged `ship`: they answer no other question and are scored as rarely named.
 

@@ -118,6 +118,8 @@ export const EXCLUDED_FAMOUS = [
   'Amritsar massacre', 'Jallianwala Bagh massacre', 'Massacre of Glencoe', 'Sack of Magdeburg', 'September Massacres',
   'Tiananmen Square massacre', 'Tiananmen Square protests', 'Tiananmen Square', 'Tiananmen', 'Peterloo', 'Peterloo Massacre', 'Bombing of Darwin', 'The Blitz', 'Blitz', 'Kristallnacht', 'Night of Broken Glass', 'Nuremberg Laws',
   'Night of the Long Knives', 'Great Purge', 'Red Terror', 'Killing Fields', 'Oklahoma City bombing',
+  'Tigray War', 'War in Donbas', 'Donbas War', 'Boko Haram insurgency', 'Dersim rebellion', 'Dersim massacre', 'Simko Shikak revolt',
+  'Harrying of the North', 'Vendée War',
 ];
 
 // Filter inherited links whose dates cannot overlap the conflict. The French
