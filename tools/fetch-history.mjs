@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { HERITAGE_LANDMARKS } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_STATES } from './history-extras.mjs';
 import { ANCIENT_ADDED } from './ancient-places.mjs';
+import { FAMOUS_STATES } from './famous-states.mjs';
 import { LINE_LANGS, descSays, linesCount } from './people-roles.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -291,7 +292,8 @@ const STATE_CHUNK = 150;
 for (let i = 0; i < stateIds.length; i += STATE_CHUNK) {
   stateDetails(`states-details-${String(i / STATE_CHUNK).padStart(3, '0')}`, stateIds.slice(i, i + STATE_CHUNK));
 }
-const statesExtra = byTitle('states-extra', Object.keys(EXTRA_STATES));
+const statesExtra = [...byTitle('states-extra', Object.keys(EXTRA_STATES)), ...byTitle('states-famous', [...FAMOUS_STATES.keys()])];
+for (const title of FAMOUS_STATES.keys()) if (!statesExtra.some((r) => r.title === title)) console.log(`tools/famous-states.mjs: no article called ${title}`);
 fillMissing('states', [...stateIds, ...statesExtra.map((r) => r.s)], stateDetails, STATE_CHUNK);
 // States on Cliopatria's maps that the lists above miss (the Hittites, the
 // Etruscans). tools/cliopatria.mjs writes cliopatria.json into this folder;

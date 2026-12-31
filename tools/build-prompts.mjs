@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM, PICTURE_FROM } from '../js/engine.js';
+import { buildAtlas, compileRule, answerGroups, pickGem, matchGuess, dailyPrompts, historyDailyPrompts, HISTORY_DAILY_FROM, themeDailyPrompts, THEME_DAILY_FROM, LAUNCH, CONTINENTS, MAP_FROM, PICTURE_FROM, weightOf } from '../js/engine.js';
 import { key } from '../js/text.js';
 import { letters } from '../js/text.js';
 import { viewFor } from '../js/geo.js';
@@ -479,7 +479,7 @@ if (raw.history) {
   for (const ct of CONT_LIST) add('history', 'h-lost', `h-lost-${ct}`, `Name a former country in ${CONTINENTS[ct]}`, { kinds: PC, where: { continent: ct } }, { hint: LOST_HINT });
   add('history', 'h-lost-era', 'h-lost-1900s', 'Name a country that ceased to exist in the 1900s', { kinds: PC, where: { endFrom: 1900, endTo: 1999 } }, { hint: 'Ended between 1900 and 1999' });
   add('history', 'h-lost-era', 'h-lost-1800s', 'Name a country that ceased to exist in the 1800s', { kinds: PC, where: { endFrom: 1800, endTo: 1899 } }, { hint: 'Ended between 1800 and 1899' });
-  add('history', 'h-lost-era', 'h-lost-medieval', 'Name a medieval kingdom or state', { kinds: PC, where: { yearFrom: 300, yearTo: 1499, endFrom: 500 } }, { hint: 'Founded before 1500 and still there after 500' });
+  add('history', 'h-lost-era', 'h-lost-medieval', 'Name a medieval kingdom or state', { kinds: PC, where: { yearTo: 1499, endFrom: 500 } }, { hint: 'Founded before 1500 and still there after 500' });
   add('history', 'h-lost-era', 'h-lost-ancient', 'Name an ancient kingdom or state', { kinds: PC, where: { yearTo: 499 } }, { hint: 'Founded before 500 AD' });
   add('history', 'h-empire', 'h-empire-any', 'Name an empire that no longer exists', { kinds: PC, where: { tag: 'empire' } });
   for (const ct of ['EU', 'AS', 'AF']) add('history', 'h-empire', `h-empire-${ct}`, `Name an empire of ${CONTINENTS[ct]}`, { kinds: PC, where: { tag: 'empire', continent: ct } }, { hint: 'Empires that no longer exist', min: 5 });
@@ -727,7 +727,7 @@ if (raw.history && raw.events) {
   for (const ct of Object.keys(CONTS)) {
     for (const [id, , from, to] of ERAS) {
       const text = id === 'ancient' ? `Name an ancient state in ${CONTS[ct]}` : id === 'medieval' ? `Name a medieval kingdom or state in ${CONTS[ct]}` : `Name a former country in ${CONTS[ct]} that ended in the ${id === '1900s' ? '20th century' : id}`;
-      const where = id === 'ancient' ? { continent: ct, yearTo: 499 } : id === 'medieval' ? { continent: ct, yearFrom: 300, yearTo: 1499, endFrom: 500 } : { continent: ct, endFrom: from, endTo: to };
+      const where = id === 'ancient' ? { continent: ct, yearTo: 499 } : id === 'medieval' ? { continent: ct, yearTo: 1499, endFrom: 500 } : { continent: ct, endFrom: from, endTo: to };
       more('h-lost-cont-era', `h-lost-${ct}-${id}`, text, { kinds: PC, where }, { min: 12, hint: id === 'ancient' ? 'Founded before 500 AD' : id === 'medieval' ? 'Founded before 1500 and still there after 500' : `Ended between ${from} and ${to}` });
     }
   }
@@ -1005,6 +1005,14 @@ const final = [
       console.log(`${b.id}: ${list.filter((a3) => !had.includes(a3)).join(' ')} count too`);
       out.rule = { ...out.rule, where: { ...out.rule.where, in: list } };
     }
+    // So may one that has lost a limit (Silla is older than 300 and was still there after 500).
+    const limits = d?.rule.where;
+    const old = out.rule.where;
+    if (limits && old && Object.keys(old).length > Object.keys(limits).length
+      && Object.entries(limits).every(([k, v]) => JSON.stringify(old[k]) === JSON.stringify(v))) {
+      console.log(`${b.id}: no more ${Object.keys(old).filter((k) => !(k in limits)).join(', ')}`);
+      out.rule = { ...out.rule, where: { ...limits } };
+    }
     // `boost` only tunes the rarity estimate: it follows the definition for any
     // prompt that isn't being played today.
     if (d && !beingPlayed.has(b.id) && JSON.stringify(out.rule.boost) !== JSON.stringify(d.rule.boost)) {
@@ -1050,6 +1058,26 @@ for (const p of kept) {
     else if (!onMap || kind === 'country' || (kind === 'territory' && shapes[e.a2])) also.add(`${kind}|${e.k ?? key(e.name)}`);
   }
   if (also.size) p.rule.also = [...also];
+  p.n = answerGroups(atlas, compileRule(p.rule)).size;
+}
+
+// Kingdoms of the Middle Ages that are still there: no former country, but a
+// right answer to "a medieval kingdom or state". Given as often as a former
+// state of the fame that stands here.
+const STILL_THERE = { EU: { Denmark: 69, Sweden: 69, Andorra: 56, 'San Marino': 56, Monaco: 54 }, AS: { Japan: 69 } };
+for (const p of kept) {
+  const [medieval, continent] = /^h-lost-(?:([A-Z]{2})-)?medieval$/.exec(p.id) || [];
+  if (!medieval) continue;
+  const fames = continent ? STILL_THERE[continent] : Object.assign({}, ...Object.values(STILL_THERE));
+  if (fames) {
+    p.rule.also = Object.keys(fames).map((name) => `country|${key(name)}`);
+    const { weight } = compileRule({ ...p.rule, flat: undefined, boost: undefined });
+    p.rule.boost = Object.fromEntries(Object.entries(fames).map(([name, fame]) => {
+      const e = atlas.byKind.get('country').find((c) => c.name === name);
+      return [e.a3, Number((weightOf(fame, 'pastcountry') / weight(e)).toPrecision(3))];
+    }));
+  }
+  if (Object.values(p.rule.boost || {}).some((x) => !(x > 0))) throw new Error(`${p.id}: a boost that is no number`);
   p.n = answerGroups(atlas, compileRule(p.rule)).size;
 }
 

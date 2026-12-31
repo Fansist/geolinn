@@ -441,11 +441,12 @@ export function numbersOf(text) {
 const TITLES = /^(?:the )?(?:king|queen|emperor|empress|pope|tsar|czar|kaiser|sultan|shah|prince|princess|president|prime minister|chancellor|sir|lord|lady|captain|admiral|general|marshal|colonel|doctor|dr|professor) (?=\S)/;
 const OF_WORDS = 'treaty|peace|siege|sack|fall|battle|eruption|sinking|wreck|assassination|congress|council|partition|unification|conquest|invasion|liberation|coronation|edict';
 const STATE_WORDS = 'republic|kingdom|empire|duchy|sultanate|caliphate|principality';
+const PAST_STATE = new RegExp(`^(?:the )?(?:state|city state|(?:grand )?${STATE_WORDS.replaceAll('|', '|(?:grand )?')}|county|emirate|khanate) of (?:the )?(.{3,})$`);
 const SHORT_WORDS = { rep: 'republic', dem: 'democratic', mts: 'mountains', mtns: 'mountains', mtn: 'mountain', natl: 'national', isl: 'island', govt: 'government', emp: 'empire' };
 // Misspellings too far from the name to be a slip. They only count where the name is an answer.
 const MISSPELT = {
   oakland: 'auckland', raily: 'raleigh', reily: 'raleigh', raley: 'raleigh', yakouskt: 'yakutsk', yakoutsk: 'yakutsk', ishgal: 'ischgl', ishgl: 'ischgl',
-  sienn: 'seine', sienna: 'seine', siene: 'seine',
+  sienn: 'seine', sienna: 'seine', siene: 'seine', selecud: 'seleucid', selecuds: 'seleucids', selecid: 'seleucid', selecids: 'seleucids', seleceid: 'seleucid',
 };
 
 // Real events the game leaves out, spelled right, that are two letters from one it has (Operation Brevity).
@@ -487,10 +488,11 @@ const WORLD_WAR = [
  *
  * `people`, `events` and `states` say what the question asks for: only people
  * have titles to leave out (General Santos is a city) and numbers, and only
- * countries are a republic or a kingdom. With `slips`, only the ways that can
- * be misspelt as well: "Republic of Roman" is two letters from the Republic of Yemen.
+ * countries are a republic or a kingdom, which a state of the past may be called
+ * or not (`past`: "State of Chu"). With `slips`, only the ways that can be
+ * misspelt as well: "Republic of Roman" is two letters from the Republic of Yemen.
  */
-export function rewordings(guess, { people = false, events = false, states = false, slips = false } = {}) {
+export function rewordings(guess, { people = false, events = false, states = false, past = false, slips = false } = {}) {
   const s = normalize(guess);
   const out = new Set();
   const words = s.split(' ');
@@ -525,6 +527,8 @@ export function rewordings(guess, { people = false, events = false, states = fal
   if (sick) out.add(sick[1]);
   const turned = new RegExp(`^(.{3,}) (${states && !slips ? `${OF_WORDS}|${STATE_WORDS}` : OF_WORDS})$`).exec(spelled);
   if (turned) out.add(`${turned[2]} of ${turned[1]}`);
+  const plainState = past && !slips && PAST_STATE.exec(spelled);
+  if (plainState) out.add(plainState[1]);
   if (people) for (const x of [s, ...out]) if (TITLES.test(x)) out.add(x.replace(TITLES, ''));
   const meant = MISSPELT[s.replace(/ /g, '')];
   if (meant) out.add(meant);
@@ -551,6 +555,24 @@ export function typoAllowance(len) {
   if (len >= 9) return 2;
   if (len >= 5) return 1;
   return 0;
+}
+
+// North, south, east and west as the languages of the game write them, alone or
+// at the start of a word (Nordvietnam, Ostdeutschland).
+const COMPASS = [
+  /^(?:north(?:ern)?$|nord|norte$|utara$|sep?tentrional|север|βορει|उत्तर|ה?צפונ)/,
+  /^(?:south(?:ern)?$|sud(?!an|et)|sur$|sul$|selatan$|meridional|юг|южн|νοτι|दक्षिण|ה?דרומ)/,
+  /^(?:east(?:ern)?$|l?est$|este$|leste$|ost(?!e)|oriental|timur$|восточ|ανατολικ|पूर्व|ה?מזרח)/,
+  /^(?:west(?:ern)?$|l?ouest$|oeste$|west(?!f)|occ?idental|barat$|запад|δυτικ|पश्चिम|ה?מערב)/,
+];
+/** The directions in a name, as a string of 0 to 3 (north, south, east, west): "2" for "East Germany". */
+export function compassOf(label) {
+  let found = '';
+  for (const w of normalize(label).split(' ')) {
+    const i = COMPASS.findIndex((re) => re.test(w));
+    if (i >= 0) found += i;
+  }
+  return found;
 }
 
 /**

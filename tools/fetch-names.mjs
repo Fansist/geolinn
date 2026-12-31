@@ -25,7 +25,8 @@ import { key } from '../js/text.js';
 import { rowsOf, threeDigits } from '../js/columns.js';
 import { fameOf, yearOf, useRoughDates } from './wiki-helpers.mjs';
 import { HERITAGE_ADDED } from './world-heritage.mjs';
-import { ADDED_SITES } from './history-extras.mjs';
+import { ADDED_SITES, HISTORY_AUDIT } from './history-extras.mjs';
+import { FAMOUS_STATES } from './famous-states.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -65,7 +66,7 @@ async function sparql(query) {
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
           accept: 'application/sparql-results+json',
-          'user-agent': 'GeolinnNames/1.0 (geography and history game; names in other languages)',
+          'user-agent': 'map-quiz-data-build/1.0 (static game data)',
         },
         body: new URLSearchParams({ query }),
       });
@@ -270,6 +271,12 @@ const ITEMS = {
   });
   const states = index([...raw('states-details-'), ...raw('clio-details-')], (r) => r.s, (r) => yearOf(r.start, r.s));
   for (const r of raw('states-extra-')) if (r.title && QID.test(r.s || '')) states.set(key(r.title), [{ q: r.s, y: null }]);
+  for (const r of raw('states-famous-')) if (FAMOUS_STATES.has(r.title) && QID.test(r.s || '')) states.set(key(FAMOUS_STATES.get(r.title).name), [{ q: r.s, y: null }]);
+  // Those the audit gave another name, by the one they had.
+  for (const [was, { name }] of Object.entries(HISTORY_AUDIT.states)) {
+    const known = name && !states.has(key(name)) && states.get(key(was.split('@')[0]));
+    if (known) states.set(key(name), known);
+  }
   history.states.rows.forEach((r, i) => {
     const q = pick(states, r[0], r[3], r[7], r[5]);
     if (ITEMS.pastcountries[r[0]] || q) ids.pastcountries[i] = ITEMS.pastcountries[r[0]] || q;

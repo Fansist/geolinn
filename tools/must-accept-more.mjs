@@ -189,14 +189,14 @@ export const MORE_MUST_ACCEPT = {
   'h-anc2-SA': ['Hegra', "Mada'in Salih", 'Dumat al-Jandal'],
   // ------------------------------------------------ former countries by continent and era
   'h-lost-EU-ancient': ['Roman Empire', 'Roman Republic', 'Sparta', 'Macedonia', 'Etruscans', 'Minoan civilization'],
-  'h-lost-EU-medieval': ['Byzantine Empire', 'Holy Roman Empire', 'Kievan Rus', 'Republic of Venice', 'Kingdom of England', 'Carolingian Empire', 'Golden Horde'],
+  'h-lost-EU-medieval': ['Byzantine Empire', 'Holy Roman Empire', 'Kievan Rus', 'Republic of Venice', 'Kingdom of England', 'Carolingian Empire', 'Golden Horde', 'Poland', 'Hungary', 'Denmark', 'Sweden', 'Norway', 'Lithuania', 'Bulgaria', 'Scotland', 'Wales', 'Portugal'],
   'h-lost-EU-1500s': ['Kalmar Union', 'Golden Horde', 'Republic of Florence'],
   'h-lost-EU-1600s': ['Commonwealth of England', 'Duchy of Prussia', 'Iberian Union'],
   'h-lost-EU-1700s': ['Polish–Lithuanian Commonwealth', 'Republic of Venice', 'Kingdom of France', 'Dutch Republic', 'Kingdom of Scotland', 'Kingdom of England', 'Crimean Khanate'],
   'h-lost-EU-1800s': ['Holy Roman Empire', 'Papal States', 'Kingdom of the Two Sicilies', 'First French Empire', 'Kingdom of Sardinia', 'German Confederation', 'Austrian Empire'],
   'h-lost-EU-1900s': ['Soviet Union', 'USSR', 'Yugoslavia', 'Czechoslovakia', 'East Germany', 'Austria-Hungary', 'Ottoman Empire', 'Prussia', 'Nazi Germany', 'Russian Empire'],
   'h-lost-AS-ancient': ['Achaemenid Empire', 'Persian Empire', 'Babylonia', 'Assyria', 'Sumer', 'Han dynasty', 'Indus Valley Civilization', 'Phoenicia'],
-  'h-lost-AS-medieval': ['Mongol Empire', 'Abbasid Caliphate', 'Tang dynasty', 'Song dynasty', 'Yuan dynasty', 'Byzantine Empire', 'Khmer Empire'],
+  'h-lost-AS-medieval': ['Mongol Empire', 'Abbasid Caliphate', 'Tang dynasty', 'Song dynasty', 'Yuan dynasty', 'Byzantine Empire', 'Khmer Empire', 'Yamato', 'Japan', 'Korea', 'Goryeo', 'Champa', 'Silla', 'Sogdia'],
   'h-lost-AS-1500s': ['Delhi Sultanate', 'Timurid Empire', 'Majapahit'],
   'h-lost-AS-1600s': ['Ming dynasty', 'Vijayanagara Empire'],
   'h-lost-AS-1700s': ['Safavid Iran', 'Safavid Empire', 'Ayutthaya Kingdom'], // Crimea is in Europe

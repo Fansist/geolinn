@@ -15,7 +15,7 @@ import path from 'node:path';
 import { key, normalize } from '../js/text.js';
 import { namesCheck } from '../js/local-names.js';
 import { rowsOf } from '../js/columns.js';
-import { STATE_NAMES } from './i18n/state-names.mjs';
+import { EVERYDAY_STATES, STATE_NAMES } from './i18n/state-names.mjs';
 import { EVENT_NAMES, EVERYDAY_NAMES } from './i18n/event-names.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
@@ -64,6 +64,8 @@ const countries = data('countries');
 const states = data('states');
 const history = data('history');
 const split = (al) => (al ? al.split('|').filter(Boolean) : []);
+// From this fame on, a past state keeps its other names (RULES.paststate).
+const KNOWN_STATE = 64;
 const FILES = {
   countries: { countries: countries.map((c) => [c.a3, c.name, c.aliases, 'country', c.a2]) },
   states: { states: states.map((s) => [s.code, s.name, s.aliases, 'state']) },
@@ -71,7 +73,7 @@ const FILES = {
   cities: { cities: rowsOf(data('cities')).map((r, i) => [i, r[0], split(r[1]), 'city']) },
   history: {
     people: history.people.rows.map((r, i) => [i, r[0], split(r[1]), 'person']),
-    pastcountries: history.states.rows.map((r, i) => [i, r[0], split(r[1]), 'history']),
+    pastcountries: history.states.rows.map((r, i) => [i, r[0], split(r[1]), r[7] >= KNOWN_STATE ? 'paststate' : 'history']),
     sites: history.sites.rows.map((r, i) => [i, r[0], split(r[1]), 'history']),
   },
   events: { events: data('events').rows.map((r, i) => [i, r[0], split(r[1]), 'event']) },
@@ -89,6 +91,8 @@ const RULES = {
   city: { max: [2, 3], shared: true },
   person: { max: [0, 2], shared: true },
   history: { max: [1, 2], shared: true },
+  // The well-known ones: "Советский Союз" is what people call the "СССР", "Allemagne de l'Est" the RDA.
+  paststate: { max: [6, 6], shared: false },
   event: { max: [1, 1], shared: true },
 };
 
@@ -98,6 +102,10 @@ const NAME_FIXES = {
   ru: { 'Chu–Han Contention': ['Война Чу и Хань'] }, // was "Chu"
   id: { 'German occupation of Albania': ['Pendudukan Jerman di Albania'] }, // was "Kingdom of Albania"
 };
+
+// Names a country of today also goes by, that are the past state's all the same
+// (FORMER_NAMES in tools/history-extras.mjs has the English ones).
+const OLD_NAMES = new Set(['Grande-Bretagne', 'Ceylan', 'Корея', 'Персия', 'Голландия', 'Абиссиния', 'חבש']);
 
 // Names of a site that don't say which: "Altstadt" is what Germans call the Old
 // Town of Edinburgh, but only there. The fuller name is used, or the English one.
@@ -119,8 +127,17 @@ function usable(name, lang) {
 }
 const words = (s) => normalize(s).split(' ').filter((w) => w.length >= 3);
 
+const isCountry = new Set(countries.filter((c) => c.kind === 'country').map((c) => c.a3));
+
 let total = 0;
 for (const lang of LANGS) {
+  // What today's countries are called here: no name for a past state, which
+  // "Венгрия" would otherwise make a country that no longer exists. Their
+  // other names ("Российская Федерация") can't be another name for one either,
+  // but the name it goes by ("Zaïre", "Ceylan") stays.
+  const today = new Set();
+  const alsoToday = new Set();
+  const isToday = (n) => today.has(key(tidy(n)));
   for (const [file, groups] of Object.entries(FILES)) {
     const out = {};
     for (const [group, rows] of Object.entries(groups)) {
@@ -129,15 +146,18 @@ for (const lang of LANGS) {
         const q = ids[group]?.[id];
         const fixed = NAME_FIXES[lang]?.[english] || (kind === 'event' && EVENT_NAMES[english]?.[lang]);
         const known = fixed || (q && names[q]?.[lang]) || [];
-        const added = group === 'pastcountries' && STATE_NAMES[english]?.[lang];
+        const past = group === 'pastcountries';
+        const added = past && STATE_NAMES[english]?.[lang];
         const labels = added ? [added, ...known] : known;
-        const title = fixed ? '' : tidy(q && titles[q]?.[lang]);
+        const article = fixed ? '' : tidy(q && titles[q]?.[lang]);
+        const title = past && isToday(article) ? '' : article;
         const cldr = kind === 'country' ? countryName(a2, lang) : '';
         // The name to show first: a country's short name; a person's article
         // title ("Donald Trump", where the label is "Presidente Trump"); else the label.
-        const first = cldr || (kind === 'person' && usable(title, lang) ? title : labels[0]);
-        const list = [first, ...labels, title].filter(Boolean);
-        if (!list.length) continue;
+        const first = cldr || (kind === 'person' && usable(title, lang) ? title : past ? labels.find((n) => !isToday(n)) : labels[0]);
+        const list = [first || title || '', ...labels, title];
+        const everyday = (kind === 'event' ? EVERYDAY_NAMES : past ? EVERYDAY_STATES : {})[english]?.[lang] || [];
+        if (!list.some(Boolean) && !everyday.length) continue;
         const rule = RULES[kind];
         const max = rule.max[SCRIPT[lang] ? 1 : 0];
         const englishKeys = new Set([english, ...aliases].map(key));
@@ -152,14 +172,16 @@ for (const lang of LANGS) {
           seen.add(key(label));
         }
         const more = [];
+        let left = fixed ? Infinity : max;
         for (const raw of list.slice(1)) {
           const n = tidy(raw);
           const k = key(n);
           if (!usable(n, lang) || !k || seen.has(k)) continue;
           // Names written by hand all count; Wikidata's lists hold odd ones.
-          if (!fixed && (more.length >= max || (rule.shared && !words(n).some((w) => mainWords.has(w))))) continue;
+          if (left <= 0 || (!fixed && rule.shared && !words(n).some((w) => mainWords.has(w)))) continue;
+          left--;
           seen.add(k);
-          more.push(n);
+          if (!past || !(isToday(n) || (raw !== labels[0] && alsoToday.has(k) && !OLD_NAMES.has(n)))) more.push(n);
         }
         // The article title is a name people know: kept whatever the limits.
         const t = tidy(title);
@@ -167,7 +189,7 @@ for (const lang of LANGS) {
           seen.add(key(t));
           more.push(t);
         }
-        for (const n of (kind === 'event' && EVERYDAY_NAMES[english]?.[lang]) || []) {
+        for (const n of everyday) {
           if (seen.has(key(n))) continue;
           seen.add(key(n));
           more.push(n);
@@ -177,6 +199,10 @@ for (const lang of LANGS) {
           shown = fuller < 0 ? '' : more.splice(fuller, 1)[0];
         }
         if (shown || more.length) map[id] = [shown, ...more];
+        if (kind === 'country' && isCountry.has(id)) {
+          for (const n of [english, shown || english]) today.add(key(n));
+          for (const n of more) alsoToday.add(key(n));
+        }
       }
       out[group] = map;
     }

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { buildAtlas, startAtlas, atlasPart, compileRule, isNameOf, matchGuess, matchLoosely, scoreAnswer, summarize, answerGroups, rateAnswers, blendGroups, PRIOR_PLAYERS, dailyPrompts, dayNumber, describe, dailyPlan, wayTo, historyDailyPrompts, HISTORY_DAILY_FROM, randomPrompts, freeRoamPick, markSeen, THEME_DAILY_FROM, themeDailyLabel, themeDailyPrompts, MAP_FROM, specialWeekFor, matchOutline } from '../js/engine.js';
-import { key, rng, normalize, looseKey, battlePlaceKeys } from '../js/text.js';
+import { key, rng, normalize, looseKey, battlePlaceKeys, compassOf } from '../js/text.js';
 import { namesCheck, namesThatFit } from '../js/local-names.js';
 import { MUST_ACCEPT } from './must-accept.mjs';
 import { FAMOUS_SITES } from './must-accept-more.mjs';
@@ -1028,7 +1028,7 @@ if (hasHistory) {
   };
   for (const [id, list] of [
     ['ci-regcap-BR', 'brazilia=Brasília|Brazil=Brazil'], ['h-p-philosopher-AU', 'Darwin=Charles Darwin'], ['h-p-explorer', 'Tamerlane=Timur|Dracula=Vlad the Impaler|El Cid=El Cid'],
-    ['h-empire-AS', 'Oirat=Four Oirats'], ['h-bt-in-LT', 'Courland Pocket=Courland Pocket'], ['h-lost-EU', 'East Prussia=East Prussia|Alsace-Lorraine=Alsace-Lorraine'],
+    ['h-empire-AS', 'Oirat=Four Oirats'], ['h-bt-in-LT', 'Courland Pocket=Courland Pocket'], ['h-lost-EU', 'East Prussia=East Prussia'],
   ]) for (const [guess, name] of list.split('|').map((x) => x.split('='))) assert.equal(read(id, guess), `wrong ${name}`, `${id}: ${guess}`);
   for (const [id, list] of [
     ['h-lost-EU', 'Courland=Duchy of Courland and Semigallia|Duchy of Courland=Duchy of Courland and Semigallia|Ruthenia=Principality of Galicia–Volhynia|Dutchy of Milan=Duchy of Milan'],
@@ -1432,6 +1432,38 @@ if (hasHistory && hasEvents) {
   checkIn(hi, 'hi', 'h-bt-sinojapanese2', 'शंघाई की लड़ाई', 'correct', 'Battle of Shanghai');
   const pt = atlasIn('pt');
   checkIn(pt, 'pt', 'h-bt-in-GR', 'Termópilas', 'correct', 'Battle of Thermopylae');
+
+  // Past states go by what people call them, in every language, and a country of
+  // today is none of them, whatever a kingdom there was called.
+  const past = {
+    es: [['Alemania del Este', 'East Germany'], ['URSS', 'Soviet Union'], ['Troya', 'Troy'], ['Ceilán', 'Dominion of Ceylon'], ['España'], ['Hungría'], ['China']],
+    pt: [['Alemanha Oriental', 'East Germany'], ['Sião', 'Rattanakosin Kingdom'], ['Iugoslávia', 'Yugoslavia'], ['Itália']],
+    fr: [["Allemagne de l'Est", 'East Germany'], ['Zaïre', 'Zaire'], ['Troie', 'Troy'], ['Espagne'], ['Suisse']],
+    de: [['Ostdeutschland', 'East Germany'], ['UdSSR', 'Soviet Union'], ['Kaiserreich', 'German Empire'], ['Troja', 'Troy'], ['Togo'], ['Samoa'], ['Ungarn']],
+    id: [['Jerman Barat', 'West Germany'], ['Hindia Belanda', 'Dutch East Indies'], ['Mongolia']],
+    ru: [['Советский Союз', 'Soviet Union'], ['Западная Германия', 'West Germany'], ['Сиам', 'Rattanakosin Kingdom'], ['Венгрия'], ['Уганда'], ['Российская Федерация']],
+    el: [['Ανατολική Γερμανία', 'East Germany'], ['Κεϋλάνη', 'Dominion of Ceylon'], ['Ελλάδα']],
+    hi: [['पश्चिमी जर्मनी', 'West Germany'], ['चोल साम्राज्य', 'Chola Empire'], ['भारत']],
+    he: [['מזרח גרמניה', 'East Germany'], ['מערב גרמניה', 'West Germany'], ['טרויה', 'Troy'], ['ציילון', 'Dominion of Ceylon'], ['פולין'], ['אוגנדה']],
+  };
+  const known = { es, pt, de, ru, el, hi, he };
+  for (const [code, names] of Object.entries(past)) {
+    const a = known[code] || atlasIn(code);
+    for (const [guess, name] of names) checkIn(a, code, 'h-lost-any', guess, name ? 'correct' : 'wrong', name);
+    const today = new Set([...a.countryBy2.values()].filter((e) => e.kind === 'country').map((e) => key(e.local || e.name)));
+    const mixed = a.byKind.get('pastcountry').flatMap((e) => (e.localNames || []).filter((n) => today.has(key(n))).map((n) => `${e.name} = ${n}`));
+    assert.deepEqual(mixed, [], `${code}: past states called what a country of today is called`);
+  }
+  // On a question about the Middle Ages the name of today is the kingdom of then.
+  checkIn(es, 'es', 'h-lost-medieval', 'Polonia', 'correct', 'Kingdom of Poland');
+  checkIn(ru, 'ru', 'h-lost-medieval', 'Венгрия', 'correct', 'Kingdom of Hungary');
+  checkIn(he, 'he', 'h-lost-medieval', 'צרפת', 'correct', 'Kingdom of France');
+  // East is never a slip of west ("מזרח" and "מערב" are two letters apart).
+  assert.equal(compassOf('מזרח גרמניה'), '2');
+  assert.equal(compassOf('גרמניה המערבית'), '3');
+  assert.equal(compassOf('Nordvietnam'), '0');
+  assert.equal(compassOf("Allemagne de l'Est"), '2');
+  for (const none of ['Österreich', 'Westfalen', 'Sudan', 'Easter Island', 'Sudetenland']) assert.equal(compassOf(none), '', none);
   checkIn(pt, 'pt', 'c-cont-AS', 'Irão', 'correct', 'Iran');
   // Countries by their short names, Portuguese as in Brazil.
   assert.equal(pt.countryBy2.get('IR').local, 'Irã');
@@ -2656,23 +2688,46 @@ if (hasHistory && hasEvents) {
   console.log(`place maps: ${read('outlines.json').codes.length} countries and ${outlines.length} past states`);
 }
 
+// Former states: by their names of today where that is what is meant, and only there.
+if (hasHistory) {
+  for (const [id, guess, expected, name] of [
+    ['h-lost-1900s', 'Republic Of China', 'correct', 'Republic of China'], ['h-lost-any', 'Dai Nam', 'correct', 'Nguyen dynasty'],
+    ['h-lost-any', 'State of Chu', 'correct', 'Chu'], ['h-lost-any', 'Kingdom of Man', 'correct', 'Kingdom of the Isles'],
+    ['h-lost-any', 'Middle Kingdom', 'correct', 'Middle Kingdom of Egypt'], ['h-lost-any', 'Colla', 'correct', 'Aymara Kingdoms'],
+    ['h-empire-any', 'Cordaba Caliphate', 'correct', 'Caliphate of Córdoba'], ['h-empire-any', 'Ak Konyunlu', 'correct', 'Aq Qoyunlu'],
+    ['h-empire-any', 'Selecud', 'correct', 'Seleucid Empire'], ['h-empire-any', 'Gokturk', 'correct', 'First Turkic Khaganate'],
+    ['h-lost-AS-medieval', 'Yamato', 'correct', 'Yamato Kingship'], ['h-lost-AS-medieval', 'Japan', 'correct', 'Japan'],
+    // Today's country is the kingdom of then on a question about the Middle Ages or antiquity...
+    ['h-lost-medieval', 'Poland', 'correct', 'Kingdom of Poland'], ['h-lost-medieval', 'Lithuania', 'correct', 'Grand Duchy of Lithuania'],
+    ['h-lost-medieval', 'Egypt', 'correct', 'Mamluk Sultanate of Egypt'], ['h-lost-medieval', 'Denmark', 'correct', 'Denmark'],
+    ['h-lost-ancient', 'Greece', 'correct', 'Ancient Greece'], ['h-lost-ancient', 'Egypt', 'correct', 'Ancient Egypt'],
+    // ...but not where there was none, nor a later state by its own name.
+    ['h-lost-medieval', 'Brazil', 'wrong'], ['h-lost-medieval', 'Australia', 'wrong'], ['h-lost-medieval', 'Rhodesia', 'wrong'],
+    ['h-lost-medieval', 'Empire of Japan', 'wrong'], ['h-lost-medieval', 'Kingdom of Bavaria', 'wrong'],
+    ['h-lost-medieval', 'Kingdom of Great Britain', 'wrong', 'Kingdom of Great Britain'], ['h-lost-ancient', 'Poland', 'wrong'],
+    // A country of today isn't one that is gone, however its name is put.
+    ['h-lost-any', 'Poland', 'wrong'], ['h-lost-any', 'Republic of Korea', 'wrong'], ['h-lost-any', 'Kingdom of Denmark', 'wrong'],
+    ['h-lost-any', 'State of Israel', 'wrong'], ['h-lost-any', 'Taiwan', 'wrong'], ['h-lost-any', 'Norway', 'wrong'],
+  ]) check(id, guess, expected, name);
+  // Kingdoms of then that are countries still: as likely an answer as the others, not a rare find.
+  const rule = compileRule(byId.get('h-lost-medieval').rule);
+  for (const [name, most] of [['Denmark', 60], ['Sweden', 60], ['Japan', 60], ['Monaco', 100]]) {
+    const got = scoreAnswer(atlas, rule, matchGuess(atlas, rule, name).e).points;
+    assert.ok(got <= most && got >= 25, `${name} as a medieval kingdom: ${got} points`);
+  }
+  const { FAMOUS_STATES } = await import('./famous-states.mjs');
+  const names = new Set(read('history.json').states.rows.map((r) => r[0]));
+  const { EVERYDAY_STATES, STATE_NAMES } = await import('./i18n/state-names.mjs');
+  assert.deepEqual([...[...FAMOUS_STATES.values()].map((s) => s.name), ...Object.keys(EVERYDAY_STATES), ...Object.keys(STATE_NAMES)].filter((n) => !names.has(n)), [], 'former states not in the data');
+  console.log(`former states: ${names.size}, ${FAMOUS_STATES.size} of them added by hand`);
+}
+
 // An entry given twice in a hand-made table: the later one would win, silently.
 {
-  const twice = [];
-  for (const f of fs.readdirSync(path.join(root, 'tools')).filter((x) => x.endsWith('.mjs'))) {
-    let table = null;
-    let seen = null;
-    for (const l of fs.readFileSync(path.join(root, 'tools', f), 'utf8').split('\n')) {
-      const open = /^(?:export )?const (\w+) = \{\s*(?:\/\/.*)?$/.exec(l);
-      if (open) [table, seen] = [open[1], new Set()];
-      else if (/^\}/.test(l)) table = null;
-      const m = table && /^ {2}(?:'((?:[^'\\]|\\.)+)'|"((?:[^"\\]|\\.)+)"|([\w$]+)): /.exec(l);
-      if (!m) continue;
-      const k = (m[1] ?? m[2] ?? m[3]).replace(/\\(.)/g, '$1');
-      if (seen.has(k)) twice.push(`${f} ${table}: ${k}`);
-      seen.add(k);
-    }
-  }
+  const { doubleKeys } = await import('./double-keys.mjs');
+  assert.deepEqual(doubleKeys("const a = { b: 1, c: { b: 2, d: /[/]b: {/ }, 'b': 3 }; if (x) { y: 1 } // b: 1"), ['b (lines 1 and 1)']);
+  const twice = ['tools', 'tools/i18n', 'tools/i18n/prompts', 'js'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((f) => /\.m?js$/.test(f))
+    .flatMap((f) => doubleKeys(fs.readFileSync(path.join(root, dir, f), 'utf8')).map((k) => `${f}: ${k}`)));
   assert.deepEqual(twice, [], 'entries given twice');
   const { MORE_EVENTS, MORE_EVENT_LINES } = await import('./famous-events.mjs');
   assert.equal(Object.keys(MORE_EVENTS).length, MORE_EVENT_LINES, 'famous events given twice');

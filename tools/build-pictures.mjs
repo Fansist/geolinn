@@ -19,7 +19,7 @@ const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const RAW = arg('--raw');
 if (!RAW || !fs.existsSync(RAW)) throw new Error('usage: node tools/build-pictures.mjs --raw <raw history folder>');
-const UA = 'GeolinnBuild/1.0 (picture-of-the-day data build)';
+const UA = 'map-quiz-data-build/1.0 (static game data)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 1. Candidate answers: each History prompt's treasure and best-known answers.

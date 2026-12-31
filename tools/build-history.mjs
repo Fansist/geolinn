@@ -16,6 +16,7 @@ import { isLatin, tidy, uniq, fameOf, yearOf, span, shortDesc, okAlias, pointOf,
 import { COUNTRY_TAGS, NICKNAMES, SHORT_NAMES, NATIONALITY, OLYMPICS_SUMMER, OLYMPICS_WINTER, ROLE_TEXT, SITE_EXCLUDE, SITE_SHORT_NAMES, FORMER_CAPITALS_EXTRA } from './history-lists.mjs';
 import { EXTRA_PEOPLE, EXTRA_SITES, EXTRA_SITE_ALIASES, EXTRA_SITE_FIXES, FORMER_NAMES, EMPIRES, STATE_CONTINENTS, STATE_ALIASES, CLIO_STATES, KNOWN_EXPLORERS } from './history-extras.mjs';
 import { ANCIENT_TOO, NOT_ANCIENT, ANCIENT_COUNTRIES, ANCIENT_TODAY, ANCIENT_ADDED } from './ancient-places.mjs';
+import { FAMOUS_STATES } from './famous-states.mjs';
 import { descSays, linesSay, withNationality, asNational } from './people-roles.mjs';
 import { rowsOf } from '../js/columns.js';
 
@@ -237,6 +238,8 @@ function stateAliases(name) {
   if (b !== a && b.length >= 3) out.push(b);
   const c = a.replace(STATE_SUFFIX, '');
   if (c !== a && c.length >= 3 && !/^(the|of)$/i.test(c)) out.push(c);
+  // "Samanid Empire" is the Samanids, too.
+  if (/^\p{L}+id$/u.test(c)) out.push(`${c}s`);
   return out;
 }
 const empireClasses = new Set(readRaw('empire-classes').map((r) => r.t));
@@ -264,9 +267,17 @@ const states = [];
 const seenStates = new Set();
 // Added by hand (Sparta, Zaire): kept without the checks below.
 const extraStates = new Set(readRaw('states-extra-').map((r) => r.s));
+// Described by hand (tools/famous-states.mjs), by Wikidata item.
+const famousStates = new Map(readRaw('states-famous-').filter((r) => FAMOUS_STATES.has(r.title)).map((r) => [r.s, FAMOUS_STATES.get(r.title)]));
+for (const [title, f] of FAMOUS_STATES) if (![...famousStates.values()].includes(f)) console.log(`tools/famous-states.mjs: ${title} isn't downloaded`);
 for (const r of readRaw('states-details-')) {
   if (seenStates.has(r.s)) continue;
   seenStates.add(r.s);
+  const famous = famousStates.get(r.s);
+  if (famous) {
+    states.push(famousState(r, famous));
+    continue;
+  }
   // "county of Anjou" is the County of Anjou (but al-Andalus stays al-Andalus).
   const name = tidy(r.label).replace(/^[a-z](?![a-z]*-)/, (c) => c.toUpperCase());
   // A today's country's former name (Zaire, Siam) is allowed; its name today is not.
@@ -302,6 +313,26 @@ for (const r of readRaw('states-details-')) {
     .filter((a) => okAlias(a, name) && !todayKeys.has(key(a))).slice(0, 12)
     .concat((FORMER_NAMES[name] || []).filter((a) => key(a) !== key(name))));
   states.push(Object.assign([name, aliases.join('|'), tags.join(' '), start, end, ccs.join(' '), conts.join(' '), fameOf(r.sl), desc], { q: r.s }));
+}
+
+/** A state from tools/famous-states.mjs: what the list leaves open is Wikidata's. */
+function famousState(r, f) {
+  const c = clio.get(r.s);
+  const today = uniq(String(r.today || '').split(' ').filter((cc) => countryBy2.has(cc)));
+  const wdCcs = today.length ? today : r.capcc && countryBy2.has(r.capcc) ? [r.capcc] : (c?.ccs || []).filter((cc) => countryBy2.has(cc));
+  const ccs = f.ccs ? f.ccs.split(' ') : wdCcs;
+  const conts = f.conts ? f.conts.split(' ') : contsOfCountries(ccs);
+  if (!ccs.length || !conts.length || ccs.some((cc) => !countryBy2.has(cc))) throw new Error(`tools/famous-states.mjs: ${f.name} is in no country the atlas has`);
+  const start = f.start !== undefined ? f.start : wdOrClio(yearOf(r.start, r.s), c?.from);
+  const end = f.end !== undefined ? f.end : wdOrClio(yearOf(r.end, r.s), clioEnd(c));
+  const years = span(start, end);
+  let desc = f.desc || (r.desc ? shortDesc(r.desc) : 'former state');
+  if (years && !saysWhen(desc) && desc.length < 60) desc = `${desc} (${years})`;
+  const have = new Set([key(f.name), ...f.aliases.map(key)]);
+  const more = uniq([...String(r.alts || '').split('|').map(tidy), ...stateAliases(f.name)])
+    .filter((a) => okAlias(a, f.name) && !have.has(key(a)) && !todayKeys.has(key(a))).slice(0, 8);
+  const tags = f.tags || (isEmpire(f.name, String(r.types || '').split(' ')) ? 'empire' : '');
+  return Object.assign([f.name, [...f.aliases.filter((a) => key(a) !== key(f.name)), ...more].join('|'), tags, start, end, ccs.join(' '), conts.join(' '), f.fame ?? fameOf(r.sl), desc], { q: r.s });
 }
 
 // States only Cliopatria has. Its Wikidata links also name peoples, cities,

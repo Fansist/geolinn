@@ -5,6 +5,7 @@
 import {
   key, AS_TYPED, saysNoEvent, numbersOf, nationOf, nationWords, battlePlace, battlePlaceKeys, looseKey, bothKeys, isLatinName, letters, normalize, editDistance, typoAllowance, answerTypoAllowance, slipCost, rewordings, namedInYear, skeleton, surnamesOf, closeNames, eventShortKeys,
   rulerKey, numberedKeys, firstNameKey, siteKey, consonants, rng, hash, shuffle,
+  compassOf,
 } from './text.js';
 import { tierFor, isTrap, TIER_BY_ID } from './tiers.js';
 import { columnsOf } from './columns.js';
@@ -274,7 +275,7 @@ const READERS = {
     }
     for (const [i, [name, al, tags, start, end, ccs, conts, fame, desc]] of states.rows.entries()) {
       if (n++ % PAUSE === 0) yield;
-      add({ kind: 'pastcountry', name, aliases: list(al, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc }, 'pastcountries', i);
+      add(minorTags({ kind: 'pastcountry', name, aliases: list(al, '|'), tags: list(tags), start, end, ccs: list(ccs), conts: list(conts), fame, desc }), 'pastcountries', i);
     }
     for (const [i, [name, al, tags, ccs, conts, fame, desc]] of sites.rows.entries()) {
       if (n++ % PAUSE === 0) yield;
@@ -605,6 +606,8 @@ export function compileRule(rule) {
     bySpelling: spell.length > 0,
     // "Name an empire", where a country's name stands for its empire.
     empires: w.tag === 'empire',
+    oldStates: kinds.has('pastcountry') && w.yearTo != null && w.yearTo < 1500,
+    yearTo: w.yearTo,
     // "Name a revolution", where "Cuba" stands for the Cuban one.
     asks: ASKS[w.tag || w.anyTag?.[0]] || (rule.kinds.length === 1 && rule.kinds[0] === 'war' && !w.tag ? ['# war'] : null),
   };
@@ -727,8 +730,9 @@ function nationsIn(atlas, text) {
 }
 /**
  * Two names that no slip can turn into each other, however few letters apart: a
- * number or a nation is never one. Apollo 13 isn't Apollo 11, "19 years war" the
- * Eighty Years' War, "Algerian independence" the American, nor Kenya's Texas's.
+ * number, a nation or a direction is never one. Apollo 13 isn't Apollo 11, "19
+ * years war" the Eighty Years' War, "Algerian independence" the American, nor
+ * Kenya's Texas's, and "מזרח גרמניה" (East Germany) isn't "מערב גרמניה" (West).
  */
 function clash(atlas, guess, label, person = false) {
   const nums = numbersOf(guess);
@@ -738,6 +742,11 @@ function clash(atlas, guess, label, person = false) {
     // "Peter 1" may be the only Peter.
     const lacks = () => (person ? nums[0] > 1 : /(?:^|\s)\d{1,2}(?:st|nd|rd|th)?(?:\s|$)/i.test(guess.trim()));
     if (its.length ? !its.some((n) => nums.includes(n)) : lacks()) return true;
+  }
+  const way = compassOf(guess);
+  if (way) {
+    const its = compassOf(label);
+    if (its && ![...way].some((x) => its.includes(x))) return true;
   }
   const said = nationsIn(atlas, guess).filter((x) => x.cc);
   if (!said.length) return false;
@@ -1078,12 +1087,15 @@ export function matchGuess(atlas, rule, guess) {
     people: rule.kinds.includes('person'),
     events: rule.kinds.some((kind) => kind === 'war' || kind === 'event'),
     states: rule.kinds.some((kind) => kind === 'country' || kind === 'pastcountry'),
+    // Not for a name that is known: the Republic of Korea is there today, though
+    // Korea as it was isn't, and the Empire of Japan is no medieval Japan.
+    past: rule.kinds.includes('pastcountry') && !(m.status === 'wrong' && m.via === 'exact'),
   };
   const dated = inItsYear(atlas, rule, guess, asked);
   if (dated) return dated;
   const ways = placedIn(atlas, guess);
   const fights = rule.kinds.some((kind) => EVENT_KINDS.has(kind));
-  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : []), ...(rule.empires ? empireWays(atlas, guess) : []), ...(rule.asks ? askedWays(atlas, rule, guess) : [])];
+  const free = [...(asked.events ? independenceWays(atlas, guess) : []), ...(fights ? warWays(atlas, guess) : []), ...(rule.empires ? empireWays(atlas, guess) : []), ...(rule.oldStates ? oldStateWays(atlas, rule, guess) : []), ...(rule.asks ? askedWays(atlas, rule, guess) : [])];
   let read = null; // what it is, said another way, when that isn't an answer
   // Another way to read it word for word comes before a slip: "Pope John Paul 2"
   // is John Paul II, though it is a letter closer to John Paul I.
@@ -1158,6 +1170,28 @@ function empireWays(atlas, guess) {
   if (!code) return [];
   const name = atlas.countryBy2.get(code)?.name;
   return [...nationWords(code).map((w) => `${w} empire`), ...(name ? [`${name} empire`, `empire of ${name}`] : [])];
+}
+
+/**
+ * A country of today, asked for a medieval or ancient state: "Poland" is the
+ * Kingdom of Poland, "Bulgaria" the Bulgarian Empire, "Lithuania" the Grand Duchy.
+ * (To "a country that no longer exists" Poland is a wrong answer, and Rhodesia
+ * is no Kingdom of Zimbabwe.) The best known comes first.
+ */
+const OLD_STATES = ['kingdom of #', '# kingdom', '@ empire', 'empire of #', '@ kingdom', 'grand duchy of #', 'grand principality of #', 'principality of #', 'duchy of #',
+  'lordship of #', 'banate of #', 'old @ confederacy', '@ commonwealth', '@ khanate', 'imamate of #', 'medieval #', 'ancient #'];
+function oldStateWays(atlas, rule, guess) {
+  const said = normalize(guess).replace(/^the /, '');
+  const hits = atlas.index.get(key(said)) || [];
+  const code = hits.some((h) => h.e.kind === 'country') && !hits.some((h) => h.e.kind === 'pastcountry') && countryCode(atlas, said);
+  if (!code) return [];
+  const names = [...new Set([said, normalize(atlas.countryBy2.get(code)?.name || said)])];
+  const people = nationWords(code);
+  const fame = (name) => Math.max(...(atlas.index.get(key(name)) || []).filter((h) => rule.test(h.e, h.label)).map((h) => h.e.fame), -1);
+  const ways = OLD_STATES.flatMap((way) => (way.includes('#') ? names : people).map((x) => way.replace(/[#@]/, x)));
+  const antique = (name) => (rule.yearTo < 500 && name.startsWith('ancient ') ? 1 : 0);
+  return ways.map((name) => ({ name, fame: fame(name) })).filter((x) => x.fame >= 0)
+    .sort((a, b) => antique(b.name) - antique(a.name) || b.fame - a.fame).map((x) => x.name);
 }
 
 /** The ways a country's independence is called: "Independence of Algeria" is won in the Algerian War of Independence. */
@@ -1239,7 +1273,9 @@ export function placedIn(atlas, guess) {
     const name = words.slice(0, -n).join(' ').replace(/\s+in$/i, '');
     // Something has to be left that is a name: "Lake Victoria" isn't a lake in
     // Victoria, nor "Independence of Georgia" an Independence in Georgia.
-    if (found?.length && !/\s(?:of|the|and)$/i.test(name) && looseKey(name, atlas.lang).length > 1) out.push({ name, inside: inside([found]) });
+    if (!found?.length) continue;
+    if (!/\s(?:of|the|and)$/i.test(name) && looseKey(name, atlas.lang).length > 1) out.push({ name, inside: inside([found]) });
+    break; // "Kingdom of Great Britain" isn't a Kingdom of Great in Britain
   }
   return out;
 }
