@@ -1835,7 +1835,7 @@ if (hasHistory && hasEvents) {
 // Guesses real players made that the game used to refuse (December 2026).
 {
   console.log('refused guesses');
-  const { matchPlaces, placeKey, readings, shardOf, moreApplies, SHARDS } = await import('../js/more.js');
+  const { lookUpApplies, matchPlaces, placeKey, readings, settle, shardOf, moreApplies, SHARDS } = await import('../js/more.js');
   // Misspelt or shortened answers the atlas has.
   check('n-island-AS', 'Kho Tao', 'correct', 'Ko Tao');
   check('n-island-AS', 'Tao', 'correct', 'Ko Tao');
@@ -2000,6 +2000,35 @@ if (hasHistory && hasEvents) {
   // A prompt about capitals or hand-picked places never takes a small town.
   assert.ok(!moreApplies(byId.get('ci-regcap-BR')));
   assert.ok(!moreApplies(byId.get('h-p-roman')));
+  // A city of the atlas by another of its names is that city, not a rare find.
+  const judged = (id, guess) => {
+    const p = byId.get(id) || { rule: { kinds: ['city'], where: { country: id.slice(6) } } }; // 'ci-in-GR'
+    assert.ok(lookUpApplies(p), id);
+    const rule = compileRule(p.rule);
+    let m = matchGuess(atlas, rule, guess);
+    for (const { name, inside } of m.status === 'correct' ? [] : readings(atlas, guess)) {
+      const found = matchPlaces(atlas, rule, name, linesOf(name), inside);
+      if (found) m = settle(m, found);
+      if (m.status === 'correct') break;
+    }
+    return m;
+  };
+  for (const [cc, pairs] of Object.entries({
+    GR: 'Corinth>Kórinthos|Thebes>Thívai|Marathon>Marathónas|Missolonghi>Mesolóngi|Canea>Chaniá|Olympia>Archaía Olympía', IT: 'Leghorn>Livorno|Trent>Trento', ES: 'Corunna>A Coruña|Lerida>Lleida|Guernica>Gernika-Lumo',
+    BE: 'Ypres>Ieper|Louvain>Leuven|Courtrai>Kortrijk', NL: 'Flushing>Vlissingen', DE: 'Constance>Konstanz|Garmisch>Garmisch-Partenkirchen|Karl-Marx-Stadt>Chemnitz', DK: 'Elsinore>Helsingør',
+    TR: 'Adrianople>Edirne|Gallipoli>Gelibolu', SY: 'Palmyra>Tadmur', IQ: 'Rumaitha>Ar Rumaythah', LY: 'Bayda>Al Bayḑā’', BH: 'Riffa>Ar Rifā‘|Muharraq>Al Muharraq', IL: 'Modiin>Modi‘in Makkabbim Re‘ut',
+    AR: 'Bariloche>San Carlos de Bariloche', GT: 'Antigua>Antigua Guatemala|Xela>Quetzaltenango', UY: 'Colonia>Colonia del Sacramento', BO: 'El Alto>El Alto', BR: 'Sao Goncalo>São Gonçalo', PY: 'Luque>Luque',
+    MY: 'KL>Kuala Lumpur', ID: 'Jogja>Yogyakarta', MN: 'Urga>Ulan Bator', KG: 'Frunze>Bishkek', CN: 'Port Arthur>Lüshun|Swatow>Shantou', FR: 'Mont Saint Michel>Le Mont-Saint-Michel', RU: 'Leningrad>Saint Petersburg',
+  })) for (const x of pairs.split('|')) {
+    const [guess, name] = x.split('>');
+    const m = judged(`ci-in-${cc}`, guess);
+    assert.equal(`${m.status} ${m.e?.name}`, `correct ${name}`, `ci-in-${cc} "${guess}"`);
+    if (!m.e.more) assert.ok(atlas.byKind.get('city').includes(m.e), `"${guess}" isn't the atlas's own ${name}`);
+  }
+  assert.equal(judged('h-formercap-EU', 'Adrianople').e.name, 'Edirne');
+  for (const n of ['Alert', 'Resolute', 'Ny-Ålesund', 'Barentsburg', 'Grise Fiord']) assert.equal(`${judged('ci-arctic', n).status} ${judged('ci-arctic', n).e.name}`, `correct ${n}`);
+  // A famous city typed right isn't a slip for a village elsewhere, nor is a US town the village it was once called.
+  for (const [id, n] of [['ci-in-CN', 'Hong Kong'], ['ci-in-DE', 'Strasbourg'], ['ci-in-DE', 'Johannesburg'], ['ci-in-FR', 'Constanţa'], ['us-city-OH', 'Chicago'], ['ci-in-GR', 'Troy']]) assert.equal(judged(id, n).status, 'wrong', `${id} "${n}"`);
   assert.equal(fs.readdirSync(path.join(root, 'data', 'more')).filter((f) => /^\d+\.json$/.test(f)).length, SHARDS);
 }
 // "That should count!": an answer accepted by hand counts for that prompt only.

@@ -100,7 +100,7 @@ og-image.png                 the picture shown when a link to the game is shared
 js/engine.js                 atlas, prompt rules, matching and scoring (shared with Node)
 js/text.js                   name normalisation, typo tolerance, seeded randomness
 js/columns.js                reads and writes the two long tables (cities, natural places), stored by column
-js/more.js                   looks up places too small for the atlas (data/more/), one small file per guess
+js/more.js                   looks up places too small for the atlas, and cities by their other names (data/more/), one small file per guess
 js/app.js                    the browser game: screens, timer, HUD, summary
 js/tiers.js                  tiers, tourist traps, regions, landmarks and ranks
 js/journey.js                the walk after each answer: route, signposts, boat, landings (canvas)
@@ -138,7 +138,10 @@ tools/build-lang.mjs         checks the translation tables and writes lang/*.jso
 tools/fetch-nature.mjs       downloads natural features from Wikidata: names, countries, coordinates, heights
 tools/nature-places.mjs      reads that download: which features are real places, their countries and continents
 tools/fetch-towns.mjs        downloads the towns of the Northeastern US from Wikidata: GeoNames has many as areas with nobody in them
-tools/build-gazetteer.mjs    writes data/more/: the places too small for the atlas, in 1,024 files by first letters
+tools/build-gazetteer.mjs    writes data/more/: the places too small for the atlas and the other names of its cities ("Corinth" for
+                             Kórinthos), in 1,024 files by first letters
+tools/extra-cities.mjs       cities GeoNames' list of towns leaves out (El Alto), added to the atlas
+tools/more-places.mjs        smaller places and city nicknames added by hand (Ny-Ålesund, KL)
 tools/fetch-names.mjs        finds each answer on Wikidata and downloads its names in every language
 tools/build-names.mjs        writes lang/*-names-*.json from those names
 tools/i18n/state-names.mjs   past states' names that Wikidata lacks, by hand

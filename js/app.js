@@ -7,7 +7,7 @@ import {
   OUTLINE_FROM, outlineDailyCodes, matchOutline, wayTo, specialWeekFor, LAUNCH, withAccepted, matchLoosely, typedAnswer, weightOf, kindsOfRule,
 } from './engine.js';
 import { MAX_TAPS, empireRounds, empireDailyIds, empireDayNumber, randomEmpires, stateKey, matchEmpire, wayToEmpire, roundFile } from './empires.js';
-import { lookUp, moreApplies, warmUp } from './more.js';
+import { lookUp, lookUpApplies, moreApplies, settle, warmUp } from './more.js';
 import { rowCount } from './columns.js';
 import { addCard, cardsHtml, specialEmblem, specialLabel } from './specials.js';
 import { key, hash, editDistance } from './text.js';
@@ -2705,12 +2705,8 @@ function judgeGuess(p, guess) {
   // "Lanta" is one letter from Lantau, but an island in its own right; "Shaver Lake" isn't Silver Lake.
   const k = key(guess);
   const sure = m.status === 'correct' && !(m.via === 'fuzzy' && (k.length <= 7 || editDistance(k, key(m.label || m.e.name), 2) > 1));
-  if (sure || !moreApplies(p)) return last(m);
-  return lookUp(atlas, rule, guess).then((found) => {
-    if (m.status === 'correct') return found?.status === 'correct' && found.via === 'exact' ? found : m;
-    if (found?.status === 'correct') return found;
-    return last(m.status === 'unknown' && found ? found : m);
-  });
+  if (sure || !lookUpApplies(p)) return last(m);
+  return lookUp(atlas, rule, guess).then((found) => last(settle(m, found)));
 }
 
 /**
@@ -3268,7 +3264,7 @@ async function renderReview(link) {
   try {
     await answersFor(p);
     let m = matchGuess(atlas, ruleFor(p), c.guess);
-    if (m.status !== 'correct' && moreApplies(p)) m = (await lookUp(atlas, ruleFor(p), c.guess)) || m;
+    if (m.status !== 'correct' && lookUpApplies(p)) m = settle(m, await lookUp(atlas, ruleFor(p), c.guess));
     const note = $('#review-now');
     if (m.status !== 'correct' || !note) return;
     note.textContent = `It counts now: the game reads it as ${m.e.name}. Nothing to do.`;
@@ -5520,7 +5516,7 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'guess' || !liveRound) return;
   clearTimeout(warmTimer);
   const p = byId.get(game?.ids[game.idx]);
-  if (!p || isSpeed(p) || !moreApplies(p)) return;
+  if (!p || isSpeed(p) || !lookUpApplies(p)) return;
   warmTimer = setTimeout(() => warmUp(ev.target.value, lang), 350);
 });
 

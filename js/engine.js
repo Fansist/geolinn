@@ -844,7 +844,7 @@ function nearestNames(atlas, k, sk, max) {
 
 /** Every name of every answer to a rule, ready for typo matching. Cached per rule. */
 const KNOWN_AS_TYPED = 60;
-const KNOWN_BY_NAME = 45;
+export const KNOWN_BY_NAME = 45;
 const EVENT_KINDS = new Set(['battle', 'war', 'event']);
 const answerKeyCache = new WeakMap();
 const answerKeys = (atlas, rule) => answerKeyCache.get(rule) || finish(answerKeySteps(atlas, rule));

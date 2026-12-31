@@ -20,6 +20,7 @@ import { supplement } from './supplement.mjs';
 import { regions } from './regions.mjs';
 import { foldCountries, foldCities, foldPhysical } from './fold-countries.mjs';
 import { loadNature, fameFrom } from './nature-places.mjs';
+import { EXTRA_CITIES } from './extra-cities.mjs';
 import { packTable, threeDigits } from '../js/columns.js';
 
 // world-countries files some official languages under a dialect's name, and
@@ -623,7 +624,7 @@ const stateCapital = new Map(usStates().map((s) => [s.code, key(s.capital)]));
 
 const NOT_A_CITY = /^(?:South Dublin|South District)$|(?:Business|Financial|Residential|Mission|Quinpool) District$/;
 const CITY_RENAMES = { 'Bandundu Province': 'Bandundu' };
-const gnCities = Object.values(readJSON(path.join(args.gnc, 'cities500.json')));
+const gnCities = [...Object.values(readJSON(path.join(args.gnc, 'cities500.json'))), ...EXTRA_CITIES];
 const cityRows = [];
 const capitalSeen = new Map();
 const stateCapitalSeen = new Map();
@@ -650,7 +651,7 @@ for (const c of gnCities) {
     c.name = CITY_RENAMES[c.name];
   }
   const alts = c.alternatenames || [];
-  const altCount = alts.length;
+  const altCount = c.otherNames ?? alts.length;
   let fame = 10 * (Math.log10(Math.max(pop, 300)) - 3.3) + 6.5 * Math.log2(1 + altCount);
   if (isCap) fame += 8;
   if (isA1Cap) fame += 3;
@@ -660,7 +661,7 @@ for (const c of gnCities) {
     aliasSources.push(nep.NAME, nep.NAMEALT, nep.NAMEASCII, nep.NAMEPAR, nep.LS_NAME, nep.NAME_EN, nep.NAME_DE, nep.NAME_ES,
       nep.NAME_FR, nep.NAME_PT, nep.NAME_IT, nep.NAME_NL, nep.NAME_PL, nep.NAME_SV, nep.NAME_TR, nep.NAME_ID, nep.NAME_VI, nep.NAME_HU);
   }
-  if (pop >= 250000) {
+  if (pop >= 250000 || c.otherNames) {
     // Only proper-noun, Latin-script alternates: skips codes and lowercase transliterations.
     aliasSources.push(...alts.filter((a) => isLatin(a) && /^\p{Lu}/u.test(a) && !/^[A-Z]{2,4}$/.test(a) && !/\d/.test(a) && a.length >= 3).slice(0, 16));
   }

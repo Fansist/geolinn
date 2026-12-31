@@ -3,9 +3,10 @@
 // should download, so they are dealt out over about a thousand small files by
 // the first letters of their names (data/more/, built by
 // tools/build-gazetteer.mjs), and one is only fetched when a guess isn't in the atlas.
+// The same files hold the other names of the cities the atlas does have.
 
 import { key, looseKey, editDistance, rewordings, skeleton, hash } from './text.js';
-import { cityContinents, placedIn, weightOf } from './engine.js';
+import { KNOWN_BY_NAME, cityContinents, placedIn, weightOf } from './engine.js';
 import { fileUrl } from './files.js';
 
 const KINDS = new Set(['city', 'island', 'lake', 'river', 'mountain', 'range', 'waterfall', 'desert', 'peninsula', 'bay', 'strait', 'sea', 'plateau']);
@@ -14,6 +15,8 @@ const NEVER = ['capital', 'regionalCapital', 'stateCapital', 'tag', 'anyTag', 'n
 
 /** Whether a smaller place could answer a prompt. */
 export const moreApplies = (p) => p.rule.kinds.some((k) => KINDS.has(k)) && !NEVER.some((w) => p.rule.where?.[w] != null);
+/** Whether a guess is worth looking up: a capital may be known by another name (Adrianople). */
+export const lookUpApplies = (p) => moreApplies(p) || p.rule.kinds.includes('city');
 
 export const SHARDS = 1024;
 /** A name without words like "Lake" or "River" (or whole, when nothing much is left). */
@@ -31,9 +34,16 @@ const split = (v, by) => (v ? v.split(by) : []);
  * mountain). Tab-separated: name, other names, kinds, countries, US state,
  * continents, population or height, latitude, longitude, volcano, fame.
  * A name in one of the game's languages starts with its code: "ru:Озеро Шейвер".
+ * Another name of a city in the atlas has "=" and the city's name for its kinds:
+ * "Corinth", "", "=Kórinthos", "GR", "ESYE25". That gives the atlas's own entry.
  */
 export function parsePlace(line, atlas) {
   const [name, al, kinds, cs, admin1, ct, size, lat, lon, volcano, fame] = line.split('\t');
+  if (kinds[0] === '=') {
+    const k = key(kinds.slice(1));
+    const city = (atlas.index.get(k) || []).find(({ e }) => e.kind === 'city' && e.k === k && e.cc === cs && (e.admin1 || '') === (admin1 || ''));
+    return city ? [city.e] : [];
+  }
   const aliases = [];
   let local = '';
   for (const a of split(al, '|')) {
@@ -58,9 +68,14 @@ export function parsePlace(line, atlas) {
   });
 }
 
-/** The best of several places: one known by that very name first, then the best known, then the biggest. */
+/** The best of several places: a city of the atlas first, then one known by that very name, then the best known, then the biggest. */
 const ownName = (h) => Number(key(h.label) === h.e.k || h.label === h.e.local);
-const biggest = (hits) => hits.sort((a, b) => ownName(b) - ownName(a) || b.e.fame - a.e.fame || (b.e.pop || 0) - (a.e.pop || 0))[0];
+const biggest = (hits) => hits.sort((a, b) => Number(!!a.e.more) - Number(!!b.e.more) || ownName(b) - ownName(a) || b.e.fame - a.e.fame || (b.e.pop || 0) - (a.e.pop || 0))[0];
+/** The same, among the names spelled just as typed if there are any ("Mont Saint-Michel" isn't Saint-Michel). */
+const closest = (hits, k) => {
+  const typed = hits.filter((h) => key(h.label) === k);
+  return biggest(typed.length ? typed : hits);
+};
 
 /**
  * Match a guess against the lines of its shards. 'correct' when a place of that
@@ -97,8 +112,8 @@ export function matchPlaces(atlas, rule, guess, lines, inside = null) {
   }
   const fits = (h) => rule.test(h.e, h.label);
   const right = hits.filter(fits);
-  if (right.length) return { status: 'correct', via: 'exact', ...biggest(right) };
-  if (hits.length) return { status: 'wrong', via: 'exact', ...biggest(hits) };
+  if (right.length) return { status: 'correct', via: 'exact', ...closest(right, k) };
+  if (hits.length) return { status: 'wrong', via: 'exact', ...closest(hits, k) };
   const close = near.filter(fits);
   return close.length ? { status: 'correct', via: 'fuzzy', ...biggest(close) } : null;
 }
@@ -141,6 +156,17 @@ export async function lookUp(atlas, rule, guess, ms = 4000) {
     best ||= m;
   }
   return best;
+}
+
+/**
+ * What a guess comes to with both answers in: `m` from the atlas, `found` from
+ * the smaller places. A well-known name that was typed right isn't a slip for a
+ * village: Hong Kong isn't Honglong.
+ */
+export function settle(m, found) {
+  if (found?.status !== 'correct') return m.status === 'unknown' && found ? found : m;
+  if (m.status === 'correct') return found.via === 'exact' ? found : m;
+  return m.status === 'wrong' && m.via === 'exact' && m.e.fame >= KNOWN_BY_NAME && found.via === 'fuzzy' ? m : found;
 }
 
 /** Fetch a guess's file ahead, while the guess is still being typed. */

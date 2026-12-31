@@ -27,6 +27,7 @@ import { fameOf, yearOf, useRoughDates } from './wiki-helpers.mjs';
 import { HERITAGE_ADDED } from './world-heritage.mjs';
 import { ADDED_SITES, HISTORY_AUDIT } from './history-extras.mjs';
 import { FAMOUS_STATES } from './famous-states.mjs';
+import { EXTRA_CITIES } from './extra-cities.mjs';
 
 const LANGS = ['es', 'pt', 'fr', 'de', 'id', 'ru', 'el', 'hi', 'he'];
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -135,8 +136,13 @@ for (const c of data('countries')) {
   const nePlaces = ne('ne_10m_populated_places');
   const neByGn = new Map(nePlaces.filter((p) => QID.test(p.WIKIDATAID || '')).map((p) => [String(p.GEONAMESID), p.WIKIDATAID]));
   const want = [];
+  const extra = new Map(EXTRA_CITIES.map((c) => [`${c.countrycode}|${key(c.name)}`, c.q]));
   cities.forEach((r, i) => {
     const [name, , cc, , pop, lat, lon, fame, flags] = r;
+    if (extra.has(`${cc}|${key(name)}`)) {
+      ids.cities[i] = extra.get(`${cc}|${key(name)}`);
+      return;
+    }
     if (!(pop >= CITY_MIN_POP || fame >= CITY_MIN_FAME || flags)) return;
     const gid = byPlace.get(`${cc}|${pop}|${(+lat).toFixed(2)}|${(+lon).toFixed(2)}`) ?? byName.get(`${cc}|${key(name)}`)?.geonameid;
     if (gid == null) return;
